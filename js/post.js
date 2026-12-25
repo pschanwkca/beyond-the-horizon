@@ -7,6 +7,12 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
+// one invalid pixel (a zero-length normal somewhere) would be spread over the whole screen by the bloom: stop it here
+const SAFE = { uniforms: { tDiffuse: { value: null } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv);
+    if (any(isnan(c)) || any(isinf(c))) { c = vec4(0.0); float n = 0.0; for (int i = 0; i < 4; i++) { vec2 o = vec2(i < 2 ? float(i * 2 - 1) : 0.0, i > 1 ? float(i * 2 - 5) : 0.0) * 0.004; vec4 s = texture2D(tDiffuse, vUv + o); if (!any(isnan(s)) && !any(isinf(s))) { c += s; n += 1.0; } } c /= max(n, 1.0); }
+    gl_FragColor = clamp(c, 0.0, 500.0); }` };
 const GRADE = {
   uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uVig: { value: 0.32 }, uGrain: { value: 0.035 }, uLift: { value: new THREE.Vector3(0.0, 0.0, 0.0) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uAb: { value: 0.0015 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
@@ -31,7 +37,7 @@ export function createPost(renderer) {
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.42, 0.55, 0.9);
   const out = new OutputPass();                 // tone mapping and sRGB, after bloom (so bloom works on linear light)
   const grade = new ShaderPass(GRADE);
-  composer.addPass(rp); composer.addPass(bloom); composer.addPass(out); composer.addPass(grade);
+  composer.addPass(rp); composer.addPass(new ShaderPass(SAFE)); composer.addPass(bloom); composer.addPass(out); composer.addPass(grade);
   let w = 0, h = 0;
   return {
     bloom, grade,

@@ -472,6 +472,31 @@ body.touch .keys{display:none}
     pointer-events:none;padding:12px 18px;background:rgba(0,0,0,.6);animation:rise 1s both, fadeAway 1s 4s forwards}
 }
 @keyframes fadeAway{to{opacity:0}}
+
+/* ---------- 貼住視界飛 ---------- */
+body.flyby #scrim,body.flyby #clocks{display:none}
+#flyby{position:fixed;inset:0;z-index:6;touch-action:none;text-shadow:0 0 14px rgba(0,0,0,.85),0 0 5px rgba(0,0,0,.7),0 1px 2px rgba(0,0,0,.7)}
+#flyby::before{content:'';position:absolute;left:0;right:0;bottom:0;height:150px;background:linear-gradient(0deg,rgba(0,0,0,.5),rgba(0,0,0,0));pointer-events:none}
+#fbTop{position:absolute;left:50%;top:calc(var(--st) + 20px);transform:translateX(-50%);text-align:center;font-size:14px;letter-spacing:.08em}
+#fbTop i{display:block;width:96px;height:2px;margin:9px auto 0;background:rgba(255,255,255,.25)}#fbTop i b{display:block;height:100%;background:#fff;transform-origin:left;transition:transform .3s}
+.fbc{position:absolute;bottom:calc(var(--sb) + 26px);display:flex;flex-direction:column;gap:2px}.fbc span{font-size:12px;opacity:.85}.fbc b{font-size:clamp(24px,3.2vw,38px);font-weight:500;line-height:1.1}
+.fbc.l{left:calc(var(--sl) + 32px)}.fbc.r{right:calc(var(--sr) + 32px);text-align:right}
+#fbRate{position:absolute;left:0;right:0;bottom:calc(var(--sb) + 28px);text-align:center;font-size:13px}
+#fbDanger{position:absolute;left:0;right:0;top:62%;text-align:center;font-size:15px;letter-spacing:.2em;color:#ff7a5c;opacity:0;transition:opacity .25s}.dang #fbDanger{opacity:1}
+#fbSay{position:absolute;left:50%;top:19%;transform:translateX(-50%);width:min(620px,76vw);text-align:center;opacity:0;transition:opacity .7s;pointer-events:none}#fbSay.on{opacity:1}
+#fbSay span{font-size:12px;letter-spacing:.14em;opacity:.8}#fbSay p{margin:6px 0 0;font-size:clamp(17px,2vw,23px);font-weight:500;line-height:1.6;text-wrap:balance}
+#fbMark{position:absolute;left:0;top:0;pointer-events:none;color:#8ff5e4}#fbRing{position:absolute;left:-13px;top:-13px;width:26px;height:26px;border:1.5px solid;border-radius:50%;opacity:.9}
+#fbArr{display:none;position:absolute;left:-7px;top:-7px;width:14px;height:14px}#fbArr::after{content:'';position:absolute;inset:0;background:currentColor;clip-path:polygon(100% 50%,0 0,28% 50%,0 100%)}
+#fbDist{position:absolute;top:17px;left:-40px;width:80px;text-align:center;font-size:11.5px}#fbMark.off #fbRing{display:none}#fbMark.off #fbArr{display:block}
+#fbStick{display:none;position:absolute;width:104px;height:104px;margin:-52px;border:1px solid rgba(255,255,255,.35);border-radius:50%;pointer-events:none}#fbStick.on{display:block}#fbKnob{position:absolute;left:32px;top:32px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.35)}
+#fbBoost{display:none;position:absolute;right:calc(var(--sr) + 34px);bottom:calc(var(--sb) + 104px);width:84px;height:84px;border-radius:50%;border:1px solid rgba(255,255,255,.6);background:rgba(0,0,0,.28);font-size:18px}#fbBoost:active{background:rgba(110,160,255,.45)}.touch #fbBoost{display:block}
+#fbMenu{position:absolute;right:calc(var(--sr) + 20px);top:calc(var(--st) + 12px);width:44px;height:44px}#fbMenu::before,#fbMenu::after{content:'';position:absolute;top:14px;width:2px;height:16px;background:#fff}#fbMenu::before{left:17px}#fbMenu::after{left:25px}
+.fbar{position:absolute;left:0;right:0;height:0;background:#000;transition:height 1.4s}.fbar.t{top:0}.fbar.b{bottom:0}#flyby.cine .fbar{height:8.5vh}
+#flyby.cine #fbTop,#flyby.cine .fbc,#flyby.cine #fbRate,#flyby.cine #fbBoost,#flyby.cine #fbMenu{opacity:0}#fbTop,.fbc,#fbRate,#fbBoost,#fbMenu{transition:opacity 1.2s}
+#fbHurt{position:absolute;inset:0;opacity:0;transition:opacity .35s;pointer-events:none;background:radial-gradient(transparent 45%,rgba(255,60,20,.5))}
+#fbEnd{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center}#fbEnd.on{display:flex}#fbEnd p{margin:0 0 10px;font-size:clamp(22px,3vw,36px);font-weight:500;opacity:0;animation:rise 2s 1.4s forwards}#fbEnd p+p{animation-delay:3.6s}
+#fbEnd div{display:flex;gap:34px;margin-top:34px;opacity:0;animation:rise 1.6s 5.6s forwards}#fbEnd button,#fbPause button{font-size:15px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.5)}
+#fbPause{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(0,0,0,.66)}#fbPause h2{margin:0;font-weight:400;font-size:24px;letter-spacing:.2em}#fbPause p{max-width:420px;margin:0 24px 10px;text-align:center;font-size:14px;line-height:1.8}
 </style>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
@@ -494,6 +519,7 @@ body.touch .keys{display:none}
   <nav id="menu" aria-label="主選單">
     <button id="bStart">開始旅程<span class="e">序章</span></button>
     <button id="bNew" class="hidden">由頭開始</button>
+    <button id="bFly">貼住視界飛<span class="e">銀河中心　試飛</span></button>
     <button id="bObserve">觀測黑洞</button>
     <button id="bHud">頭盔 HUD 預覽</button>
     <button id="bSet">設定</button>
@@ -548,7 +574,7 @@ body.touch .keys{display:none}
     <div class="set">
       <div class="k">黑洞畫面</div>
       <div class="seg" id="segMode"><button data-v="0">電影模式</button><button data-v="1">科學模式</button></div>
-      <p>電影模式：好似 Interstellar 咁，拎走咗都卜勒效應，吸積盤兩邊一樣光。科學模式：加返都卜勒同引力紅移，向住你轉嘅一邊會光好多、偏藍。</p>
+      <p>電影模式：好似 Interstellar 咁，都卜勒效應收細咗，兩邊差唔多光。科學模式：都卜勒同引力紅移全開，向住你轉嘅一邊會光好多、偏藍。</p>
     </div>
     <div class="set">
       <div class="k">畫質</div>
@@ -662,7 +688,7 @@ body.touch .keys{display:none}
       <p class="mark">BEYOND THE HORIZON</p>
       <h2 class="cn">視界之外</h2>
       <p class="line" id="endTline">第一章　火星</p>
-      <nav class="menu"><button id="eAgain">由上個進度再開始</button><button id="eTitle">返回標題</button></nav>
+      <nav class="menu"><button id="eFly">試飛：銀河中心</button><button id="eAgain">由上個進度再開始</button><button id="eTitle">返回標題</button></nav>
     </div>
   </section>
   <div id="chapter"><div class="d" id="chapterD">公元 3385 年 4 月 12 日　清晨 6 時 21 分</div><div class="p" id="chapterP">地球最後三分鐘</div></div>
@@ -684,6 +710,21 @@ body.touch .keys{display:none}
   </div>
 </section>
 
+<section id="flyby" class="hidden" aria-label="貼住視界飛">
+  <div id="fbHurt"></div>
+  <div id="fbTop"><span id="fbGoal">信標 0 / 5</span><i><b id="fbHull"></b></i></div>
+  <div class="fbc l"><span>你過咗</span><b id="fbYou" class="num">0 個月</b></div>
+  <div class="fbc r"><span>萊拉過咗</span><b id="fbHer" class="num">0 個月</b></div>
+  <div id="fbRate" class="num"></div>
+  <div id="fbDanger">貼得太近，拉起</div>
+  <div id="fbSay" aria-live="polite"><span id="fbWho"></span><p id="fbTxt"></p></div>
+  <div id="fbMark" class="hidden"><i id="fbRing"></i><i id="fbArr"></i><span id="fbDist" class="num"></span></div>
+  <div id="fbStick"><div id="fbKnob"></div></div>
+  <button id="fbBoost">衝</button><button id="fbMenu" aria-label="暫停"></button>
+  <div class="fbar t"></div><div class="fbar b"></div>
+  <div id="fbEnd"><p id="fbE1"></p><p id="fbE2"></p><div><button id="fbAgain">再飛一次</button><button id="fbTitle">返回標題</button></div></div>
+  <div id="fbPause" class="hidden"><h2>暫停</h2><p>上下左右或者 WASD 轉向，Shift 衝刺；手機推住畫面轉向。過信標會修好船身。</p><button id="fbResume">繼續</button><button id="fbQuit">返回標題</button></div>
+</section>
 <div id="toast" role="status"></div>
 <div id="nogl" class="hidden">呢部裝置唔支援 WebGL2，顯示唔到黑洞畫面。<br>請用新版 Chrome、Safari 或 Edge 開。</div>
 
@@ -692,218 +733,28 @@ body.touch .keys{display:none}
 'use strict';
 const $ = id => document.getElementById(id);
 const canvas = $('c');
-const gl = canvas.getContext('webgl2', {antialias:false, alpha:false, powerPreference:'high-performance'});
-if (!gl) { $('nogl').classList.remove('hidden'); return; }
-
-/* ---------------- shaders ---------------- */
-const VS = `#version 300 es
-in vec2 p; void main(){ gl_Position = vec4(p,0.0,1.0); }`;
-
-const SCENE = `#version 300 es
-precision highp float;
-out vec4 frag;
-uniform vec2 uRes; uniform vec2 uCenter; uniform float uTime;
-uniform vec3 uCam, uRight, uUp, uFwd; uniform float uTan;
-uniform float uSci; uniform int uSteps; uniform float uExpo;
-const float RIN = 3.0;   // ISCO = 6M = 3 Rs (Schwarzschild)
-const float ROUT = 12.0;
-
-vec3 hash33(vec3 p){ p = fract(p*vec3(.1031,.1030,.0973)); p += dot(p, p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
-float hash13(vec3 p){ p = fract(p*.1031); p += dot(p, p.zyx+31.32); return fract((p.x+p.y)*p.z); }
-float vnoise(vec3 p){
-  vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
-  float a=hash13(i), b=hash13(i+vec3(1,0,0)), c=hash13(i+vec3(0,1,0)), d=hash13(i+vec3(1,1,0));
-  float e=hash13(i+vec3(0,0,1)), g=hash13(i+vec3(1,0,1)), h=hash13(i+vec3(0,1,1)), k=hash13(i+vec3(1,1,1));
-  return mix(mix(mix(a,b,f.x),mix(c,d,f.x),f.y), mix(mix(e,g,f.x),mix(h,k,f.x),f.y), f.z);
-}
-float fbm(vec3 p){ float s=0.0, a=0.5; for(int i=0;i<4;i++){ s+=a*vnoise(p); p*=2.03; a*=0.5; } return s; }
-
-vec3 blackbody(float K){
-  float t = clamp(K, 1000.0, 40000.0)/100.0; vec3 c;
-  if (t <= 66.0){ c.r = 1.0; c.g = clamp(0.39008158*log(t) - 0.63184144, 0.0, 1.0); }
-  else { c.r = clamp(1.29293619*pow(t-60.0, -0.13320476), 0.0, 1.0); c.g = clamp(1.12989086*pow(t-60.0, -0.07551485), 0.0, 1.0); }
-  if (t >= 66.0) c.b = 1.0; else if (t <= 19.0) c.b = 0.0; else c.b = clamp(0.54320679*log(t-10.0) - 1.19625409, 0.0, 1.0);
-  return c;
-}
-
-vec3 stars(vec3 d, float shift){
-  vec3 col = vec3(0.0);
-  for (int l=0; l<3; l++){
-    float N = l==0 ? 40.0 : (l==1 ? 95.0 : 210.0);
-    vec3 p = d*N, c = floor(p), h = hash33(c);
-    float dist = length(p - (c + h));
-    float b = pow(hash13(c+11.7), l==0 ? 9.0 : 16.0) * (l==0 ? 9.0 : 4.0);
-    float s = smoothstep(0.075, 0.0, dist) * b;
-    float K = mix(3200.0, 12000.0, pow(hash13(c+3.3), 1.5)) * shift;
-    col += blackbody(K) * s;
-  }
-  vec3 pole = normalize(vec3(0.32, 0.9, -0.28));
-  float lat = dot(d, pole);
-  float band = exp(-lat*lat/0.03);
-  float dust = fbm(d*5.0 + 3.0);
-  col += vec3(0.62,0.56,0.5) * band * (0.012 + 0.05*smoothstep(0.35, 0.8, dust)) * shift;
-  return col;
-}
-
-vec4 disk(vec3 p, vec3 v, float lapseCam){
-  float r = length(p.xz);
-  float phi = atan(p.z, p.x);
-  float omega = 0.70710678 * pow(r, -1.5);          // Kepler, M = 0.5 Rs
-  float a = phi - omega * uTime * 6.0;
-  vec2 cs = vec2(cos(a), sin(a));
-  float lr = log(r);
-  float n = fbm(vec3(cs*2.2, lr*7.0)) * 0.7 + fbm(vec3(cs*9.0, lr*22.0)) * 0.45;
-  float x = RIN / r;
-  float T = pow(x, 0.75) * pow(max(1.0 - sqrt(x), 0.0), 0.25) / 0.4883; // thin disk, peak = 1 near r = 4.08
-  float edge = smoothstep(RIN, RIN + 0.35, r) * smoothstep(ROUT, ROUT - 6.0, r);
-  float dens = edge * clamp(0.35 + 0.85*n, 0.0, 1.2);
-
-  // Doppler + gravitational shift (static-frame construction)
-  float rr = length(p);
-  float beta = sqrt(0.5 / (rr - 1.0));
-  float gam = inversesqrt(1.0 - beta*beta);
-  vec3 vdir = vec3(-sin(phi), 0.0, cos(phi));
-  vec3 rh = p / rr;
-  float vr = dot(v, rh);
-  vec3 vt = v - vr*rh;
-  vec3 nloc = normalize(vr*rh + vt*sqrt(1.0 - 1.0/rr));
-  float cosA = dot(vdir, -nloc);
-  float g = sqrt(1.0 - 1.0/rr) / (gam * (1.0 - beta*cosA)) / lapseCam;
-  g = mix(1.0, g, uSci);
-
-  vec3 c;
-  if (uSci > 0.5){
-    float K = (1600.0 + 4400.0*T) * g;
-    c = blackbody(K) * pow(g, 4.0) * (0.05 + 0.8*T*T);
-  } else {
-    vec3 warm = vec3(1.0, 0.46, 0.16), hot = vec3(1.0, 0.82, 0.58);   // gold-white, never clipped to flat white
-    c = mix(warm, hot, smoothstep(0.25, 0.95, T)) * (0.07 + 1.05*T*T);
-  }
-  float alpha = clamp(dens * 0.85, 0.0, 0.92);
-  return vec4(c * dens, alpha);
-}
-
-vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
-
-void main(){
-  vec2 uv = (gl_FragCoord.xy - uRes*uCenter) / min(uRes.x, uRes.y) * 2.0;
-  vec3 dir = normalize(uFwd + uv.x*uTan*uRight + uv.y*uTan*uUp);
-  vec3 pos = uCam;
-  float R = length(pos);
-  vec3 rhat = pos / R;
-  float lapseCam = sqrt(max(1.0 - 1.0/R, 1e-4));
-  // static observer: local angle -> geodesic with b = R sin(a) / sqrt(1 - Rs/R)
-  float cr = dot(dir, rhat);
-  vec3 vel = cr*rhat + (dir - cr*rhat) / lapseCam;
-  vec3 hv = cross(pos, vel);
-  float h2 = dot(hv, hv);
-
-  float b = sqrt(h2);
-  float ring = exp(-pow((b - 2.5980762) / 0.022, 2.0));
-  vec3 col = vec3(0.0); float alpha = 0.0; bool captured = false;
-  for (int i=0; i<480; i++){
-    if (i >= uSteps) break;
-    float r = length(pos);
-    float dt = clamp(0.07*(r - 0.92), 0.004, 2.5);
-    vec3 acc = -1.5*h2*pos / pow(r, 5.0);
-    vec3 np = pos + vel*dt + 0.5*acc*dt*dt;
-    float nr = length(np);
-    vec3 nacc = -1.5*h2*np / pow(nr, 5.0);
-    vec3 nv = vel + 0.5*(acc + nacc)*dt;
-    if (pos.y * np.y < 0.0){
-      float t = pos.y / (pos.y - np.y);
-      vec3 hp = mix(pos, np, t);
-      float hr = length(hp.xz);
-      if (hr > RIN && hr < ROUT){
-        vec4 e = disk(hp, normalize(mix(vel, nv, t)), lapseCam);
-        col += (1.0 - alpha) * e.rgb;
-        alpha += (1.0 - alpha) * e.a;
-      }
-    }
-    pos = np; vel = nv;
-    if (nr < 1.0) { captured = true; break; }
-    if (nr > 90.0 && dot(pos, vel) > 0.0) break;
-    if (alpha > 0.985) break;
-  }
-  if (!captured){
-    float shift = mix(1.0, 1.0/lapseCam, uSci);
-    col += (1.0 - alpha) * stars(normalize(vel), shift) * mix(1.0, min(pow(1.0/lapseCam, 3.0), 30.0), uSci);
-  }
-  vec3 ringC = uSci > 0.5 ? vec3(1.0, 0.86, 0.7) : vec3(1.0, 0.8, 0.55);
-  col += ringC * ring * 0.35;
-  col = aces(col * uExpo);
-  frag = vec4(pow(col, vec3(1.0/2.2)), 1.0);
-}`;
-
-const POST = `#version 300 es
-precision highp float;
-out vec4 frag;
-uniform sampler2D uTex; uniform vec2 uRes; uniform float uTime;
-vec3 bright(vec2 uv){ vec3 c = texture(uTex, uv).rgb; float l = dot(c, vec3(0.299,0.587,0.114)); return c * smoothstep(0.62, 1.0, l); }
-void main(){
-  vec2 uv = gl_FragCoord.xy / uRes;
-  vec3 c = texture(uTex, uv).rgb;
-  vec3 glow = vec3(0.0);
-  float asp = uRes.x / uRes.y;
-  for (int i=0; i<12; i++){
-    float a = float(i) * 0.5235988;
-    vec2 o = vec2(cos(a)/asp, sin(a));
-    glow += bright(uv + o*0.012) * 0.6 + bright(uv + o*0.035) * 0.4;
-  }
-  c += glow / 12.0 * 0.55;
-  vec2 q = uv - 0.5; q.x *= asp;
-  c *= 1.0 - 0.38*smoothstep(0.45, 1.15, length(q));
-  float n = fract(sin(dot(gl_FragCoord.xy + uTime*61.0, vec2(12.9898, 78.233))) * 43758.5453);
-  c += (n - 0.5) * 0.018;
-  frag = vec4(c, 1.0);
-}`;
-
-function compile(type, src){
-  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-  return s;
-}
-function program(fs){
-  const p = gl.createProgram();
-  gl.attachShader(p, compile(gl.VERTEX_SHADER, VS)); gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
-  gl.bindAttribLocation(p, 0, 'p'); gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-  const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
-  for (let i=0;i<n;i++){ const info = gl.getActiveUniform(p, i); u[info.name] = gl.getUniformLocation(p, info.name); }
-  return {p, u};
-}
-let sceneP, postP;
-try { sceneP = program(SCENE); postP = program(POST); }
-catch (e) { console.error(e); $('nogl').textContent = '黑洞畫面載入失敗：' + e.message; $('nogl').classList.remove('hidden'); return; }
-
-const vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
-gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-
-const tex = gl.createTexture(), fbo = gl.createFramebuffer();
-let rw = 0, rh = 0;
-function allocTarget(w, h){
-  if (w === rw && h === rh) return; rw = w; rh = h;
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-}
+let GA = null, REN = null;                      // the shared black hole renderer (js/gargantua.js), once it has loaded
+const fail = m => { $('nogl').textContent = m; $('nogl').classList.remove('hidden'); };
+(async () => {
+  try {
+    const [THREE, { Gargantua }] = await Promise.all([import('three'), import('./js/gargantua.js')]);
+    try { REN = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' }); }
+    catch (e) { return fail('呢部裝置唔支援 WebGL2，顯示唔到黑洞畫面。請用新版 Chrome、Safari 或 Edge 開。'); }
+    REN.outputColorSpace = THREE.SRGBColorSpace; REN.setPixelRatio(1);
+    GA = new Gargantua(REN);
+  } catch (e) { console.error(e); fail('黑洞畫面載入失敗，檢查網絡再試。'); }
+})();
 
 /* ---------------- state ---------------- */
 const store = {
   get(k, d){ try { const v = localStorage.getItem('bth.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v){ try { localStorage.setItem('bth.' + k, JSON.stringify(v)); } catch (e) {} }
 };
-const QUAL = [{scale:.42, steps:170}, {scale:.62, steps:260}, {scale:.95, steps:380}];
+const QUAL = [{h:300, steps:150}, {h:430, steps:210}, {h:760, steps:300}];   // height in pixels the light paths are traced at
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const S = {
   sci: store.get('sci', 0), q: store.get('q', 1), orbit: store.get('orbit', reduce ? 0 : 1),
-  R: 30, Rtarget: 30, az: 0.6, el: 0.075, view: 'title',
+  R: 30, Rtarget: 30, az: 0.6, el: 0.085, view: 'title',
   ship: 6*3600 + 21*60, cosmos: 6*3600 + 21*60, dyn: 1
 };
 
@@ -951,25 +802,15 @@ function frame(now){
   const q = QUAL[S.q];
   const dpr = Math.min(devicePixelRatio || 1, 2);
   const W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr);
-  if (canvas.width !== W || canvas.height !== H){ canvas.width = W; canvas.height = H; }
-  const sc = q.scale * S.dyn;
-  const w = Math.max(160, Math.round(W * sc)), h = Math.max(90, Math.round(H * sc));
-  allocTarget(w, h);
-
-  const b = camBasis();
-  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, w, h);
-  gl.useProgram(sceneP.p); const u = sceneP.u;
-  gl.uniform2f(u.uRes, w, h); gl.uniform2f(u.uCenter, ...center()); gl.uniform1f(u.uTime, tAcc);
-  gl.uniform3f(u.uCam, ...b.cam); gl.uniform3f(u.uRight, ...b.right); gl.uniform3f(u.uUp, ...b.up); gl.uniform3f(u.uFwd, ...b.fwd);
-  gl.uniform1f(u.uTan, Math.tan(fov() * Math.PI/180)); gl.uniform1f(u.uSci, S.sci); gl.uniform1i(u.uSteps, q.steps);
-  gl.uniform1f(u.uExpo, S.sci ? 0.5 : 0.74);
-  gl.drawArrays(gl.TRIANGLES, 0, 3);
-
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
-  gl.useProgram(postP.p);
-  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.uniform1i(postP.u.uTex, 0); gl.uniform2f(postP.u.uRes, W, H); gl.uniform1f(postP.u.uTime, tAcc);
-  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  if (GA) {
+    if (canvas.width !== W || canvas.height !== H) REN.setSize(W, H, false);
+    const b = camBasis(), m = Math.min(W, H), tn = Math.tan(fov() * Math.PI/180), roll = S.view === 'title' ? -0.09 : 0, cr = Math.cos(roll), sr = Math.sin(roll);
+    const rt = b.right.map((v, i) => v*cr + b.up[i]*sr), up = b.up.map((v, i) => v*cr - b.right[i]*sr);
+    GA.view.uCenter.value.set(...center()); const v = GA.view;
+    v.uCam.value.set(...b.cam); v.uRt.value.set(...rt); v.uUp.value.set(...up); v.uFw.value.set(...b.fwd); v.uTan.value.set(tn*W/m, tn*H/m);
+    GA.render(W, H, Math.min(1, q.h / H) * S.dyn, { time: tAcc + 40, steps: q.steps, sci: S.sci, keep: 0.9, expo: 1 });
+    if (S.view === 'hud') updateHud(f, b);
+  }
 
   // dynamic resolution: keep frame time near 33 ms
   ftSum += dt; frames++;
@@ -978,7 +819,6 @@ function frame(now){
     if (avg > 0.038 && S.dyn > 0.55) S.dyn *= 0.88;
     else if (avg < 0.022 && S.dyn < 1) S.dyn = Math.min(1, S.dyn * 1.06);
   }
-  if (S.view === 'hud') updateHud(f, b);
   requestAnimationFrame(frame);
 }
 
@@ -1093,6 +933,7 @@ async function launch(fresh){
   try {
     gameMod.startGame({ quality: S.q, audioCtx: window.__bthAC, onExit: restart => {
       $('game').classList.add('hidden'); booting = false;
+      if (restart === 'fly') { document.body.classList.remove('ingame'); fly(); return; }
       if (restart) { launch(true); return; }
       show('title'); paintStart(); titleRun = true; last = performance.now(); requestAnimationFrame(frame);
     } });
@@ -1103,6 +944,20 @@ async function launch(fresh){
 }
 $('bStart').addEventListener('click', () => launch(false));
 $('bNew').addEventListener('click', () => launch(true));
+let flyMod = null;
+async function fly(){
+  if (booting || !GA) return; booting = true;
+  try { window.__bthAC = window.__bthAC || new (window.AudioContext || window.webkitAudioContext)(); window.__bthAC.resume(); } catch (e) {}
+  toast('載入緊……');
+  try { flyMod = flyMod || await import('./js/flyby.js'); }
+  catch (e) { booting = false; console.error(e); toast('載入唔到，檢查網絡再試'); return; }
+  titleRun = false; $('toast').classList.remove('on'); $('title').classList.add('hidden'); document.body.classList.add('flyby');
+  const back = () => { document.body.classList.remove('flyby'); booting = false; };
+  try { window.FB = flyMod.startFlyby({ renderer: REN, gargantua: GA, quality: () => S.q, qual: QUAL, sci: () => S.sci,
+    onExit: () => { back(); show('title'); titleRun = true; last = performance.now(); requestAnimationFrame(frame); }, onRestart: () => { back(); fly(); } }); }
+  catch (e) { console.error(e); back(); $('flyby').classList.add('hidden'); show('title'); titleRun = true; last = performance.now(); requestAnimationFrame(frame); toast('開唔到：' + e.message); }
+}
+$('bFly').addEventListener('click', fly);
 $('bObserve').addEventListener('click', () => show('observe'));
 $('bHud').addEventListener('click', () => show('hud'));
 $('obsBack').addEventListener('click', () => show('title'));
@@ -1118,7 +973,7 @@ function seg(id, val, cb){
   paint(val);
   box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const v = +b.dataset.v; paint(v); cb(v); });
 }
-seg('segMode', S.sci, v => { S.sci = v; store.set('sci', v); toast(v ? '科學模式：加返都卜勒同引力紅移' : '電影模式：冇都卜勒光暗'); });
+seg('segMode', S.sci, v => { S.sci = v; store.set('sci', v); toast(v ? '科學模式：加返都卜勒同引力紅移' : '電影模式：都卜勒收細'); });
 seg('segQ', S.q, v => { S.q = v; S.dyn = 1; store.set('q', v); });
 seg('segOrbit', S.orbit, v => { S.orbit = v; store.set('orbit', v); });
 let setFrom = null;

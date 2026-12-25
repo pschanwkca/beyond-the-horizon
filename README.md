@@ -4,11 +4,12 @@ A physics-based, half sci-fi space exploration game that runs in the browser (Th
 
 **Play:** https://pschanwkca.github.io/beyond-the-horizon/
 
-## What's in it (v0.10.3)
+## What's in it (v0.11)
 
 - **Prologue:** a ruined masonry street under meteor fire, the spacesuit shop, the NASA lab and the RJ-7 rocket pack. Free flight from the street to 100 km while Earth comes apart.
 - **Voyage:** the Morning Star's bridge, a weightless flip at the midpoint, orbit insertion and Mars in the floor window.
 - **Mars:** a seamless descent from orbit to Lyra's station, then on foot through Jezero crater and a lava tube. Souls-like fights against three creatures that talk, and the first Builders' shard with its star-map record.
+- **Along the horizon:** a flight through the disc of the hole at the galaxy's centre. Five beacons, and two clocks that drift apart by the real formula.
 
 Desktop: WASD, mouse, Space, Shift, E. Phones in landscape get on-screen controls.
 
@@ -33,6 +34,7 @@ Three.js r160 loads from jsDelivr through the import map in `index.html`.
 | `js/ship.js`, `js/voyage.js` | The Morning Star and the trip to Mars |
 | `js/mars.js`, `js/explore.js`, `js/cave.js` | Mars landing, exploration, the lava tube |
 | `js/combat.js`, `js/creatures.js` | Souls-like combat and the three creatures |
+| `js/gargantua.js`, `js/flyby.js` | The traced black hole (every scene uses it) and the horizon flight |
 | `js/player.js` | The hero: model, suit, animation, movement |
 | `js/rock.js`, `js/env.js`, `js/earth.js`, `js/doomsky.js` | Shared rock, lighting, Earth and sky |
 | `tex/` | Earth (day, night, clouds) and Mars maps |

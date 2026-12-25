@@ -14,6 +14,7 @@ import { createPlayer } from './player.js';
 import { FreeFlight, createSkyScene, vmaxAt, RE, SPACE_H, LAUNCH } from './flight.js';
 import { createFinale, FIN_LEN } from './finale.js';
 import { BH_DIR, MARS_DIR } from './doomsky.js';
+import { updateWanderer } from './gargantua.js';
 import { createShip } from './ship.js';
 import { createVoyage } from './voyage.js';
 import { createMars, groundH } from './mars.js';
@@ -678,6 +679,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null }) {
     if ((G.mode === 'fly' || G.mode === 'climb' || G.mode === 'walk' || G.mode === 'space') && !G.dead && G.t - G.lastHurt > 6 && player.st.hp < 100) player.st.hp = Math.min(100, player.st.hp + dt * 1.5);   // slow recovery
     player.st.inv = Math.max(0, player.st.inv - (G.mode === 'walk' ? 0 : dt)); player.st.hurtT = Math.max(0, player.st.hurtT - (G.mode === 'walk' ? 0 : dt));
 
+    if (/walk|fly|climb|finale|space|dock/.test(G.mode)) updateWanderer(renderer, G.t);      // the hole in the sky keeps turning
     if (G.mode === 'walk') {
       if (!G.dead) tick(dt);
       if (consume('interact') && G.near) G.near.act();
@@ -810,6 +812,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null }) {
   $('pRetry').onclick = () => { pause(false); const sv = store.get('cp2', { cp: 'wake', timeLeft: TOTAL }) || { cp: 'wake', timeLeft: TOTAL }; applyCP(sv.cp, sv.timeLeft); };
   $('pTitle').onclick = () => exit();
   $('eTitle').onclick = () => exit();
+  $('eFly').onclick = () => exit('fly');
   $('eAgain').onclick = () => { $('game').classList.remove('ended', 'final'); const sv = store.get('cp2', null); applyCP(sv && sv.cp ? sv.cp : 'voyage', 0); };
   $('bPause').onclick = () => pause(true);
   function exit(restart) {

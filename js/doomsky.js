@@ -1,9 +1,10 @@
 // Beyond the Horizon · the sky of Earth's last 15 minutes, shared by the street and the climb to space.
-// The Wanderer (a 1 solar-mass primordial black hole) shows as a lensing ring around a growing accretion flare;
+// The Wanderer (a 1 solar-mass primordial black hole) is the traced picture from gargantua.js;
 // the Moon, inside its tidal-disruption radius first, stretches into a stream that bends toward it.
 // Angular sizes are drawn well above real so they read on a phone screen.
 import * as THREE from 'three';
 import { GLSL_NOISE } from './util.js';
+import { WANDERER, WANDERER_GLSL } from './gargantua.js';
 
 // World axes vs the compass: the boulevard runs along +x. Compass north is turned so the Wanderer stands
 // straight over the far end of it: world azimuth = true azimuth − 65° (true SSE lies along world +x).
@@ -22,7 +23,8 @@ export const SUN_DIR = fromCompass(-7, 80);
 // Mars, near opposition (0.70 AU away): just set in the west. In open space it is the red point the ship heads for.
 export const MARS_DIR = fromCompass(-4.2, 277.3);
 
-const FRAG = `${GLSL_NOISE} varying vec3 vD; uniform float uT, uProg, uFlash, uAir, uDip, uSpace; uniform vec3 uBH, uMoon, uSun, uMars;
+const FRAG = `${GLSL_NOISE} varying vec3 vD; uniform float uT, uProg, uFlash, uAir, uDip, uSpace; uniform vec3 uBH, uMoon, uSun, uMars; uniform sampler2D uBHT;
+${WANDERER_GLSL}
 void main(){
   vec3 d = normalize(vD); float el = d.y + uDip;      // elevation above the true horizon
   float air = uAir;
@@ -53,13 +55,10 @@ void main(){
   col += sunC * (smoothstep(0.0072, 0.0056, sa) * 30.0 + exp(-sa / 0.012) * 1.4 + exp(-sa / 0.12) * 0.2) * veil * above;
   // the Wanderer: lensing ring around an accretion flare
   float a = acos(clamp(dot(d, uBH), -1.0, 1.0));
-  float rE = mix(0.042, 0.064, uProg);               // drawn ~15-20x its real size so it looms over the horizon
+  float rE = mix(0.040, 0.062, uProg);               // drawn ~15-20x its real size so it looms over the horizon
   float acc = smoothstep(0.35, 0.9, uProg);
-  col *= mix(0.08, 1.0, smoothstep(rE * 0.5, rE * 0.97, a));   // the shadow: blacker than any smoke behind it
-  col += (vec3(1.0, 0.88, 0.76) * exp(-pow((a - rE) / (rE * 0.055), 2.0)) * (1.5 + 0.8 * acc)
-        + vec3(1.0, 0.72, 0.46) * exp(-pow((a - rE * 1.1) / (rE * 0.22), 2.0)) * 0.2
-        + vec3(0.9, 0.95, 1.0) * exp(-a / 0.003) * (0.5 + 3.0 * acc)
-        + vec3(1.0, 0.58, 0.32) * exp(-a / 0.13) * 0.24 * (0.3 + acc)) * veil;
+  vec4 bh = wanderer(d, uBH, rE);                    // the same traced hole as the title: disc, arch, ring and shadow
+  col = col * mix(1.0, bh.a, 0.96) + bh.rgb * (0.95 + 0.45 * acc) * veil + vec3(1.0, 0.50, 0.22) * exp(-a / 0.16) * 0.16 * (0.3 + acc) * veil;
   // the Moon and its tidal stream
   vec3 n = normalize(cross(uMoon, uBH));
   vec3 bp = normalize(uBH - uMoon * dot(uBH, uMoon));
@@ -82,7 +81,7 @@ void main(){
   float wdt = mix(rm * 0.95, 0.005, smoothstep(0.0, 1.0, s)) * (0.7 + 0.9 * uProg);
   float dist = abs(off - bow);
   float clump = fbm3(vec3(s * 36.0 - uT * 0.02, off * 260.0, 7.0));
-  float stream = smoothstep(wdt, wdt * 0.2, dist) * smoothstep(-0.03, 0.02, s) * smoothstep(head, head - 0.1, s) * smoothstep(0.02, 0.1, uProg);
+  float stream = smoothstep(wdt, wdt * 0.2, dist) * smoothstep(-0.03, 0.02, s) * smoothstep(head, head - 0.1, s) * smoothstep(0.02, 0.1, uProg) * smoothstep(rE * 1.35, rE * 2.5, a);   // the stream joins the arch, it does not cross the shadow
   col += vec3(0.95, 0.72, 0.52) * stream * (0.35 + 1.0 * clump) * (1.0 - disk) * veil;
   // fire glow along the horizon, impact flashes, ground below the horizon
   col += vec3(0.6, 0.2, 0.05) * exp(-max(el, 0.0) * mix(40.0, 12.0, air)) * mix(0.35, 0.6, air) * (1.0 - uSpace);
@@ -94,7 +93,7 @@ void main(){
 export function createDoomSky(radius) {
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { uT: { value: 0 }, uProg: { value: 0 }, uAir: { value: 1 }, uDip: { value: 0 }, uSpace: { value: 0 }, uFlash: { value: 0 }, uBH: { value: BH_DIR.clone() }, uMoon: { value: MOON_DIR.clone() }, uSun: { value: SUN_DIR.clone() }, uMars: { value: MARS_DIR.clone() } },
+    uniforms: { uT: { value: 0 }, uProg: { value: 0 }, uAir: { value: 1 }, uDip: { value: 0 }, uSpace: { value: 0 }, uFlash: { value: 0 }, uBHT: WANDERER.tex, uBH: { value: BH_DIR.clone() }, uMoon: { value: MOON_DIR.clone() }, uSun: { value: SUN_DIR.clone() }, uMars: { value: MARS_DIR.clone() } },
     vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix*modelViewMatrix*vec4(position,1.0); gl_Position = p.xyww; }',
     fragmentShader: FRAG,
   });
