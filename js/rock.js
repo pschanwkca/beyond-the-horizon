@@ -35,33 +35,9 @@ export function rockGeo(seed = 1, { detail = 3, sharp = 0.5, flat = 0.32 } = {})
 }
 
 let _bump = null, _alb = null;
-export function rockBump() {
-  if (_bump) return _bump;
-  _bump = canvasTex(256, 256, (g, w) => {
-    const R = mulberry(77), img = g.createImageData(w, w);
-    for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
-      const n = 0.5 * (fbm(x / 22, y / 22, 4) * 0.5 + 0.5) + 0.3 * (fbm(x / 6 + 9, y / 6, 2) * 0.5 + 0.5) + 0.2 * R();
-      const v = Math.round(n * 255), i = (y * w + x) * 4; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255;
-    }
-    g.putImageData(img, 0, 0);
-    g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 1.2;           // hairline fractures
-    for (let k = 0; k < 18; k++) { g.beginPath(); let x = R() * w, y = R() * w; g.moveTo(x, y); for (let s = 0; s < 6; s++) { x += (R() - 0.5) * 40; y += (R() - 0.5) * 40; g.lineTo(x, y); } g.stroke(); }
-  }, { srgb: false, repeat: true });
-  return _bump;
-}
-export function rockAlbedo() {
-  if (_alb) return _alb;
-  _alb = canvasTex(256, 256, (g, w) => {
-    const R = mulberry(78), img = g.createImageData(w, w);
-    for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
-      const n = 0.6 * (fbm(x / 30 + 4, y / 30, 4) * 0.5 + 0.5) + 0.4 * R();
-      const v = 175 + n * 80, i = (y * w + x) * 4; img.data[i] = v; img.data[i + 1] = v * 0.95; img.data[i + 2] = v * 0.9; img.data[i + 3] = 255;
-    }
-    g.putImageData(img, 0, 0);
-    for (let k = 0; k < 260; k++) { g.fillStyle = `rgba(${R() < 0.5 ? '30,22,18' : '235,215,190'},${0.1 + R() * 0.2})`; g.fillRect(R() * w, R() * w, 1 + R() * 2, 1 + R() * 2); }   // grains
-  }, { repeat: true });
-  return _alb;
-}
+const texOf = (f, srgb) => { const t = new THREE.TextureLoader().load(new URL('../tex/' + f, import.meta.url).href); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+export const rockBump = () => _bump || (_bump = texOf('rock_h.png'));       // tools/ground.py: bedding, fractures, vesicles
+export const rockAlbedo = () => _alb || (_alb = texOf('rock_c.jpg', true));
 // three's bump mapping normalises screen-space derivatives; far away (or edge-on) they can be exactly zero, the normal
 // turns NaN, and bloom smears the NaN into a white fog across the screen. Same maths, with guards.
 const SAFE_BUMP = THREE.ShaderChunk.bumpmap_pars_fragment
@@ -75,8 +51,19 @@ export function rockMat(color = 0x5a3a2a, dust = 0xb07a52, opts = {}) {
   const dc = new THREE.Color(dust);
   m.onBeforeCompile = (sh) => {
     safeBump(sh); sh.uniforms.uDust = { value: dc };
+    sh.vertexShader = 'varying vec3 vOP, vON;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vON = normal; vOP = position;
+      #ifdef USE_INSTANCING
+        vOP *= length(instanceMatrix[0].xyz); vOP += vec3(instanceMatrix[3].x, 0.0, instanceMatrix[3].z) * 0.37;
+      #endif`);
+    sh.fragmentShader = `varying vec3 vOP, vON;
+      vec3 triW(){ vec3 w = pow(abs(normalize(vON)) + 1e-3, vec3(5.0)); return w / (w.x + w.y + w.z); }
+      vec4 tri(sampler2D t, float k){ vec3 w = triW(), q = vOP * k; return texture2D(t, q.zy) * w.x + texture2D(t, q.xz) * w.y + texture2D(t, q.xy) * w.z; }
+      ` + sh.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.rgb *= tri(map, 0.72).rgb * (0.55 + 0.75 * tri(map, 0.19).g);')
+      .replace('#include <bumpmap_pars_fragment>', '#include <bumpmap_pars_fragment>');
+    sh.fragmentShader = sh.fragmentShader.replace(/vec2 dHdxy_fwd\(\) \{[\s\S]*?\n\t?\}/, 'vec2 dHdxy_fwd() { float h = tri(bumpMap, 0.72).r + 0.35 * tri(bumpMap, 2.9).r; return vec2(dFdx(h), dFdy(h)) * bumpScale; }');
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vUp;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n#ifdef USE_INSTANCING\n vUp = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal).y;\n#else\n vUp = normalize(mat3(modelMatrix) * objectNormal).y;\n#endif');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vUp; uniform vec3 uDust;').replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, uDust * (0.85 + 0.3 * texture2D(map, vMapUv * 0.37).r), smoothstep(0.45, 0.9, vUp) * ' + (m.userData.dustK ?? 0.75).toFixed(2) + ');');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vUp; uniform vec3 uDust;').replace('diffuseColor.rgb *= tri(map, 0.72)', 'diffuseColor.rgb *= tri(map, 0.72)').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, uDust * (0.85 + 0.3 * texture2D(map, vMapUv * 0.37).r), smoothstep(0.45, 0.9, vUp) * ' + (m.userData.dustK ?? 0.75).toFixed(2) + ');');
   };
   return m;
 }
@@ -97,8 +84,8 @@ export function rockField(parent, place, { count = 300, kinds = 4, seed = 5, col
 }
 
 // pebbles: the small stuff at your feet, laid out cell by cell around a moving centre
-export function pebbleField(parent, heightAt, { cell = 16, reach = 3, per = 70, seed = 9, color = 0x3e2c24, dust = 0xa8714a, skip = null } = {}) {
-  const N = (reach * 2 + 1) ** 2 * per, mat = rockMat(color, dust, { bumpScale: 1.2, flatShading: true }); mat.userData.dustK = 0.3;
+export function pebbleField(parent, heightAt, { cell = 16, reach = 3, per = 70, seed = 9, color = 0x7a5a48, dust = 0xb08560, skip = null } = {}) {
+  const N = (reach * 2 + 1) ** 2 * per, mat = rockMat(color, dust, { bumpScale: 1.2, flatShading: true }); mat.userData.dustK = 0.55;
   const geos = [rockGeo(seed, { detail: 1, flat: 0.25 }), rockGeo(seed + 1, { detail: 0, flat: 0.4, sharp: 1 })];
   const ims = geos.map((g) => { const im = new THREE.InstancedMesh(g, mat, N); im.receiveShadow = true; im.castShadow = false; im.frustumCulled = false; parent.add(im); return im; });
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color(), e = new THREE.Euler();

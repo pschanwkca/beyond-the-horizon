@@ -44,7 +44,7 @@ export function createExplore(renderer, w) {
     combat.C.enemies = where === 'cave' ? caveEnemies : surfEnemies;
     [scout, walker, boss].forEach((e) => e.bar && e.bar.classList.remove('on'));
     const sc = where === 'cave' ? cave.scene : ms;
-    sc.add(hero.root, combat.sparks); hero.shadow.visible = where !== 'cave'; if (where !== 'cave') ms.add(hero.shadow);
+    sc.add(hero.root, combat.sparks); hero.shadow.visible = false; if (where !== 'cave') ms.add(hero.shadow);
     hero.setVisorGlow(where === 'cave' ? 0.025 : 0.18);
   }
 

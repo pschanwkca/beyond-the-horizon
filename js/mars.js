@@ -9,6 +9,8 @@ import { canvasTex, clamp, damp, dampAngle, smooth, lerp, mulberry, fbm, GLSL_NO
 import { input, consume } from './input.js';
 import { createExplore } from './explore.js';
 import { rockField, pebbleField, safeBump } from './rock.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { makeEnv } from './env.js';
 
 export const G_MARS = 3.71, RHO0 = 0.020, HS = 11100, R_KM = 3389.5;
@@ -132,20 +134,41 @@ export function createMars(renderer, ctx) {
     vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix*modelViewMatrix*vec4(position,1.0); gl_Position = p.xyww; }', fragmentShader: MSKY_FRAG });
   const msky = new THREE.Mesh(new THREE.SphereGeometry(150000, 48, 24), mskyMat); msky.frustumCulled = false; msky.renderOrder = -10; ms.add(msky);
   ms.fog = new THREE.FogExp2(0xc89a74, 0.00004);
-  const hemi = new THREE.HemisphereLight(0xe8b88a, 0x4a2c1c, 0.75); ms.add(hemi);
+  const hemi = new THREE.HemisphereLight(0xf0c8a0, 0x8a5636, 1.15); ms.add(hemi);
   // what metal and visors reflect: butterscotch sky, rust ground, the small white sun
   ms.environment = makeEnv(renderer, { zenith: 0x6a4a36, horizon: 0xd9a57a, ground: 0x5a3422, sun: SUN, sunK: 1, gain: 0.85 });
   const sun = new THREE.DirectionalLight(0xfff1e2, 2.8); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 1, far: 800 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
+  Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 800 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
   ms.add(sun, sun.target);
-  const gTex = detailTex();
-  const groundMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: gTex, bumpMap: gTex, bumpScale: 3.5, roughness: 0.96, metalness: 0 });
-  // two more scales of the same texture: fine grit under your boots, and broad blotches so the tiling never shows
+  // real regolith, 3.2 m a tile: settled sand, grit, half-buried stones with their own contact shade (tools/ground.py)
+  const gt = (f, srgb) => { const t = new THREE.TextureLoader().load(new URL('../tex/' + f, import.meta.url).href); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 12; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const groundMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: gt('ground_c.jpg', true), roughness: 0.97, metalness: 0 });
   groundMat.onBeforeCompile = (sh) => {
-    safeBump(sh);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-      vec3 fine = texture2D(map, vMapUv * 6.73 + 0.31).rgb, broad = texture2D(map, vMapUv * 0.087).rgb;
-      diffuseColor.rgb *= mix(1.0, fine.r * 1.45, 0.45) * (0.72 + broad.g * 0.5);`);
+    sh.uniforms.uGN = { value: gt('ground_n.jpg') };
+    sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWP = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>
+      varying vec3 vWP; uniform sampler2D uGN;
+      ${GLSL_NOISE}
+      // the tile twice, turned and offset, each showing where the other is weak: no repeat to spot
+      mat2 r2(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+      vec3 gAlb; vec2 gSlope;
+      void groundLayers(){
+        vec2 p = vWP.xz; float d = length(vViewPosition), m = smoothstep(0.38, 0.62, vn3(vec3(p * 0.21, 3.0)));
+        mat2 A = r2(0.4), B = r2(2.3), C = r2(1.1);
+        vec2 a = A * p / 3.2, b = B * p / 3.9 + 0.37, c = C * p / 21.0;
+        vec3 na = texture2D(uGN, a).xyz * 2.0 - 1.0, nb = texture2D(uGN, b).xyz * 2.0 - 1.0, nc = texture2D(uGN, c).xyz * 2.0 - 1.0;
+        vec2 sa = na.xy / max(na.z, 0.2) * vec2(1.0, -1.0) * A, sb = nb.xy / max(nb.z, 0.2) * vec2(1.0, -1.0) * B, sc = nc.xy / max(nc.z, 0.2) * vec2(1.0, -1.0) * C;
+        gAlb = mix(texture2D(map, a).rgb, texture2D(map, b).rgb, m) * (0.62 + 0.52 * texture2D(map, c).g);
+        gSlope = mix(sa, sb, m) * smoothstep(60.0, 4.0, d) + sc * 0.7;
+        // wind ripples: long crests a hand apart, in drifts, broken where the ground is stony
+        vec2 w = r2(0.7) * p; float drift = smoothstep(0.47, 0.66, vn3(vec3(p * 0.035, 9.0))) * (0.55 + 0.45 * vn3(vec3(p * 0.4, 1.0))), warp = vn3(vec3(w * vec2(0.9, 0.35), 5.0)) * 5.5 + vn3(vec3(w * 0.13, 2.0)) * 14.0;
+        float ph = w.x * 15.0 + warp, cr = sin(ph), k = drift * smoothstep(55.0, 12.0, d);
+        gSlope += r2(-0.7) * vec2(1.0, 0.12) * (cos(ph) * 0.42 + cos(2.0 * ph + 0.8) * 0.12) * k; gAlb *= 1.0 + cr * 0.10 * k; gAlb = mix(gAlb, gAlb * vec3(1.10, 1.02, 0.92) + 0.03, drift * 0.5);
+      }
+`)
+      .replace('#include <map_fragment>', 'groundLayers(); diffuseColor.rgb *= gAlb * 1.34;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n { float t = vn3(vec3(vWP.xz * 0.012, 4.0)); diffuseColor.rgb *= mix(vec3(0.90, 0.84, 0.80), vec3(1.08, 1.06, 1.02), t); float l = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)); diffuseColor.rgb = mix(diffuseColor.rgb, l * vec3(1.42, 0.92, 0.64), 0.62) * 1.12; }')
+      .replace('#include <normal_fragment_maps>', 'normal = normalize(normal - mat3(viewMatrix) * vec3(gSlope.x, 0.0, gSlope.y) * 0.85);');
   };
   const ground = new THREE.Mesh(buildGround(), groundMat);
   ground.receiveShadow = true; ms.add(ground);
@@ -155,7 +178,7 @@ export function createMars(renderer, ctx) {
     const r = 30 + Math.pow(R(), 1.8) * 1800, a = R() * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (Math.hypot(x - PAD.x, z - PAD.z) < 24 || Math.hypot(x, z) < 40) return null;
     const sz = 0.15 + Math.pow(R(), 4) * 2.4; return { x, y: groundH(x, z) + sz * 0.12, z, s: sz };
-  }, { count: 1100, kinds: 5, seed: 31, color: 0x553628, dust: 0xb27b52, detail: 2 });
+  }, { count: 1100, kinds: 5, seed: 31, color: 0x7d5a48, dust: 0xb98a62, detail: 2 });
   const pebbles = pebbleField(ms, groundH, { per: 95, skip: (x, z) => Math.hypot(x - PAD.x, z - PAD.z) < 15.5 || Math.hypot(x, z) < 18.5 || Math.hypot(x - 34, z + 10) < 12.5 });
 
   // ---------------- Lyra's relay station ----------------
@@ -265,6 +288,18 @@ export function createMars(renderer, ctx) {
     }
     colliders.push({ x: rv.position.x, z: rv.position.z, r: 2.8 }); }
 
+  // Perseverance, where it stopped in the 2030s: NASA's own model, thirteen centuries of dust on it
+  let percy = null; const PERCY = { x: -34, z: 44 };
+  function loadPercy() {
+    if (percy) return; percy = new THREE.Group(); percy.position.set(PERCY.x, groundH(PERCY.x, PERCY.z) - 0.09, PERCY.z); percy.rotation.set(0.03, 2.2, -0.05); ms.add(percy); colliders.push({ x: PERCY.x, z: PERCY.z, r: 1.7 });
+    const L = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/'));
+    L.load(new URL('../mdl/perseverance.glb', import.meta.url).href, (g) => { const seen = new Map();
+      g.scene.traverse((o) => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = true; let m = seen.get(o.material);
+        if (!m) { m = o.material.clone(); m.roughness = Math.max(m.roughness, 0.7); m.metalness *= 0.4; if (m.transmission) { m.transmission = 0; }
+          m.onBeforeCompile = (sh) => { sh.vertexShader = 'varying vec3 vWN;\n' + sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n vWN = mat3(modelMatrix) * objectNormal;');
+            sh.fragmentShader = 'varying vec3 vWN;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n { float u = normalize(vWN).y; diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.8, 0.66, 0.55), vec3(0.50, 0.27, 0.15), 0.28 + 0.62 * smoothstep(0.1, 0.8, u)); }'); };
+          seen.set(o.material, m); } o.material = m; }); percy.add(g.scene); }, undefined, (e) => console.warn('perseverance', e)); }
+
   // dust devils far out on the plain
   const devils = [];
   const devilMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uT: { value: 0 } },
@@ -280,12 +315,13 @@ export function createMars(renderer, ctx) {
   // ---------------- people ----------------
   const hero = createPlayer(ms, {}); hero.setSuit(true); hero.setRocket(true); hero.heal();
   hero.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  const lyra = createPlayer(ms, { stubble: false }); lyra.setSuit(true); lyra.heal(); lyra.root.scale.setScalar(0.94);
+  const lyra = createPlayer(ms, { stubble: false, who: 'lyra' }); lyra.setSuit(true); lyra.heal(); lyra.root.scale.setScalar(0.94);
   lyra.st.lookAround = 0.2;   // she keeps her eyes on him
   // Lyra's suit: Mars colony issue — terracotta and cream, a teal stripe
   { const seen = new Set(); lyra.root.traverse((o) => { if (!o.isMesh || seen.has(o.material)) return; seen.add(o.material); const hx = o.material.color && o.material.color.getHex();
       if (hx === 0xc4cad2) o.material.color.set(0xe2d6c2); else if (hx === 0x6d7076) o.material.color.set(0xa24e2c); else if (hx === 0xc6702e) o.material.color.set(0x2fa3a8); o.castShadow = true; });
     // terracotta torso and legs, cream arms and helmet: she reads as herself from across the plain
+    if (lyra.rig.real) lyra.rig.real.dye(0xc98a6a, 0xf2e6d2);
     const r = lyra.rig, cream = r.hips.children[0].material, terra = cream.clone(); terra.color.set(0xa8573a);
     r.hips.children[0].material = r.hips.children[1].material = terra;
     [r.legL, r.legR].forEach((l) => { l.th.children[0].material = l.sh.children[0].material = l.sh.children[3].material = terra; }); }
@@ -315,6 +351,7 @@ export function createMars(renderer, ctx) {
 
   function start(stage = 'entry') {
     M.on = true; M.beats = {}; M.t = 0; M.alarm = 0;
+    loadPercy();
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     fl.reset(); fl.vmaxFn = vmaxMars; fl.rhoFn = rhoMars; fl.space = false;
     hero.st.dead = false; hero.st.hp = 100; hero.root.visible = true; hero.setShield(0);

@@ -9,6 +9,7 @@ import { safeBump, rockGeo, rockMat } from './rock.js';
 import { createClassicStreet, masonryFacade } from './classic.js';
 import { buildNasa } from './nasa.js';
 import { createPlayer } from './player.js';
+import { bakeSkinned } from './body.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createDoomSky, BH_DIR, MOON_DIR } from './doomsky.js';
 export { BH_DIR, MOON_DIR };
@@ -490,8 +491,9 @@ export function buildCity(scene) {
     r.neck.rotation.set(0, 0, 0); r.hips.rotation.set(0, 0, 0);
     pl.root.updateMatrixWorld(true);
     const byMat = new Map();
-    pl.root.traverse((o) => { if (!o.isMesh) return; let vis = o.visible; o.traverseAncestors((a) => { if (!a.visible) vis = false; }); if (!vis) return;
-      const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld);
+    pl.root.traverse((o) => { if (!o.isMesh) return; let vis = o.visible; o.traverseAncestors((a) => { if (!a.visible) vis = false; }); if (!vis || !o.layers.mask) return;
+      const g = o.isSkinnedMesh ? bakeSkinned(o).toNonIndexed() : (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone());
+      if (!o.isSkinnedMesh) g.applyMatrix4(o.matrixWorld);
       for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
       if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
       if (!byMat.has(o.material)) byMat.set(o.material, []); byMat.get(o.material).push(g); });
@@ -502,7 +504,7 @@ export function buildCity(scene) {
     const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = yaw; root.add(g);
     if (podium) { const pd = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.68, 0.3, 24), white); pd.position.y = 0.15; g.add(pd); const ring = new THREE.Mesh(new THREE.TorusGeometry(0.64, 0.025, 6, 32), trim); ring.rotation.x = Math.PI / 2; ring.position.y = 0.3; g.add(ring);
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.9, 8), new THREE.MeshStandardMaterial({ color: 0x9aa0a8, metalness: 0.8, roughness: 0.3 })); post.position.set(0, 0.75, -0.18); g.add(post); }
-    const body = new THREE.Group(); body.position.y = podium ? 0.3 : 0; body.rotation.y = Math.PI; g.add(body);    // face the shop floor
+    const body = new THREE.Group(); body.position.y = podium ? 0.3 : 0; body.rotation.y = 0; g.add(body);    // face the shop floor
     for (const [geo, mat] of suitBake) { const m = new THREE.Mesh(geo, mat); m.castShadow = true; body.add(m); }
     col(x - 0.6, 0, z - 0.6, x + 0.6, 2.2, z + 0.6);
     suits.push(g); return g;

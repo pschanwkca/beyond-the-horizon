@@ -2,6 +2,7 @@
 // Wake on a ruined boulevard → take a suit from Stellar Suits → reach NASA's east-coast launch site →
 // put on the RJ-7 Rocket Jack and fly out through a meteor storm before the Wanderer's tides tear the
 // planet apart → watch it happen → in open space, fly to the ark ship 晨星號 and dock → she turns for Mars.
+import { loadBodies } from './body.js';
 import * as THREE from 'three';
 import { clamp, lerp, smooth, damp, dampAngle } from './util.js';
 import { input, consume, endFrame, bindSurface, bindButtons } from './input.js';
@@ -18,6 +19,7 @@ import { updateWanderer } from './gargantua.js';
 import { createShip } from './ship.js';
 import { createVoyage } from './voyage.js';
 import { createMars, groundH } from './mars.js';
+await loadBodies();                                  // suits, faces and clothes, before anything that wears them is built
 
 const $ = (id) => document.getElementById(id);
 const store = { get(k, d) { try { const v = localStorage.getItem('bth.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('bth.' + k, JSON.stringify(v)); } catch (e) {} } };

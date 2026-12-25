@@ -1,4 +1,5 @@
 // Beyond the Horizon · Vega: procedural model, movement (dazed → run, roll, jump), floors, Rocket Jack
+import { dress } from './body.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, damp, dampAngle, GLSL_NOISE } from './util.js';
@@ -67,7 +68,7 @@ export function createPlayer(scene, opts = {}) {
   const skin = new THREE.MeshStandardMaterial({ color: 0xc49a80, roughness: 0.7 });
   const hair = new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.9 });
   const visorM = new THREE.MeshStandardMaterial({ color: 0xffd9a8, map: visorMap(), roughness: 0.08, metalness: 0.85, emissive: 0xffffff, emissiveMap: visorMap(), emissiveIntensity: 0.18 });
-  const rjBody = new THREE.MeshStandardMaterial({ color: 0x8e949c, roughness: 0.42, metalness: 0.55 });
+  const rjBody = new THREE.MeshStandardMaterial({ color: 0xa9adb2, roughness: 0.36, metalness: 0.75 });
   const rjDark = new THREE.MeshStandardMaterial({ color: 0x5b6069, roughness: 0.38, metalness: 0.6 });
   const rjAccent = new THREE.MeshStandardMaterial({ color: 0xffc27a, emissive: 0xff9a40, emissiveIntensity: 0.6 });
 
@@ -124,14 +125,19 @@ export function createPlayer(scene, opts = {}) {
   const rjPanel = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.3, 0.02), rjDark); rjPanel.position.set(0, 0.02, -0.1); rj.add(rjPanel);
   const flames = [];
   for (const s of [-1, 1]) {
-    const pod = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.42, 6, 14), rjDark); pod.position.set(0.22 * s, -0.06, -0.05); rj.add(pod);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.014, 6, 16), rjAccent); ring.rotation.x = Math.PI / 2; ring.position.set(0.22 * s, -0.36, -0.05); rj.add(ring);
+    // a propellant bottle in a clamp cage: domed ends, weld bands, valve block, feed line, a flared bell below
+    const pod = new THREE.Mesh(new THREE.LatheGeometry([[0, 0.27], [0.02, 0.268], [0.045, 0.25], [0.062, 0.215], [0.068, 0.17], [0.068, 0.1], [0.072, 0.097], [0.072, 0.075], [0.068, 0.072], [0.068, -0.1], [0.072, -0.103], [0.072, -0.125], [0.068, -0.128], [0.068, -0.17], [0.058, -0.215], [0.03, -0.24], [0.026, -0.265], [0.034, -0.285], [0.052, -0.32], [0.06, -0.345], [0.056, -0.345], [0.03, -0.29], [0, -0.285]].map(([r, y]) => new THREE.Vector2(r, y)).reverse(), 28), rjBody); pod.position.set(0.22 * s, -0.04, -0.05); rj.add(pod);
+    { const v = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.05, 0.045), rjDark); v.position.set(0.22 * s, 0.25, -0.05); rj.add(v);
+      const pipe = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0.22 * s, 0.26, -0.05), new THREE.Vector3(0.18 * s, 0.3, -0.03), new THREE.Vector3(0.1 * s, 0.27, 0.02), new THREE.Vector3(0.06 * s, 0.18, 0.04)]), 16, 0.011, 8), rjDark); rj.add(pipe);
+      for (const y of [0.05, -0.15]) { const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.022, 0.03), rjDark); arm.position.set(0.12 * s, y, -0.03); rj.add(arm); }
+      const lab = new THREE.Mesh(new THREE.CylinderGeometry(0.0685, 0.0685, 0.03, 28, 1, true), new THREE.MeshStandardMaterial({ color: 0xb2571f, roughness: 0.7 })); lab.position.set(0.22 * s, 0.13, -0.05); rj.add(lab); }
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.057, 0.005, 8, 28), rjAccent); ring.rotation.x = Math.PI / 2; ring.position.set(0.22 * s, -0.385, -0.05); rj.add(ring);
     const fm = flameMat();
     // wide at the nozzle (y = 0), tapering to a point 1 unit below; scale.y sets the length
     const fl = new THREE.Mesh(new THREE.ConeGeometry(0.12, 1, 14, 1, true).rotateX(Math.PI).translate(0, -0.5, 0), fm);
     fl.position.set(0.22 * s, -0.38, -0.05); rj.add(fl); flames.push(fl);
   }
-  const rjStrip = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.025, 0.2), rjAccent); rjStrip.position.y = 0.2; rj.add(rjStrip);
+  const rjStrip = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.025, 0.2), rjAccent); rjStrip.position.y = 0.2; rj.add(rjStrip); rjStrip.scale.set(1, 1, 0.1); rjStrip.material = rjDark;
   const thrustLight = new THREE.PointLight(0x9fc4ff, 0, 30, 2); thrustLight.position.set(0, -1.2, -0.1); rj.add(thrustLight);
 
   // RJ-7 plasma shield: a magnetically held plasma bubble, brightest at the bow where it meets the air
@@ -215,6 +221,13 @@ export function createPlayer(scene, opts = {}) {
   const edge = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.028, 0.95, 12, 1, true).translate(0, 0.475, 0), edgeMat); edge.position.y = 0.26; cutter.add(edge);
   const edgeLight = new THREE.PointLight(0x9fc8ff, 0, 6, 2); edgeLight.position.y = 0.6; cutter.add(edgeLight);
 
+  // the real body: hide the placeholder shapes, keep their joints. Arms hang a little off a bulky suit
+  const headJ = new THREE.Group(); neck.add(headJ);
+  for (const [a, s] of [[armL, 1], [armR, -1]]) { a.off = new THREE.Group(); a.off.position.copy(a.sh.position); a.sh.position.set(0, 0, 0); hips.add(a.off); a.off.add(a.sh); a.side = s; }
+  const old = []; body.traverse((o) => { if (o.isMesh) old.push(o); });
+  const real = dress({ body, hips, headJ, armL, armR, legL, legR }, opts.who || 'vega');
+  if (real) { const keep = new Set([...flames]); [rj, cutter].forEach((g) => g.traverse((o) => keep.add(o))); keep.delete(rjCore); keep.delete(rjPanel); old.forEach((o) => { if (!keep.has(o)) o.layers.disableAll(); }); }
+
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.42, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.012; scene.add(shadow); shadow.visible = !opts.noShadow;
 
@@ -227,8 +240,10 @@ export function createPlayer(scene, opts = {}) {
     heavy: 1,                                        // walking speed factor (2 g on the ship: slower, shorter steps)
     vel: new THREE.Vector3(),
   };
+  const hang = (on) => { for (const a of [armL, armR]) { a.off.rotation.z = a.side * (on ? 0.16 : 0.05); a.off.position.set(a.side * (on ? 0.235 : 0.205), on ? 0.53 : 0.52, on ? 0.02 : 0); } };
   const setSuit = (on) => {
     st.hasSuit = on;
+    if (real) { real.set({ suit: on, helmet: on, up: false }); hang(on); rj.position.set(0, on ? 0.4 : 0.44, on ? -0.3 : -0.24); rj.scale.setScalar(1.12); }
     const a = on ? suitWhite : coat, b = on ? suitGrey : coat, legA = on ? suitWhite : cloth, legB = on ? suitGrey : cloth;
     [torso, chest].forEach((m) => (m.material = a));
     [armL, armR].forEach((r) => { r.up.children[0].material = a; r.up.children[1].material = a; r.fo.children[0].material = a; r.fo.children[1].material = a; r.hm.material = on ? suitGrey : skin; r.hm.children.forEach((c) => (c.material = r.hm.material)); });
@@ -245,11 +260,11 @@ export function createPlayer(scene, opts = {}) {
     [armL.fo, armR.fo, legL.sh, legR.sh].forEach((g) => { g.children[3].visible = on; g.children[3].material = g.children[0].material; g.children[2].visible = false; if (on) g.children[1].scale.setScalar(bk * 0.86); });
   };
   const setRocket = (on) => { st.hasRocket = on; rj.visible = on; pack.visible = st.hasSuit && !on; };
-  const setHelmet = (on) => { helmet.visible = visor.visible = on; head.visible = hairM.visible = !on; pack.visible = on && st.hasSuit && !st.hasRocket; };   // on board: helmet and life-support pack off
+  const setHelmet = (on) => { if (real) { real.set({ helmet: on, up: false }); hang(on && st.hasSuit); } helmet.visible = visor.visible = on; head.visible = hairM.visible = !on; pack.visible = on && st.hasSuit && !st.hasRocket; };   // on board: helmet and life-support pack off
   // gold sun-visor up (face visible through the clear one) or down
   // the visor's painted sky reflection: dimmed in the dark, where there is nothing bright for it to mirror
   const setVisorGlow = (k) => { visorM.emissiveIntensity = k; visorM.envMapIntensity = 0.4 + k * 3; };
-  const setVisorUp = (up) => { if (!helmet.visible) return; visor.material = up ? clearM : visorM; head.visible = hairM.visible = up; visor.renderOrder = up ? 2 : 0; };
+  const setVisorUp = (up) => { if (!helmet.visible) return; if (real) real.set({ up }); visor.material = up ? clearM : visorM; head.visible = hairM.visible = up; visor.renderOrder = up ? 2 : 0; };
   setSuit(false);
 
   function collide(cols) {
@@ -410,7 +425,7 @@ export function createPlayer(scene, opts = {}) {
     if (st.hp <= 0) st.dead = true;
     return true;
   }
-  const rig = { body, hips, armL, armR, legL, legR, neck, cutter, edge, edgeMat, edgeLight, pose: null };
+  const rig = { real, body, hips, armL, armR, legL, legR, neck, cutter, edge, edgeMat, edgeLight, pose: null };
   function setCutter(on, k = 0, heat = 0) {
     cutter.visible = on; edgeMat.uniforms.uK.value = k; edgeMat.uniforms.uHeat.value = heat; edge.visible = k > 0.01;
     edgeLight.intensity = k * 1.4;          // enough to tint the suit beside it, never to blow it out
