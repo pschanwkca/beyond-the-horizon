@@ -19,7 +19,8 @@ import { updateWanderer } from './gargantua.js';
 import { createShip } from './ship.js';
 import { createVoyage } from './voyage.js';
 import { createMars, groundH } from './mars.js';
-await loadBodies();                                  // suits, faces and clothes, before anything that wears them is built
+await loadBodies().catch((e) => console.warn('bodies', e));   // if they cannot load, the simple figures stand in
+// // suits, faces and clothes, before anything that wears them is built
 
 const $ = (id) => document.getElementById(id);
 const store = { get(k, d) { try { const v = localStorage.getItem('bth.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('bth.' + k, JSON.stringify(v)); } catch (e) {} } };
