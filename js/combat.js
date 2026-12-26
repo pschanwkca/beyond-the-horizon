@@ -276,13 +276,13 @@ export function createCombat(ctx) {
     const W = innerWidth, H = innerHeight;
     for (const e of C.enemies) {
       const el = e.bar; if (!el) continue;
-      const show = e.alive && (e.aware || C.lock === e) && e.pos.distanceTo(hero.st.pos) < 36;
+      const eye = e.state === 'watch', show = e.alive && (e.aware || eye || C.lock === e) && e.pos.distanceTo(hero.st.pos) < 36;
       proj.copy(e.pos).setY(e.pos.y + e.height + 0.35).project(cam);
       const vis = show && proj.z < 1 && Math.abs(proj.x) < 1.2 && Math.abs(proj.y) < 1.2;
       el.classList.toggle('on', vis);
       if (!vis) continue;
       el.style.transform = `translate(${(proj.x + 1) / 2 * W}px, ${(1 - proj.y) / 2 * H}px)`;
-      const k = e.hp / e.maxHp; e.barLag = Math.max(k, e.barLag - 0.35 * (1 / 60));
+      el.classList.toggle('watch', eye); const k = eye ? (e.trust + 1) / 2 : e.hp / e.maxHp; e.barLag = Math.max(k, e.barLag - 0.35 * (1 / 60));
       el.querySelector('.hp').style.transform = `scaleX(${k})`; el.querySelector('.lag').style.transform = `scaleX(${e.barLag})`;
       el.classList.toggle('stag', !!e.staggered); el.classList.toggle('lock', C.lock === e);
     }

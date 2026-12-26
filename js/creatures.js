@@ -89,8 +89,9 @@ function core(scene, cfg) {
   const tmp = new THREE.Vector3();
   const fwd = (out, k = 1) => out.set(Math.sin(e.yaw) * k, 0, Math.cos(e.yaw) * k);
   e.forward = fwd;
+  e.hostile = false; e.friend = false; e.trust = 0; e.asking = false; e.meets = !!cfg.meet;
   e.hurt = (dmg, pd, from) => {
-    if (!e.alive) return;
+    if (!e.alive) return; e.hostile = true; e.friend = e.asking = false; if (e.state === 'watch' || e.state === 'calm') e.state = 'chase';
     e.hp = Math.max(0, e.hp - dmg); e.flash = 0.16;
     if (!e.aware) { e.aware = true; e.state = 'chase'; e.ctx && e.ctx.say(e, 'spot'); }
     if (e.hp <= 0) { e.alive = false; e.state = 'dead'; e.deathT = 0; e.staggered = false; e.ctx && e.ctx.say(e, 'death', 3.4); cfg.onDeath && cfg.onDeath(e); return; }
@@ -105,7 +106,10 @@ function core(scene, cfg) {
     e.poise += n;
     if (e.poise >= e.maxPoise) { e.poise = 0; e.staggered = true; e.state = 'stagger'; e.st = 0; e.move = null; e.critHold = 0; cfg.ring && cfg.ring.hide(); }
   };
+  e.makeFriend = () => { e.friend = true; e.hostile = e.aware = e.asking = false; e.trust = 1; e.state = 'calm'; e.move = null; e.staggered = false; cfg.ring && cfg.ring.hide(); };
   e.reset = () => {
+    if (e.friend) { e.hp = e.maxHp; e.root.visible = true; e.makeFriend(); return; }
+    e.hostile = false; e.trust = 0; e.asking = false;
     e.hp = e.maxHp; e.poise = 0; e.alive = true; e.aware = false; e.staggered = false; e.state = 'idle'; e.move = null; e.cd = 1; e.phase = 1; e.said = {};
     e.pos.copy(e.home); e.yaw = e.homeYaw; e.root.visible = true; e.deathT = 0; e.flinch = 0; cfg.ring && cfg.ring.hide(); cfg.onReset && cfg.onReset(e);
   };
@@ -125,7 +129,23 @@ function core(scene, cfg) {
         tmp.copy(e.home).sub(e.pos).setY(0);
         if (back) { if (tmp.length() < 1) { e.state = 'idle'; e.hp = e.maxHp; } else { e.yaw = dampAngle(e.yaw, Math.atan2(tmp.x, tmp.z), cfg.turn, dt); e.speed = damp(e.speed, cfg.speed * 0.6, 4, dt); } }
         else { e.wander += dt; const a = e.homeYaw + Math.sin(e.wander * 0.21) * 1.4; e.yaw = dampAngle(e.yaw, tmp.length() > 4 ? Math.atan2(tmp.x, tmp.z) : a, 0.8, dt); e.speed = damp(e.speed, cfg.idleSpeed || 0, 3, dt); }
-        if (!api.C.dead && cfg.sense(e, api, d)) { e.aware = true; e.state = 'alert'; e.st = 0; api.say(e, 'spot'); }
+        if (!api.C.dead && cfg.sense(e, api, d)) { if (cfg.meet && !e.hostile) { e.state = 'watch'; e.st = 0; api.say(e, 'meet'); cfg.onMeet && cfg.onMeet(e); } else { e.aware = true; e.state = 'alert'; e.st = 0; api.say(e, 'spot'); } }
+        break;
+      }
+      // it has seen you and has not decided. Standing still with the blade dark helps; crowding it, running at it or a lit blade does not
+      case 'watch': {
+        e.st += dt; const lit = (api.C.lit || 0) > 0.35 || !!api.C.move, v = hero.st.speed, room = cfg.room || 3.4;
+        e.yaw = dampAngle(e.yaw, toHero, cfg.turn * 0.5, dt); e.speed = damp(e.speed, d > (cfg.near || 7.5) && d < 30 && !e.asking ? cfg.speed * 0.22 : d < room * 0.8 && !cfg.boss ? -0.5 : 0, 3, dt);
+        if (!e.asking || lit) e.trust = Math.min(1, Math.max(-1, e.trust + dt * (lit ? -0.55 : d < room ? -0.35 : v > 2.8 ? -0.22 : v < 0.35 ? (cfg.ease || 0.17) : 0.03)));
+        if (e.trust <= -1) { e.hostile = e.aware = true; e.asking = false; e.state = 'chase'; e.cd = 0.8; api.say(e, 'spot'); break; }
+        if (e.trust >= 1 && !e.asking) { if (cfg.asks) { e.asking = true; api.say(e, 'asks'); cfg.onAsk && cfg.onAsk(e); } else { e.makeFriend(); api.say(e, 'calm'); cfg.onCalm && cfg.onCalm(e); } }
+        if (d > 36) { e.state = 'idle'; e.trust = Math.max(0, e.trust); }
+        break;
+      }
+      case 'calm': {
+        const g = e.goal || e.home; tmp.copy(g).sub(e.pos).setY(0); const far = tmp.length(); e.wander += dt;
+        if (far > 1.2) { e.yaw = dampAngle(e.yaw, Math.atan2(tmp.x, tmp.z), 0.9, dt); e.speed = damp(e.speed, cfg.speed * 0.28, 2, dt); }
+        else { e.speed = damp(e.speed, 0, 3, dt); e.yaw = dampAngle(e.yaw, d < 9 ? toHero : e.homeYaw + Math.sin(e.wander * 0.17) * 1.2, 0.5, dt); }
         break;
       }
       case 'alert': {
@@ -264,10 +284,10 @@ export function reaperScout(scene, { home, yaw = 0, floorAt, bound }) {
     for (const A of arms) { A.el.children.forEach((o) => (o.visible = false)); add(A.el, bg, edgeM, 0, 0.02, 0); add(A.el, drum, dark, 0, 0, 0).rotation.y = Math.PI / 2; add(A.up, plate(0.1, 0.36, 0.12, 0.7, 0.7), metal, 0, 0.27, 0); add(A.up, drum, dark, 0, 0, 0).rotation.y = Math.PI / 2; } void bolt; }
   let walkPh = 0;
   const e = core(scene, {
-    name: '收割者偵察機', hp: 150, poise: 46, radius: 0.95, height: 1.5, speed: 4.6, idleSpeed: 0.4, turn: 4.5, home, yaw, leash: 60, keep: 2.0,
+    name: '收割者偵察機', meet: true, ease: 0.15, room: 3.6, hp: 150, poise: 46, radius: 0.95, height: 1.5, speed: 4.6, idleSpeed: 0.4, turn: 4.5, home, yaw, leash: 60, keep: 2.0,
     root, floorAt, bound,
     lines: {
-      spot: ['偵測到：短命者。', '攜帶信標頻率。收割程序，開始。'],
+      meet: ['偵測到：短命者。', '攜帶信標頻率。……唔喺收割名單。'], calm: ['掃描完成。', '標記：旁觀者。'], spot: ['重新標記：威脅。', '收割程序，開始。'],
       half: ['結構損傷：百分之五十。重新計算。'],
       death: ['訊號……上傳中……', '其他單位……會嚟。'],
     },
@@ -378,10 +398,10 @@ export function blindWalker(scene, { home, yaw = 0, floorAt, bound, heatOf }) {
     for (const a of A) { a.hand.children.filter((o) => o.isMesh).forEach((o) => a.hand.remove(o)); for (let f = 0; f < 4; f++) { const x = (f - 1.5) * 0.034, cl = mk(new THREE.ConeGeometry(0.012, 0.17, 7).translate(0, 0.07, 0), bone, a.hand, x * 2.42, 0.355, 0.092); cl.rotation.x = 0.75; } } }
   let ph = 0;
   const e = core(scene, {
-    name: '鹽穴盲行者', hp: 190, poise: 58, radius: 0.85, height: 1.6, speed: 3.6, idleSpeed: 0.3, turn: 3.2, home, yaw, leash: 40, keep: 2.1, alertT: 1.6,
+    name: '鹽穴盲行者', meet: true, ease: 0.2, room: 2.6, hp: 190, poise: 58, radius: 0.85, height: 1.6, speed: 3.6, idleSpeed: 0.3, turn: 3.2, home, yaw, leash: 40, keep: 2.1, alertT: 1.6,
     root, floorAt, bound,
     lines: {
-      spot: ['熱……一團新嘅熱……', '你唔係呢度嘅熱。'],
+      meet: ['熱……一團新嘅熱……', '你唔係呢度嘅熱。'], calm: ['你唔燙。', '行啦。前面嗰個，好老。'], spot: ['燙！'],
       half: ['痛……好耐冇痛過。'],
       death: ['返去……返去個暖嘅地方……'],
     },
@@ -436,7 +456,7 @@ export function blindWalker(scene, { home, yaw = 0, floorAt, bound, heatOf }) {
 }
 
 // ======================= 守熱者 =======================
-export function guardian(scene, { home, yaw = 0, floorAt, bound, onPhase, onDeath }) {
+export function guardian(scene, { home, yaw = 0, floorAt, bound, onPhase, onDeath, onAsk }) {
   const root = new THREE.Group(); scene.add(root);
   const veins = veinTex(); veins.repeat.set(2, 2);
   const rock = new THREE.MeshStandardMaterial({ color: 0x3b2e2a, roughness: 0.92, metalness: 0.05, normalMap: noiseNormal('rock'), normalScale: new THREE.Vector2(1.6, 1.6),
@@ -509,10 +529,10 @@ export function guardian(scene, { home, yaw = 0, floorAt, bound, onPhase, onDeat
   const tmp = new THREE.Vector3();
   const slamPoint = (e, out) => e.forward(out, 3.8).add(e.pos);
   const e = core(scene, {
-    name: '守熱者', boss: true, hp: 900, poise: 170, radius: 2.3, height: 4.6, speed: 3.2, idleSpeed: 0, turn: 1.7, home, yaw, leash: 0, keep: 3.6, alertT: 5.5,
+    name: '守熱者', meet: true, asks: true, ease: 0.14, room: 5.2, near: 11, onAsk, boss: true, hp: 900, poise: 170, radius: 2.3, height: 4.6, speed: 3.2, idleSpeed: 0, turn: 1.7, home, yaw, leash: 0, keep: 3.6, alertT: 5.5,
     root, floorAt, bound, ring,
     lines: {
-      spot: ['我喺呢粒熱旁邊醒咗一萬次。', '每一次，都冇人嚟。', '今次，嚟咗個短命嘅。'],
+      meet: ['我喺呢粒熱旁邊醒咗一萬次。', '每一次，都冇人嚟。'], asks: ['……你識唔識敲？'], calm: ['佢哋話，識敲嘅，就係自己人。', '拎去啦。我瞓得喇。'], spot: ['今次嚟嘅，都係短命嘅。'],
       half: ['冇咗佢，鹽水會結冰。成個洞會靜落嚟。', '我唔畀。'],
       death: ['拎去啦，短命嘅……', '記住，呢度曾經係暖嘅。'],
     },

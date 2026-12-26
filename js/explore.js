@@ -33,9 +33,21 @@ export function createExplore(renderer, w) {
   const walker = blindWalker(cave.scene, { home: cave.S[Math.round(78 * 2)].p.clone(), yaw: Math.PI, floorAt: cave.floorAt, bound: cave.bound, heatOf });
   const gHome = cave.CHAMBER.clone().addScaledVector(cave.S[Math.round((cave.L - 20) * 2)].tg, 6);
   const boss = guardian(cave.scene, { home: gHome, yaw: Math.PI, floorAt: cave.floorAt, bound: cave.bound,
+    onAsk: () => { setTimeout(() => { ui.say('萊拉', '哥……佢胸口閃嗰個節奏，咪係我哋細個敲門嗰個？', 4.6, '火星　延遲 0 秒'); ui.obj('敲返個節奏俾佢'); }, 2600); },
     onPhase: () => { ui.say('六分儀', '佢啲熱度升緊！地面會爆，見到橙色圈即刻走開。', 3.8); },
     onDeath: () => { X.flags.guardian = 1; saveFlags(); setTimeout(() => { ui.say('六分儀', '佢冇再郁。碎片喺佢身後嘅石台上面。', 3.6); ui.obj('拎起界碑碎片'); }, 4200); } });
   const surfEnemies = [scout], caveEnemies = [walker, boss];
+  // meeting them instead: they remember you as somebody who stood still
+  const met = (e, flag, after) => { const mf = e.makeFriend; e.makeFriend = () => { const was = e.friend; mf(); if (!was) { X.flags[flag] = 1; X.flags[flag + 'F'] = 1; saveFlags(); after && after(); } }; };
+  met(scout, 'scout', () => setTimeout(() => ui.say('六分儀', '佢當你係旁觀者。收割者淨係拆佢用得着嘅嘢。', 4.2), 4200)); met(walker, 'walker', null); met(boss, 'guardian', null);
+  boss.goal = gHome.clone().addScaledVector(cave.S[Math.round((cave.L - 20) * 2)].tg, -1).add(new THREE.Vector3(-cave.S[Math.round((cave.L - 20) * 2)].tg.z, 0, cave.S[Math.round((cave.L - 20) * 2)].tg.x).multiplyScalar(6.5));
+  // the knock two children used on each other's door. It gets an answer
+  const KN = [0, 0.55, 1.1, 2.0, 2.35, 3.3]; let kt = -1, kn = 0;
+  function knockBoss() { hero.st.frozen = true; hero.st.speed = 0; kt = 0; kn = 0; ui.clear(); }
+  function knockTick(dt) {
+    if (kt < 0) return; kt += dt; const you = kt < 4.4, base = you ? 0.5 : 5.6, i = kn % 6; if (kn < 12 && kt > base + KN[i] * (you ? 1 : 1.25)) { kn++; if (you) { audio.burst(190, 0.10, 0.4, 'lowpass'); audio.tone(118, 0.10, 0.10); X.kP = 1; } else { audio.burst(58, 0.6, 0.6, 'lowpass'); audio.tone(44, 0.4, 0.18); combat.C.shake = Math.max(combat.C.shake || 0, 0.35); boss.flash = 0.16; } }
+    X.kP = Math.max(0, (X.kP || 0) - dt * 5); if (kt > 11.2) { kt = -1; hero.st.frozen = false; boss.makeFriend(); combat.say(boss, 'calm'); setTimeout(() => { ui.say('六分儀', '佢行開咗。佢唔係守住塊碎片，佢係等人嚟攞。', 4.4); ui.say('維加', '……邊個教佢敲㗎？', 2.8); ui.obj('拎起界碑碎片'); }, 5400); }
+  }
   [scout, walker, boss].forEach((e) => combat.add(e));
   const origScoutHurt = scout.hurt; scout.hurt = (a, b, c) => { const was = scout.alive; origScoutHurt(a, b, c); if (was && !scout.alive) { X.flags.scout = 1; saveFlags(); setTimeout(() => ui.say('六分儀', '佢拆緊毅力號嘅金屬。收割者會用身邊嘅物質複製自己。', 4.4), 3800); } };
   const origWalkerHurt = walker.hurt; walker.hurt = (a, b, c) => { const was = walker.alive; origWalkerHurt(a, b, c); if (was && !walker.alive) { X.flags.walker = 1; saveFlags(); } };
@@ -119,7 +131,7 @@ export function createExplore(renderer, w) {
     X.rest = sv.rest || 'mast'; X.beaconP = sv.beacon ? new THREE.Vector3().fromArray(sv.beacon) : null;
     beaconG.visible = !!X.beaconP; if (X.beaconP) beaconG.position.copy(X.beaconP);
     [scout, walker, boss].forEach((e) => e.reset());
-    if (X.flags.scout) kill(scout); if (X.flags.walker) kill(walker); if (X.flags.guardian) kill(boss);
+    for (const [e, k] of [[scout, 'scout'], [walker, 'walker'], [boss, 'guardian']]) if (X.flags[k + 'F']) { e.friend = true; e.reset(); if (e.goal) e.pos.copy(e.goal); } else if (X.flags[k]) kill(e);
     if (X.flags.shard) { cave.takeShard(); X.coldK = 1; cave.setCold(1); } else { X.coldK = 0; cave.setCold(0); }
     combat.reset(true); combat.setArmed(true);
     document.body.classList.add('explore');
@@ -131,7 +143,7 @@ export function createExplore(renderer, w) {
     objective();
     ctx.saveCP && ctx.saveCP('marsx'); saveFlags();
     if (!resume) {
-      ui.hint(input.touch ? '「攻擊」「重擊」「格擋」「翻滾」　「鎖定」對準敵人' : '左鍵 輕擊　X 重擊　右鍵／Q 格擋（按住）　Shift 翻滾　Tab 鎖定', 9);
+      ui.hint('遇到嘢唔使打。企定，俾佢睇清楚你。', 7);
       setTimeout(() => X.on && ui.hint(input.touch ? '「治療」打針　「掃描」搵附近嘅嘢　「飛」用 RJ-7' : 'G 治療針　T 掃描　V 用 RJ-7 飛　R 跑', 8), 9500);
     }
   }
@@ -157,6 +169,7 @@ export function createExplore(renderer, w) {
       if (d(P_PERS) < 5 && !f.pers) return { label: '睇吓毅力號', act: lookPers };
       if (d(P_FROST) < 9 && !f.frost) return { label: '採集樣本', act: sampleFrost };
     } else {
+      if (boss.alive && boss.asking && kt < 0 && d(boss.pos) < 24) return { label: '敲地答佢', act: knockBoss };
       if (d(cave.SKY) < 6 && !X.beaconP) return { label: '插低信標（休息點）', act: plantBeacon };
       if (X.beaconP && d(X.beaconP) < 2.6 && !fight) return { label: '喺信標休息', act: () => rest('beacon') };
       if (d(cave.SKY) < 4.5 && !fight) return { label: '飛出天窗', act: exitCave };
@@ -278,6 +291,7 @@ export function createExplore(renderer, w) {
       else if (!canFly()) ui.hint('附近有敵人，飛唔起', 1.2);
       else if (hero.st.onGround) startHop(hero.st.pos.clone().add(_v.set(0, 0.6, 0)));
     }
+    knockTick(dt);
     // interactions
     const near = combat.C.dead ? null : nearest(); X.near = near;
     ui.prompt(near ? `<b>${input.touch ? '互動' : 'E'}</b>${near.label}` : '');
@@ -313,9 +327,9 @@ export function createExplore(renderer, w) {
     // story beats while walking about
     if (X.where === 'cave') {
       const wd = walker.alive ? walker.pos.distanceTo(hero.st.pos) : 99;
-      if (wd < 24 && !walker.aware && beat('blind')) ui.say('六分儀', '前面有嘢。佢冇眼，靠熱嚟搵你。收埋切割器、唔好跑，可以偷偷行過去。', 5.2);
-      if (boss.alive && boss.pos.distanceTo(hero.st.pos) < 30 && beat('bossnear')) ui.say('六分儀', '熱源就喺前面。仲有一樣好大嘅嘢。', 3.6);
-    } else if (scout.alive && scout.pos.distanceTo(hero.st.pos) < 40 && !scout.aware && beat('scoutnear')) ui.say('六分儀', '收割者偵察機。佢背脊嗰幾塊散熱片係弱點，由後面打。', 4.4);
+      if (wd < 24 && !walker.aware && beat('blind')) ui.say('六分儀', '前面有嘢。佢冇眼，靠熱嚟認人。唔好跑，行到佢面前就企定。', 5.2);
+      if (boss.alive && boss.pos.distanceTo(hero.st.pos) < 30 && beat('bossnear')) ui.say('六分儀', '熱源就喺前面。仲有一樣好大嘅嘢。慢慢行。', 3.6);
+    } else if (scout.alive && scout.pos.distanceTo(hero.st.pos) < 40 && !scout.aware && beat('scoutnear')) ui.say('六分儀', '收割者偵察機。佢未當你係目標。企定，唔好攞切割器出嚟。', 4.4);
   }
 
   function scn() { return X.where === 'cave' ? cave.scene : ms; }
@@ -559,5 +573,5 @@ export function createExplore(renderer, w) {
     $('lockR').classList.remove('on'); $('critP').classList.remove('on'); $('died').classList.remove('on'); $('fade').classList.remove('on');
     if (X.where === 'cave') setPlace('surface');
   }
-  return { begin, tick, render, stop, X, combat, cave, get flying() { return X.phase === 'hop'; }, get where() { return X.where; } };
+  return { begin, tick, render, stop, X, combat, cave, scout, walker, boss, setPlace, get flying() { return X.phase === 'hop'; }, get where() { return X.where; } };
 }
