@@ -4,12 +4,12 @@ A physics-based, half sci-fi space exploration game that runs in the browser (Th
 
 **Play:** https://pschanwkca.github.io/beyond-the-horizon/
 
-## What's in it (v0.20)
+## What's in it (v0.21)
 
 **The story**
 
 1. **Prologue, Earth, 3385.** A ruined masonry street under meteor fire, the spacesuit shop, the NASA lab, the RJ-7 rocket pack. Free flight over the burning coast and up through the clouds to 100 km, then Earth is drawn out into a stream toward the hole.
-2. **Chapter 1, Mars.** The Morning Star's bridge, a weightless flip at the midpoint, orbit, a seamless descent to Lyra's station, then on foot through Jezero crater and a lava tube. What lives there is met, not hunted: stand still, let it look at you, knock the rhythm back.
+2. **Chapter 1, Mars.** The Morning Star's bridge, a weightless flip at the midpoint, orbit, then one unbroken shot from 400 km up, through a sheath of plasma, down along the dry river to Lyra's station on the measured floor of Jezero crater, where Perseverance landed. A reunion cut like a film, then on foot across the plain and into a lava tube. What lives there is met, not hunted: stand still, let it look at you, knock the rhythm back.
 3. **Chapter 2, eight relay masts.** Lyra left one on each of eight worlds. Fall from space to the ground on every one of them, walk, listen, find out who is answering.
 4. **Epilogue, home.** The Earth that is gone, one morning, from first light to sunrise.
 
@@ -57,7 +57,8 @@ Three.js r160 loads from jsDelivr through the import map in `index.html`.
 | `js/city.js`, `js/classic.js`, `js/nasa.js` | Earth street, shop, launch site |
 | `js/flight.js`, `js/meteors.js`, `js/finale.js` | Ascent, meteors, Earth's destruction |
 | `js/ship.js`, `js/voyage.js` | The Morning Star and the trip to Mars |
-| `js/mars.js`, `js/explore.js`, `js/cave.js` | Chapter 1: landing, the station, Jezero, the lava tube |
+| `js/mars.js`, `js/explore.js`, `js/cave.js` | Chapter 1: the fall from orbit, landing, the reunion, the station, the lava tube |
+| `js/jezero.js`, `js/base.js` | The real ground of Jezero crater, and the station on it |
 | `js/creatures.js`, `js/combat.js` | What lives on Mars: how it decides whether you are a friend, and what happens if you strike first |
 | `js/world/` | The eight worlds and home. `world.js` runs a visit, `terrain.js` is the ground, `sites.js` the places and their numbers, `play.js` what happens there, `home.js` the epilogue |
 | `js/motion.js`, `mdl/motion.bin` | Recorded human motion on the hero's skeleton, low-gravity stride, feet on real ground |

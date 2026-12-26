@@ -28,13 +28,31 @@ export function outpost(m, { cell = [1.2, 1.2], quilt = 0, dust = 0.8, bolts = 1
           diffuseColor.rgb *= 0.90 + 0.13 * ph(id); diffuseColor.rgb *= 1.0 - ${streak.toFixed(2)} * 0.45 * smoothstep(0.45, 0.8, st) * (1.0 - abs(vON.y));
           float climb = 1.0 - smoothstep(0.0, 3.4, vOW.y + (n1 - 0.5) * 3.0), top = smoothstep(0.35, 0.95, vON.y + (n2 - 0.5) * 0.5);
           gD = clamp((climb * 0.85 + top * 0.75 + (1.0 - gS) * 0.35 + smoothstep(0.55, 0.8, n1) * 0.18) * ${dust.toFixed(2)}, 0.0, 0.94);
-          diffuseColor.rgb = mix(diffuseColor.rgb * (0.55 + 0.45 * gS), vec3(0.42, 0.205, 0.105) * (0.75 + 0.5 * n2), gD); }`)
+          diffuseColor.rgb = mix(diffuseColor.rgb * (0.55 + 0.45 * gS), vec3(0.415, 0.226, 0.124) * (0.75 + 0.5 * n2), gD); }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(clamp(roughness * (0.8 + 0.4 * texture2D(uRk, vM * 0.9).r), 0.03, 1.0), 0.97, gD);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * (1.0 - gD);')
       .replace('#include <normal_fragment_maps>', `{ float q = hgt(vM) * (1.0 - 0.5 * gD); vec3 dx = dFdx(vViewPosition), dy = dFdy(vViewPosition), r1 = cross(dy, normal), r2 = cross(normal, dx); float dt = dot(dx, r1), fd = smoothstep(45.0, 6.0, length(vViewPosition));
           if (abs(dt) > 1e-14) { vec3 gr = sign(dt) * (dFdx(q) * r1 + dFdy(q) * r2) * ${(0.012 * amp).toFixed(4)} * fd; vec3 nn = abs(dt) * normal + gr; if (dot(nn, nn) > 1e-26) normal = normalize(nn); } }`);
   };
   m.customProgramCacheKey = () => 'outpost' + [cell, quilt, dust, bolts, streak, amp].join(); return m;
+}
+
+function paver(m, paint) {
+  m.onBeforeCompile = (sh) => { sh.uniforms.uRk = { value: rockBump() }; sh.uniforms.uPn = { value: paint };
+    sh.vertexShader = 'varying vec2 vQ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vQ = position.xz;');
+    sh.fragmentShader = `varying vec2 vQ; uniform sampler2D uRk, uPn; float gH, gDu;
+      float ph(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      vec4 hexa(vec2 p){ const vec2 s = vec2(1.0, 1.7320508); vec4 c = floor(vec4(p, p - vec2(0.5, 0.8660254)) / s.xyxy) + 0.5, h = vec4(p - c.xy * s, p - (c.zw + 0.5) * s); return dot(h.xy, h.xy) < dot(h.zw, h.zw) ? vec4(h.xy, c.xy) : vec4(h.zw, c.zw + 0.5); }\n` + sh.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        { vec4 h = hexa(vQ / 0.94); vec2 q = abs(h.xy); float e = (0.5 - max(dot(q, vec2(0.5, 0.8660254)), q.x)) * 0.94, t = ph(h.zw), r = length(vQ), n0 = texture2D(uRk, vQ * 0.041 + 0.3).r, n1 = texture2D(uRk, vQ * 0.29).r, n2 = texture2D(uRk, vQ * 1.6).r, px = length(fwidth(vQ));
+          float jo = 1.0 - smoothstep(0.008, 0.022 + px, e), ch = smoothstep(0.0, 0.045 + 0.03 * n1, e) - smoothstep(0.62, 0.78, n1 + 0.3 * t) * 0.35 * smoothstep(0.16, 0.0, e);
+          vec3 b = mix(vec3(0.150, 0.102, 0.077), vec3(0.285, 0.186, 0.132), t * 0.65 + n1 * 0.35) * (0.72 + 0.56 * n2); float wear = smoothstep(0.34, 0.60, n1 * 0.55 + n2 * 0.25 + n0 * 0.25);
+          b = mix(b, vec3(0.70, 0.645, 0.57) * (0.7 + 0.4 * n2), texture2D(uPn, vQ / 28.0 + 0.5).r * wear * 0.82);
+          vec2 u = vQ / max(r, 0.01); float ray = texture2D(uRk, u * 0.9 + 0.5).r, sc = smoothstep(7.4, 1.2, r + 6.5 * (ray - 0.5) + 1.2 * (n1 - 0.5)); b *= mix(vec3(1.0), vec3(0.20, 0.19, 0.19), sc * 0.9);
+          gDu = smoothstep(0.47, 0.72, n0 * 0.72 + n1 * 0.28 + 0.13 * smoothstep(7.5, 14.0, r) + jo * 0.24) * (1.0 - sc * 0.75); b = mix(b * (1.0 - 0.55 * jo), vec3(0.44, 0.243, 0.134) * (0.78 + 0.44 * n2), clamp(gDu + jo * 0.35, 0.0, 0.95));
+          diffuseColor.rgb = b; gH = ch * (1.0 - 0.75 * gDu) + n2 * 0.30 + n1 * 0.12; }`)
+      .replace('#include <normal_fragment_maps>', `{ vec3 dx = dFdx(vViewPosition), dy = dFdy(vViewPosition), r1 = cross(dy, normal), r2 = cross(normal, dx); float dt = dot(dx, r1), fd = smoothstep(26.0, 4.0, length(vViewPosition)); if (abs(dt) > 1e-14) { vec3 gr = sign(dt) * (dFdx(gH) * r1 + dFdy(gH) * r2) * 0.014 * fd; vec3 nn = abs(dt) * normal + gr; if (dot(nn, nn) > 1e-26) normal = normalize(nn); } }`); };
+  m.customProgramCacheKey = () => 'paver'; return m;
 }
 
 export function buildBase(ms, { PAD, DOOR, groundH }) {
@@ -165,13 +183,10 @@ export function buildBase(ms, { PAD, DOOR, groundH }) {
     for (const s of [-3, 0, 3]) colliders.push({ x: x + s, z, r: 0.9 }); for (const s of [-2.6, 2.6]) { rod(M.dark, null, [x + s, 0, z], [x + s, 1.9, z], 0.09, 12); add(M.shell, cyl(0.34, 0.4, 0.16, 16), null, x + s, 0.08, z); } add(M.dark, box(0.4, 0.5, 0.25), null, x + 2.6, 1.1, z + 0.18); if (i < 4) tube(M.rubber, null, [[x + 2.6, 0.85, z + 0.2], [x + 3.2, 0.08, z + 0.3], [x + 5.5, 0.05, z + 0.5], [x + 7.0, 0.07, z + 0.2], [x + 7.4, 0.8, z + 0.1]], 0.03, 20); }
 
   // ---------------- landing pad: sintered regolith pavers, scorched, with a raised rim ----------------
-  const padT = canvasTex(1024, 1024, (g, w) => { const R = mulberry(12), S0 = 34, H = S0 * Math.sqrt(3) / 2; g.fillStyle = '#2c1d16'; g.fillRect(0, 0, w, w);
-    for (let r = -1; r < w / (S0 * 1.5) + 1; r++) for (let c = -1; c < w / (H * 2) + 1; c++) { const x = c * H * 2 + (r & 1) * H, y = r * S0 * 1.5, v = 0.8 + R() * 0.35; g.fillStyle = `rgb(${158 * v},${132 * v},${112 * v})`; g.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 3 * k + Math.PI / 6; g[k ? 'lineTo' : 'moveTo'](x + Math.cos(a) * (S0 - 1.6), y + Math.sin(a) * (S0 - 1.6)); } g.fill(); }
-    g.strokeStyle = 'rgba(214,196,168,0.75)'; g.lineWidth = 20; g.beginPath(); g.arc(w / 2, w / 2, w * 0.33, 0, 7); g.stroke(); g.lineWidth = 16; g.beginPath(); for (const s of [-1, 1]) { g.moveTo(w / 2 + s * 70, w / 2 - 100); g.lineTo(w / 2 + s * 70, w / 2 + 100); } g.moveTo(w / 2 - 70, w / 2); g.lineTo(w / 2 + 70, w / 2); g.stroke();
-    g.fillStyle = 'rgba(196,140,44,0.7)'; for (let i = 0; i < 24; i++) { g.save(); g.translate(w / 2, w / 2); g.rotate(i / 24 * 6.283); g.fillRect(w * 0.45, -14, 26, 28); g.restore(); }
-    for (let i = 0; i < 90; i++) { const a = R() * 6.283, L = 80 + R() * 300; const q = g.createLinearGradient(w / 2, w / 2, w / 2 + Math.cos(a) * L, w / 2 + Math.sin(a) * L); q.addColorStop(0, 'rgba(8,5,4,0.4)'); q.addColorStop(1, 'rgba(8,5,4,0)'); g.strokeStyle = q; g.lineWidth = 10 + R() * 40; g.beginPath(); g.moveTo(w / 2, w / 2); g.lineTo(w / 2 + Math.cos(a) * L, w / 2 + Math.sin(a) * L); g.stroke(); }
-    for (let i = 0; i < 2600; i++) { const a = R() * 6.283, d = Math.sqrt(R()) * w / 2, k = Math.pow(d / (w / 2), 2.5); g.fillStyle = `rgba(150,78,42,${0.35 * k})`; g.beginPath(); g.arc(w / 2 + Math.cos(a) * d, w / 2 + Math.sin(a) * d, 4 + R() * 16, 0, 7); g.fill(); } });
-  { const pm = S({ map: padT, bumpMap: padT, bumpScale: 2, roughness: 0.92 }), top = new THREE.Mesh(new THREE.CircleGeometry(14, 72).rotateX(-Math.PI / 2), pm); top.position.set(PAD.x, 0.5, PAD.z); top.receiveShadow = true; st.add(top); add(M.shell, cyl(14, 14.5, 0.55, 72, true), null, PAD.x, 0.225, PAD.z); add(M.dark, tor(14, 0.09, 96, 8), null, PAD.x, 0.5, PAD.z, Math.PI / 2); }
+  // hexagonal blocks pressed and baked from the ground itself, joints packed with dust, burnt in the middle, the paint walked off
+  const paint = canvasTex(1024, 1024, (g, w) => { const c = w / 2, m = w / 28; g.fillStyle = '#000'; g.fillRect(0, 0, w, w); g.strokeStyle = '#fff'; g.fillStyle = '#fff'; g.lineWidth = 0.26 * m; g.beginPath(); g.arc(c, c, 11.4 * m, 0, 7); g.stroke(); g.lineWidth = 0.14 * m; g.beginPath(); g.arc(c, c, 6.2 * m, 0, 7); g.stroke();
+    for (let i = 0; i < 4; i++) { g.save(); g.translate(c, c); g.rotate(i * Math.PI / 2 + 0.6); g.fillRect(7.0 * m, -0.13 * m, 3.4 * m, 0.26 * m); g.restore(); } g.save(); g.translate(c, c); g.rotate(-0.55); g.textAlign = 'center'; g.font = `600 ${2.0 * m}px Michroma, sans-serif`; g.fillText('LYRA', 0, 9.6 * m); g.restore(); }, { srgb: false });
+  { const pm = paver(S({ color: 0xffffff, roughness: 0.93 }), paint), top = new THREE.Mesh(new THREE.CircleGeometry(14, 72).rotateX(-Math.PI / 2), pm); top.position.set(PAD.x, 0.5, PAD.z); top.receiveShadow = true; st.add(top); add(M.shell, cyl(14, 14.5, 0.55, 72, true), null, PAD.x, 0.225, PAD.z); add(M.dark, tor(14, 0.09, 96, 8), null, PAD.x, 0.5, PAD.z, Math.PI / 2); }
   const padLights = []; for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, x = PAD.x + Math.cos(a) * 13.6, z = PAD.z + Math.sin(a) * 13.6; add(M.dark, cyl(0.16, 0.2, 0.16, 16), null, x, 0.58, z); add(M.alu, tor(0.13, 0.02, 20, 6), null, x, 0.7, z, Math.PI / 2); const b = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 8, 0, 6.3, 0, 1.57), new THREE.MeshBasicMaterial({ color: 0xffb060 })); b.position.set(x, 0.66, z); st.add(b); padLights.push(b); }
 
   // ---------------- the pressurised rover ----------------

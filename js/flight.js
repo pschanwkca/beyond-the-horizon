@@ -251,5 +251,5 @@ export function createSkyScene(renderer) {
     camFar.aspect = camNear.aspect = w / h; camFar.updateProjectionMatrix(); camNear.updateProjectionMatrix();
     post.render(near, camNear, w, h, performance.now() / 1000, { scene: far, cam: camFar });
   }
-  return { update, render, sync, near, hero, camNear, camFar, rocks, spawnRock, clearRocks, threats, setFov, state, view, sky };
+  return { roots: [near, far], update, render, sync, near, hero, camNear, camFar, rocks, spawnRock, clearRocks, threats, setFov, state, view, sky };
 }

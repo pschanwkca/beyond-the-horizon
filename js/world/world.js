@@ -46,6 +46,7 @@ export async function startWorld({ wake = false, renderer, id, onExit, onSpace, 
   if (S.sunAt) sun.set(...S.sunAt).normalize();
   const qi = B.q.clone().invert(), frame = { E: F.E.clone().applyQuaternion(qi), U: F.U.clone().applyQuaternion(qi), N: F.S.clone().negate().applyQuaternion(qi) };
   const globe = await new Promise((ok) => { const t = new THREE.TextureLoader().load(new URL('../../tex/sol/' + (S.globe || S.body) + '.jpg', import.meta.url).href, ok, undefined, () => ok(t)); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; });
+  if (S.relief) { const t = await new THREE.TextureLoader().loadAsync(new URL('../../tex/sol/' + S.relief, import.meta.url).href).catch(() => null); if (t) { t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; S.uniforms = { ...(S.uniforms || {}), uGlobeN: { value: t } }; } }
   const T = await createTerrain(renderer, S, { sun, q, globe, frame });
   const near = new THREE.Scene(), far = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, 1, 0.1, 4000), camF = new THREE.PerspectiveCamera(62, 1, 300, 4e6), post = createPost(renderer);
   post.look({ bloom: 0.22, thr: 1.25, vig: 0.24, grain: 0.022, split: 0, ...(S.look || {}) });
@@ -202,6 +203,7 @@ export async function startWorld({ wake = false, renderer, id, onExit, onSpace, 
     const p = hero.st, flying = st.mode === 'fly'; p.pos.copy(st.pos); p.thrust = st.thrust; hero.root.position.copy(st.pos);
     if (flying) { const hv = Math.hypot(st.vel.x, st.vel.z); p.yaw = dampAngle(p.yaw, st.fp || hv < 3 ? st.yaw + Math.PI : Math.atan2(st.vel.x, st.vel.z), 4, dt); st.lean = damp(st.lean || 0, clamp((acc.x * Math.sin(p.yaw) + acc.z * Math.cos(p.yaw)) * 0.03, -0.35, 0.45), 4, dt); hero.root.rotation.set(st.lean, p.yaw, 0, 'YXZ'); } else if (st.mode === 'walk') hero.root.rotation.set(0, p.yaw, 0);
     p.mode = flying ? (S.swim ? 'float' : 'fly') : st.mode === 'walk' ? 'walk' : p.mode; if (S.swim) p.thrust = 0; hero.animate(dt, st.t, st.mag || 0);
+    p.say = st.sayWho === '維加' && st.sayT > 0.5 ? 1 : 0;
     if (S.swim) { p.thrust = 0; if (flying) { p.mode = 'float'; const hv = Math.hypot(st.vel.x, st.vel.z); st.lean = damp(st.lean || 0, clamp(hv * 0.32, 0, 1.15), 2.5, dt); hero.root.rotation.set(st.lean, p.yaw, 0, 'YXZ'); } }
     if (st.glow != null) hero.setShield(st.glow, st.vel.lengthSq() > 1 ? st.vel : UP);
     ctx.lampP.copy(headP); ctx.lampD.copy(look); for (const f of ctx.tick) f(dt, st.t);

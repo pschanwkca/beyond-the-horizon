@@ -8,6 +8,7 @@ import { createCombat } from './combat.js';
 import { reaperScout, blindWalker, guardian } from './creatures.js';
 import { createCave } from './cave.js';
 import { createPost } from './post.js';
+import { oldMachine } from './jezero.js';
 
 export const P_PERS = new THREE.Vector3(-240, 0, -200), P_FROST = new THREE.Vector3(260, 0, 220), P_SKY = new THREE.Vector3(380, 0, -340);
 
@@ -24,7 +25,7 @@ export function createExplore(renderer, w) {
     return Math.hypot(x - w.PAD.x, z - w.PAD.z) < 14.3 ? 0.5 : groundH(x, z);
   };
   const floorNow = (x, z) => (X.where === 'cave' ? cave.floorAt(x, z) : surfFloor(x, z));
-  const boundSurf = (p, r) => { for (const c of colliders) { const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz), m = c.r + r; if (d < m && d > 1e-4) { p.x = c.x + dx / d * m; p.z = c.z + dz / d * m; } } };
+  const boundSurf = (p, r) => { if (w.J) for (const o of w.J.stones.near) { const ex = p.x - o.x, ez = p.z - o.z, l = Math.hypot(ex, ez), q = o.r * 0.72 + r * 0.7; if (l < q && l > 1e-4 && p.y < o.y + o.r * 0.55) { p.x = o.x + ex / l * q; p.z = o.z + ez / l * q; } } for (const c of colliders) { const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz), m = c.r + r; if (d < m && d > 1e-4) { p.x = c.x + dx / d * m; p.z = c.z + dz / d * m; } } };
 
   // ---------------- combat and the three of them ----------------
   const combat = createCombat({ hero, ui, audio, G, g: G_MARS, coolRate: 9, flash: w.flash, onDeath: () => respawn() });
@@ -64,7 +65,7 @@ export function createExplore(renderer, w) {
   // Perseverance, 1,364 years after landing: dust-coloured, wheels sunk, the Reaper's cuts in its side
   const pers = new THREE.Group(); pers.position.set(P_PERS.x, groundH(P_PERS.x, P_PERS.z) - 0.25, P_PERS.z); pers.rotation.set(0.04, 0.6, -0.06); ms.add(pers);
   { const dusty = new THREE.MeshStandardMaterial({ color: 0xb08a6c, roughness: 0.9, metalness: 0.2 }), metal = new THREE.MeshStandardMaterial({ color: 0x6a5a50, roughness: 0.6, metalness: 0.6 }), dark = new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.7 });
-    const add = (g, m, x, y, z, p = pers) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; p.add(o); return o; };
+    const box = new THREE.Group(); pers.add(box); const add = (g, m, x, y, z, p = box) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; p.add(o); return o; };
     add(new THREE.BoxGeometry(2.6, 0.7, 2.2), dusty, 0, 1.0, 0);
     add(new THREE.BoxGeometry(2.4, 0.08, 2.0), metal, 0, 1.4, 0);
     for (const sx of [-1.2, 0, 1.2]) for (const sz of [-1.25, 1.25]) { const wh = add(new THREE.CylinderGeometry(0.26, 0.26, 0.4, 16), dark, sx, 0.3, sz); wh.rotation.x = Math.PI / 2; }
@@ -76,13 +77,18 @@ export function createExplore(renderer, w) {
     // cut open: a bright scar where the scout has been at it
     add(new THREE.BoxGeometry(0.06, 0.5, 1.2), new THREE.MeshStandardMaterial({ color: 0x2a1006, emissive: 0xff7a2a, emissiveIntensity: 1.2 }), 1.31, 1.0, 0.2);
     // Ingenuity, on its side, one blade snapped
-    const ing = new THREE.Group(); ing.position.set(5.5, 0.2, 3.2); ing.rotation.set(0, 0.4, 1.3); pers.add(ing);
+    const ing = new THREE.Group(); ing.position.set(5.5, 0.2, 3.2); ing.rotation.set(0, 0.4, 1.3); box.add(ing);
     add(new THREE.BoxGeometry(0.2, 0.18, 0.2), dusty, 0, 0, 0, ing); add(new THREE.CylinderGeometry(0.015, 0.015, 0.45, 6), metal, 0, 0.3, 0, ing);
     add(new THREE.BoxGeometry(1.2, 0.01, 0.1), dark, 0, 0.42, 0, ing); add(new THREE.BoxGeometry(0.5, 0.01, 0.1), dark, 0.25, 0.5, 0, ing).rotation.y = 1.5;
     for (let i = 0; i < 4; i++) { const l = add(new THREE.CylinderGeometry(0.008, 0.008, 0.38, 4), metal, Math.cos(i * 1.57) * 0.14, -0.2, Math.sin(i * 1.57) * 0.14, ing); l.rotation.z = Math.cos(i * 1.57) * 0.4; }
-    colliders.push({ x: P_PERS.x, z: P_PERS.z, r: 1.9 }); }
+    colliders.push({ x: P_PERS.x, z: P_PERS.z, r: 1.9 });
+    // NASA's own models take the place of the blocks as soon as they are here
+    oldMachine('perseverance.glb', (g) => { box.visible = false; pers.rotation.set(0.03, 2.2, -0.05); pers.position.y = groundH(P_PERS.x, P_PERS.z) - 0.10; pers.add(g);
+      const hot = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 0.75, 0.14) }), cut = (x, y, z, l, ry, rz) => { const o = new THREE.Mesh(new THREE.BoxGeometry(l, 0.012, 0.012), hot); o.position.set(x, y, z); o.rotation.set(0, ry, rz); pers.add(o); }; X.hot = hot;
+      cut(0.72, 1.06, 0.42, 0.62, 0.1, 0.9); cut(0.66, 0.92, 0.10, 0.44, 1.4, 0.3); cut(-0.52, 1.10, -0.55, 0.5, 0.5, -0.7); });
+    oldMachine('ingenuity.glb', (g) => { const b = new THREE.Box3().setFromObject(g), c = b.getCenter(new THREE.Vector3()), k = 1.21 / Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z), o = new THREE.Group(); g.position.sub(c); o.add(g); o.scale.setScalar(k); const x = P_PERS.x + 4.4, z = P_PERS.z + 3.6; o.position.set(x, groundH(x, z) + 0.17, z); o.rotation.set(0.25, 0.7, 1.12); ms.add(o); }); }
   // the frost crater: salt frost, and under it a dark crust that is alive
-  const frost = new THREE.Group(); frost.position.copy(P_FROST).setY(groundH(P_FROST.x, P_FROST.z)); ms.add(frost);
+  const frost = new THREE.Group(); frost.position.copy(P_FROST).setY(groundH(P_FROST.x, P_FROST.z)); if (!w.J) ms.add(frost);
   { const R = mulberry(5);
     const ft = canvasTex(256, 256, (g, s) => { for (let i = 0; i < 60; i++) { const x = R() * s, y = R() * s, r = 6 + R() * 30, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, s, s); } }, { srgb: false });
     const mt = canvasTex(256, 256, (g, s) => { g.fillStyle = 'rgba(0,0,0,0)'; g.clearRect(0, 0, s, s); for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${40 + R() * 30},${16 + R() * 10},${46 + R() * 30},${0.4 + R() * 0.5})`; g.beginPath(); g.arc(s / 2 + (R() - 0.5) * s * 0.7, s / 2 + (R() - 0.5) * s * 0.7, 2 + R() * 9, 0, Math.PI * 2); g.fill(); } });
@@ -96,9 +102,9 @@ export function createExplore(renderer, w) {
   // the skylight: a black hole in the plain with a rubble rim, warm air shimmering out of it
   const sky = new THREE.Group(); sky.position.copy(P_SKY).setY(groundH(P_SKY.x, P_SKY.z)); ms.add(sky);
   { const ht = canvasTex(256, 256, (g, s) => { const gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.72, 'rgba(0,0,0,1)'); gr.addColorStop(0.86, 'rgba(20,10,6,0.85)'); gr.addColorStop(1, 'rgba(40,20,12,0)'); g.fillStyle = gr; g.fillRect(0, 0, s, s); }, { srgb: false });
-    const hole = new THREE.Mesh(new THREE.CircleGeometry(9.5, 48), new THREE.MeshBasicMaterial({ map: ht, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, fog: false })); hole.rotation.x = -Math.PI / 2; hole.position.y = 0.12; sky.add(hole);
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(9.5, 48), new THREE.MeshBasicMaterial({ map: ht, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, fog: false })); hole.rotation.x = -Math.PI / 2; hole.position.y = 0.12; if (!w.J) sky.add(hole);
     const R = mulberry(8), rm = new THREE.MeshStandardMaterial({ color: 0x6a4434, roughness: 0.95, flatShading: true });
-    for (let i = 0; i < 26; i++) { const a = i / 26 * 6.28 + R() * 0.2, r = 7.4 + R() * 2.4, s = 0.4 + R() * 1.2; const b = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), rm); b.position.set(Math.cos(a) * r, s * 0.3, Math.sin(a) * r); b.rotation.set(R() * 3, R() * 3, R() * 3); b.castShadow = b.receiveShadow = true; sky.add(b); } }
+    if (!w.J) for (let i = 0; i < 26; i++) { const a = i / 26 * 6.28 + R() * 0.2, r = 7.4 + R() * 2.4, s = 0.4 + R() * 1.2; const b = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), rm); b.position.set(Math.cos(a) * r, s * 0.3, Math.sin(a) * r); b.rotation.set(R() * 3, R() * 3, R() * 3); b.castShadow = b.receiveShadow = true; sky.add(b); } }
   const steam = []; { const st = canvasTex(64, 64, (g, s) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,0.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, s, s); }, { srgb: false });
     for (let i = 0; i < 14; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: st, color: 0xe8d8c8, transparent: true, depthWrite: false, opacity: 0 })); sky.add(s); steam.push({ s, t: i / 14 * 6 }); } }
   // the rest point at the relay mast
@@ -189,7 +195,7 @@ export function createExplore(renderer, w) {
   function lookPers() {
     X.flags.pers = 1; saveFlags();
     ui.say('六分儀', '毅力號。公元 2021 年降落喺呢個耶澤羅隕石坑，搵古代微生物嘅痕跡。', 5);
-    ui.say('六分儀', '旁邊嗰架係機智號直升機，2024 年斷咗片槳。佢哋喺度等咗一千三百幾年。', 5);
+    ui.say('六分儀', '旁邊嗰架係機智號直升機，2024 年斷咗片槳。第一批移民將佢哋拖返嚟落地嘅地方，一放就係一千三百幾年。', 6.4);
     ui.say('維加', '佢哋搵唔到嘅嘢，原來一直喺地底。', 3.6);
   }
   function sampleFrost() {
@@ -565,13 +571,15 @@ export function createExplore(renderer, w) {
   function render(W, H, t) {
     cam.aspect = W / H; cam.updateProjectionMatrix();
     if (X.where === 'cave') { post.look({ bloom: 0.42, thr: 0.95, vig: 0.42, grain: 0.035, split: 0.6, tint: [1, 0.97, 0.95], lift: [0.004, 0.003, 0.004] }); post.render(cave.scene, cam, W, H, t); }
-    else { post.look({ bloom: 0.32, thr: 0.88, vig: 0.3, grain: 0.032, tint: [1.02, 1, 0.97], lift: [0, 0, 0] }); post.render(ms, cam, W, H, t); }
+    else { grade(); post.render(ms, cam, W, H, t, w.behind(W, H)); }
   }
+  // the picture on the surface: the real ground carries its own haze, so it wants a little less of everything
+  const grade = () => post.look(w.J ? { bloom: 0.22, thr: 1.15, vig: 0.28, grain: 0.024, split: 0, tint: [1.0, 1.0, 1.0], lift: [0, 0, 0] } : { bloom: 0.32, thr: 0.88, vig: 0.3, grain: 0.032, tint: [1.02, 1, 0.97], lift: [0, 0, 0] });
   function stop() {
     X.on = false; document.body.classList.remove('explore', 'flying'); combat.setArmed(false);
     [scout, walker, boss].forEach((e) => e.bar && e.bar.classList.remove('on')); POIS.forEach((p) => p.el.classList.remove('on'));
     $('lockR').classList.remove('on'); $('critP').classList.remove('on'); $('died').classList.remove('on'); $('fade').classList.remove('on');
     if (X.where === 'cave') setPlace('surface');
   }
-  return { begin, tick, render, stop, X, combat, cave, scout, walker, boss, setPlace, get flying() { return X.phase === 'hop'; }, get where() { return X.where; } };
+  return { begin, tick, render, stop, post, grade, behind: w.behind, X, combat, cave, scout, walker, boss, setPlace, get flying() { return X.phase === 'hop'; }, get where() { return X.where; } };
 }

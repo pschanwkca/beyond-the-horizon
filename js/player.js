@@ -142,22 +142,30 @@ export function createPlayer(scene, opts = {}) {
   const rjStrip = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.025, 0.2), rjAccent); rjStrip.position.y = 0.2; rj.add(rjStrip); rjStrip.scale.set(1, 1, 0.1); rjStrip.material = rjDark;
   const thrustLight = new THREE.PointLight(0xb4ccff, 0, 30, 2); thrustLight.position.set(0, -1.75, -0.45); rj.add(thrustLight);
 
-  // RJ-7 plasma shield: a magnetically held plasma bubble, brightest at the bow where it meets the air
+  // RJ-7 plasma shield: the magnetic field holds the bow shock an arm's length ahead of him. Air hits it at kilometres a second, tears
+  // into plasma, wraps round the field and streams away behind: white-hot at the nose, orange along the sides, violet where it cools
   const shieldMat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide,
     uniforms: { uT: { value: 0 }, uK: { value: 0 } },
-    vertexShader: 'varying vec3 vO; varying vec3 vN; varying vec3 vV; void main(){ vO = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = -mv.xyz; gl_Position = projectionMatrix * mv; }',
-    fragmentShader: `${GLSL_NOISE} varying vec3 vO; varying vec3 vN; varying vec3 vV; uniform float uT, uK;
-      void main(){ float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.6);
-        float bow = smoothstep(0.15, 1.0, vO.z);                       // the cap that meets the air
-        float flow = fbm3(vec3(vO.x * 5.0, vO.y * 5.0, vO.z * 1.4 - uT * 9.0));
-        float sheath = f * smoothstep(-0.9, 0.5, vO.z) * (0.25 + 0.9 * flow);   // plasma streaming back along the sides
-        float a = (bow * bow * (0.55 + 0.6 * flow) + sheath * 0.55) * uK;
-        vec3 c = mix(vec3(1.0, 0.42, 0.16), vec3(1.0, 0.86, 0.66), bow * bow);
-        c = mix(c, vec3(0.7, 0.55, 1.0), f * (1.0 - bow) * 0.6);
-        gl_FragColor = vec4(c * a * 1.6, a); }`,
+    vertexShader: `attribute float aS; varying float vS; varying vec3 vO, vN, vV; uniform float uT, uK; void main(){ vS = aS; vO = position; vec3 p = position; float w = aS * aS; p.x += sin(aS * 9.0 - uT * 13.0) * 0.16 * w; p.y += cos(aS * 7.0 - uT * 11.0) * 0.14 * w; p.z = p.z > 0.0 ? p.z : p.z * mix(0.35, 1.0, uK);
+      vec4 mv = modelViewMatrix * vec4(p, 1.0); vN = normalize(normalMatrix * normal); vV = -mv.xyz; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `${GLSL_NOISE} varying float vS; varying vec3 vO, vN, vV; uniform float uT, uK;
+      void main(){ vec3 d = normalize(vec3(vO.xy, 0.35)); float mu = abs(dot(normalize(vN), normalize(vV))), f = pow(max(1.0 - mu, 0.0), 1.15);
+        float flow = fbm3(vec3(d.xy * 2.1, vS * 5.5 - uT * 6.5)), fil = fbm3(vec3(d.xy * 7.5, vS * 1.5 - uT * 4.2)), fl = 0.86 + 0.14 * sin(uT * 47.0) * sin(uT * 31.0);
+        float cap = exp(-vS * 15.0), side = exp(-vS * 5.6), a = cap * (0.42 + 0.7 * flow) + f * side * (0.30 + 1.25 * flow) + smoothstep(0.50, 0.78, fil) * side * smoothstep(0.02, 0.12, vS) * 0.5;
+        vec3 c = mix(vec3(1.0, 0.86, 0.68), vec3(1.0, 0.40, 0.13), smoothstep(0.0, 0.13, vS)); c = mix(c, vec3(1.0, 0.27, 0.36), smoothstep(0.14, 0.42, vS + 0.12 * (flow - 0.5))); c = mix(c, vec3(0.45, 0.30, 1.0), smoothstep(0.38, 0.85, vS));
+        a *= uK * fl * (1.0 - smoothstep(0.72, 1.0, vS)) * smoothstep(1.2, 5.5, length(vV)); gl_FragColor = vec4(c * a * 3.0, a); }`,
   });
-  const shield = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), shieldMat); shield.visible = false; root.add(shield);
+  const shield = (() => { const N = 48, M = 44, p = [], n = [], sv = [], ix = []; const prof = (v) => { const z = 1.05 - 8.6 * Math.pow(v, 1.55), b = 1.05 - z; return [z, 1.02 * Math.pow(Math.min(1, b / 1.35), 0.5) * (1 - 0.0) + 0.085 * Math.max(0, b - 1.35)]; };
+    for (let j = 0; j <= M; j++) { const v = j / M, [z, r] = prof(v), [z2, r2] = prof(Math.min(1, v + 0.01)), [z1, r1] = prof(Math.max(0, v - 0.01)), dz = z2 - z1, dr = r2 - r1, l = Math.hypot(dz, dr) || 1; for (let i = 0; i <= N; i++) { const a = i / N * Math.PI * 2, c = Math.cos(a), q = Math.sin(a); p.push(c * r, q * r, z); n.push(-dz / l * c, -dz / l * q, dr / l); sv.push(v); } }
+    for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i; ix.push(a, a + N + 1, a + 1, a + 1, a + N + 1, a + N + 2); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('aS', new THREE.Float32BufferAttribute(sv, 1)); g.setIndex(ix); const o = new THREE.Mesh(g, shieldMat); o.frustumCulled = false; o.renderOrder = 6; o.castShadow = false; return o; })();
+  shield.visible = false; root.add(shield);
+  // the glow of it, ahead of him: from behind he is a dark shape against his own fire
+  const halo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, uniforms: shieldMat.uniforms,
+    vertexShader: 'varying vec2 vQ; uniform float uK; void main(){ vQ = position.xy * 2.0; vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.7, 1.0); c.xy += position.xy * (5.5 + 3.0 * uK); gl_Position = projectionMatrix * c; }',
+    fragmentShader: `${GLSL_NOISE} varying vec2 vQ; uniform float uT, uK; void main(){ float r = length(vQ), a = atan(vQ.y, vQ.x); float n = fbm3(vec3(cos(a) * 2.4, sin(a) * 2.4, r * 2.2 - uT * 5.0)); float g = exp(-r * r * 9.0) * 1.5 + exp(-r * 4.2) * (0.35 + 0.9 * n); g *= smoothstep(1.0, 0.55, r) * uK * (0.88 + 0.12 * sin(uT * 53.0)); gl_FragColor = vec4(mix(vec3(1.0, 0.27, 0.075), vec3(1.0, 0.64, 0.36), exp(-r * 6.0)) * g * 0.95, g); }` }));
+  halo.frustumCulled = false; halo.renderOrder = 5; halo.castShadow = false; shield.add(halo);
   const _q = new THREE.Quaternion(), _z = new THREE.Vector3(0, 0, 1), _o = new THREE.Vector3();
 
   const mkArm = (s) => {
@@ -348,6 +356,13 @@ export function createPlayer(scene, opts = {}) {
 
   const MP = newPose(), MU = newPose(), qe = new THREE.Quaternion(), ee = new THREE.Euler();
   const ease = (o, x, y, z, k) => { if (k > 0.001) o.quaternion.slerp(qe.setFromEuler(ee.set(x, y, z)), Math.min(1, k)); };
+  // blinking, small quick glances, and a jaw that moves when st.say says he is speaking
+  const fa = { next: 1.5, b: 0, jaw: 0, gt: 0, gx: 0, gy: 0, x: 0, y: 0 };
+  function alive(F, dt, t) {
+    fa.next -= dt; if (fa.next < 0) { fa.b = 1; fa.next = Math.random() < 0.16 ? 0.30 : 2.0 + Math.random() * 4.2; } fa.b = Math.max(0, fa.b - dt / 0.20); const lid = fa.b > 0 ? Math.pow(Math.sin(Math.PI * Math.pow(1 - fa.b, 0.72)), 0.8) : 0; F.x = -0.14 + 1.14 * lid;
+    const say = (st.say || 0) * 0.72, sy = t * 11.3 + Math.sin(t * 3.1) * 2.1 + Math.sin(t * 1.3) * 1.7, open = say > 0.02 ? say * (0.10 + 0.90 * Math.pow(Math.abs(Math.sin(sy * 0.5)), 1.4) * (0.45 + 0.55 * Math.abs(Math.sin(t * 2.37 + 1))) * (Math.sin(t * 1.9) > -0.93 ? 1 : 0.1)) : 0; fa.jaw += (open - fa.jaw) * (1 - Math.exp(-26 * dt)); F.y = fa.jaw;
+    fa.gt -= dt; if (fa.gt < 0) { fa.gt = 0.35 + Math.random() * 1.9; const k = say > 0.5 ? 0.6 : 1; fa.gx = (Math.random() - 0.5) * 0.17 * k; fa.gy = (Math.random() - 0.5) * 0.09 * k; } const j = 1 - Math.exp(-38 * dt); fa.x += (fa.gx - fa.x) * j; fa.y += (fa.gy - fa.y) * j; F.z = fa.x; F.w = fa.y;
+  }
   function animate(dt, t, mag) {
     const spd = st.dodge.t > 0 ? 6 : st.frozen || st.walkV == null ? st.speed : Math.min(st.speed, st.walkV), real1 = motionReady() && st.mode === 'walk' && !st.plain; rig.mocap = real1;
     let bodyY = 0, tilt = 0, roll = 0, sway = 0;
@@ -439,9 +454,11 @@ export function createPlayer(scene, opts = {}) {
     body.position.x = (st.hurtT > 0 ? Math.sin(t * 60) * 0.02 * st.hurtT : 0) + (st.mode === 'walk' && st.onGround && st.lying <= 0 ? sway : 0);
     // Rocket Jack flames
     for (const f of flames) { f.material.uniforms.uT.value = t; f.material.uniforms.uK.value = st.thrust; f.scale.set(1 + st.thrust * 0.4, 0.3 + st.thrust * 2.6, 1 + st.thrust * 0.4); }
-    thrustLight.intensity = st.thrust * 26;
+    // the same lamp stands for the flames or, on the way down, for the fire in front of him
+    if (shield.visible) { const k = shieldMat.uniforms.uK.value; thrustLight.color.setRGB(1, 0.46, 0.20); thrustLight.position.set(0, 0.5, 1.5); thrustLight.intensity = Math.max(st.thrust * 14, k * (34 + 10 * Math.sin(t * 41) * Math.sin(t * 27))); } else { thrustLight.color.setRGB(0.456, 0.604, 1); thrustLight.position.set(0, -1.75, -0.45); thrustLight.intensity = st.thrust * 26; }
     rjAccent.emissiveIntensity = 0.1 + st.thrust * 1.1;      // the nozzle rings only glow when it burns
     shieldMat.uniforms.uT.value = t; edgeMat.uniforms.uT.value = t;
+    if (real && real.face && real.parts.head.visible) alive(real.face, dt, t);
     if (rig.pose) rig.pose(dt, t);                 // combat (or anything else) can take over the limbs after the base pose
   }
   // k: 0..1 glow; dir: world direction of travel (the bow faces it)
@@ -449,8 +466,8 @@ export function createPlayer(scene, opts = {}) {
     shield.visible = k > 0.01; if (!shield.visible) return;
     shieldMat.uniforms.uK.value = k;
     _q.setFromUnitVectors(_z, _o.copy(dir).normalize()).premultiply(root.quaternion.clone().invert());
-    shield.quaternion.copy(_q); shield.scale.set(1.0, 1.1, 1.45 + k * 0.35);
-    shield.position.set(0, 1.0, 0).add(_o.set(0, 0, 0.3 + k * 0.2).applyQuaternion(_q));
+    shield.quaternion.copy(_q); shield.scale.set(1.12, 1.12, 1.12);
+    shield.position.set(0, 1.0, 0).add(_o.set(0, 0, 0.35).applyQuaternion(_q));
   }
   function damage(n, from, knock = 5) {
     if (st.inv > 0 || st.dead || n <= 0) return false;

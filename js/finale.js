@@ -221,5 +221,5 @@ export function createFinale(renderer) {
     const t = performance.now() / 1000;
     if (hero.root.visible || freeOn) post.render(near, camNear, w, h, t, { scene: far, cam: camFar }); else post.render(far, camFar, w, h, t);
   }
-  return { begin, update, render, startFree, skipToFree, updateFree, sync, threats, setCam, setFov, hero, near, camNear, camFar, motes, get free() { return freeOn; }, get pos() { return freePos; }, get T() { return T; } };
+  return { roots: [near, far], begin, update, render, startFree, skipToFree, updateFree, sync, threats, setCam, setFov, hero, near, camNear, camFar, motes, get free() { return freeOn; }, get pos() { return freePos; }, get T() { return T; } };
 }

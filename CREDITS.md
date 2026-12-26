@@ -38,6 +38,12 @@
 - **Street fronts, lamps, bins, chairs, tables, bollards and their textures** (`mdl/paris.bin`, `tex/paris/`): from *Amazon Lumberyard Bistro*, Open Research Content Archive (ORCA), Amazon Lumberyard, 2017, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), https://developer.nvidia.com/orca/amazon-lumberyard-bistro. Taken from the glTF version by [zeux/niagara_bistro](https://github.com/zeux/niagara_bistro). Changed: seven buildings cut out, turned, scaled and simplified; shop signs, menus and stock left out; textures reduced; damage, dirt and ash added in the game.
 - The life-support pack on his back (`js/plss.js`) is our own design.
 
+## 第一章火星 (v0.21)
+
+- **Jezero crater** (`data/tiles/jz_*.bin`): the 20 m elevation model of the crater made from Mars Reconnaissance Orbiter Context Camera images for the Mars 2020 mission (USGS Astrogeology / JPL; Fergason et al. 2020, LPSC 2020), and the HiRISE terrain model DTEEC_045994_1985_046060_1985_U01 round Octavia E. Butler Landing (NASA/JPL/University of Arizona/USGS). Public domain. Reduced copies taken from [codebaser24/Mars-terrain-explorer-and-traverse-planner](https://github.com/codebaser24/Mars-terrain-explorer-and-traverse-planner) and [AdityaRampal26/NASA-M2020-Perseverance-Rover---MuJoCo](https://github.com/AdityaRampal26/NASA-M2020-Perseverance-Rover---MuJoCo). Changed by `tools/jezero.py`: steps of the 8-bit copy smoothed out, seams closed, speckle removed, fine roughness added, ground levelled under the station.
+- **Perseverance and Ingenuity** (`mdl/perseverance.glb`, `mdl/ingenuity.glb`): NASA 3D Resources, public domain; duplicate textures removed by `tools/glbslim.py`, dust added in the game.
+- Outside the crater the large relief and colour come from the global Mars maps named above; the small craters there are our own tiles.
+
 ## 八個世界同屋企 (v0.20)
 
 - **Moon, Hadley Rille:** relief of the Apollo 15 site and Mount Hadley from NASA 3D Resources. **Mars, Victoria crater:** relief from NASA 3D Resources, made from HiRISE stereo images (NASA/JPL/University of Arizona/USGS). Both public domain, resampled.

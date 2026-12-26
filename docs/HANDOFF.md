@@ -9,7 +9,7 @@
 | 玩 | https://pschanwkca.github.io/beyond-the-horizon/ |
 | 程式碼 | https://github.com/pschanwkca/beyond-the-horizon （`main`，推上去就自動出街） |
 | 平台 | 瀏覽器。手機打橫、電腦都得。Three.js r160，純 ES modules，冇 build 步驟 |
-| 版本 | v0.20（2026 年 12 月 26 日） |
+| 版本 | v0.21（2026 年 12 月 26 日） |
 | 之後 | 網頁版做到滿意先轉 Unreal Engine。Steam 暫時唔理 |
 
 ## 做呢隻 game 嘅規矩
@@ -56,7 +56,10 @@
 | `js/merge.js` | 將唔郁嘅嘢合埋一齊畫，手機先行得順 |
 | `js/flight.js` `js/meteors.js` `js/finale.js` | 升空、隕石、地球瓦解 |
 | `js/ship.js` `js/voyage.js` | 晨星號、去火星 |
-| `js/mars.js` `js/explore.js` `js/cave.js` | 火星降落、耶澤羅、熔岩管 |
+| `js/mars.js` `js/explore.js` `js/cave.js` | 第一章火星：由 400 公里一鏡到底跌到停機坪（`fallTick`）、兄妹重逢（`reunionTick`，分鏡表喺入面）、中繼站、熔岩管 |
+| `js/jezero.js` | 第一章火星嘅真地面：NASA／USGS 量度嘅耶澤羅隕石坑。喺船上已經開始載入（`prepareJezero`）；載唔到就自動用返舊地面 |
+| `js/base.js` | 萊拉中繼站 |
+| `js/post.js` | 畫面最後處理（光暈、色調、顆粒）。全部場景共用一套緩衝區，每個場景只係有自己嘅設定 |
 | `js/creatures.js` `js/combat.js` | 火星地底嘅生物：`watch` → `calm` 或者 `chase`；玩家先動手先會打 |
 | `js/world/world.js` | 第二章每個世界嘅主循環：降落、行、升返上去、近景遠景兩次畫 |
 | `js/world/terrain.js` | 地面引擎（下面有講） |
@@ -67,7 +70,8 @@
 | `js/world/abyss.js` | 歐羅巴冰下面 |
 | `js/world/home.js` | 尾聲：黎明嘅天、海、草、樹、間屋 |
 | `js/motion.js` + `mdl/motion.bin` | 真人動作、低重力步法、腳踩實地 |
-| `js/player.js` | 主角個模型、太空衣、動作狀態 |
+| `js/player.js` | 主角個模型、太空衣、動作狀態、再入等離子（`setShield`） |
+| `js/body.js` + `mdl/people.bin` | 兩兄妹嘅身體同塊面。眨眼、講嘢郁口、眼神喺 `FACE_VS`；`st.say = 1` 就會講嘢 |
 | `js/eye.js` | 第一人稱同頭盔玻璃 |
 | `js/music.js` + `snd/` | 配樂、55 種聲、六分儀把聲 |
 | `js/gargantua.js` | 黑洞：逐條光線追 |
@@ -81,6 +85,13 @@
 - 圍住鏡頭畫一圈圈方環，每圈粗一倍，跟住星球嘅真曲率彎。由 26 公里高一路跌到地面都係同一塊地。
 - 每塊地磚烘一次「向住太陽嘅最高角度」，所以由 4 公里高嘅山到一粒石仔嘅影都啱，而每粒像素只使讀一次貼圖。
 - 近景同遠景分兩次畫（`post.render(near, cam, W, H, t, {scene: far, cam: camF})`），所以 2 厘米同 100 公里都唔會閃。
+
+### 耶澤羅（第一章火星）
+
+- 三塊真地形疊埋：`jz_far`（82 公里闊，80 米一格）、`jz_near`（20 公里，20 米一格）、`jz_site`（400 米，0.78 米一格）。原點 = 毅力號 2021 年落地嘅位置（北緯 18.4447、東經 77.4508），x 向東、z 向南，單位米。
+- 點由原始數據整出嚟：`tools/jezero.py`。
+- 站嘅地面磨平咗半徑 96 米，嗰度高度 = 0。所有嘢問高度都用 `groundH(x, z)`。
+- 改顏色、石頭、霧：`js/world/sites.js` 嘅 `jezero`。
 
 ### 加一個新世界
 
@@ -112,12 +123,12 @@ cd beyond-the-horizon && python3 -m http.server 8765
 
 ## 未做、想做
 
-1. 第一章火星嘅站外平原，未用新地面引擎嘅地方逐步換。
+1. 第一章：地球升空嗰段同熔岩管，未用新地面引擎。
 2. 木衛三、木衛四：地形已經有（`m_ganymede.bin`、`m_callisto.bin`），未有故事同道具。
 3. 木星、土星：飛入雲入面。
 4. 冥王星：冇可以商用嘅地圖，要自己由 NASA 原圖整。
 5. 配樂同聲效只係用頻譜同音量檢查過，未有人耳聽過，要 Jason 聽完講邊首唔啱。
-6. iPhone 真機未試過 v0.20，要留意載入時間、流暢度同記憶體。
+6. iPhone 真機未試過 v0.20 同 v0.21，要留意載入時間、流暢度同記憶體。
 7. 收費之前要換或者確認授權嘅嘢，全部寫咗喺 `CREDITS.md`，粗體嗰啲。
 
 ## 轉 Unreal 嗰陣

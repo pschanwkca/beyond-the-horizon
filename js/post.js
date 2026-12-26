@@ -32,26 +32,35 @@ const GRADE = {
     }`,
 };
 
-export function createPost(renderer) {
+// The buffers behind this are the biggest thing in graphics memory (over 100 MB on a phone), and only one place is ever on screen:
+// every scene has its own settings, all of them share one set of buffers.
+const lines = new WeakMap();
+function pipeline(renderer) {
   const size = renderer.getSize(new THREE.Vector2());
   const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
   const composer = new EffectComposer(renderer, rt);
   const rp = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.42, 0.55, 0.9);
   const out = new OutputPass();                 // tone mapping and sRGB, after bloom (so bloom works on linear light)
-  const grade = new ShaderPass(GRADE);
-  const under = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera()); under.enabled = false;      // an optional far scene drawn behind the main one
+  const grade = new ShaderPass(GRADE), U = grade.uniforms;
+  const none = new THREE.Scene(), eye = new THREE.PerspectiveCamera(), under = new RenderPass(none, eye); under.enabled = false;      // an optional far scene drawn behind the main one
   composer.addPass(under); composer.addPass(rp); composer.addPass(new ShaderPass(SAFE)); composer.addPass(bloom); composer.addPass(out); composer.addPass(grade);
   let w = 0, h = 0, q = 0;
+  return { draw(L, ray, scene, cam, W, H, t, behind) {
+    const pr = renderer.getPixelRatio();
+    if (W !== w || H !== h || pr !== q) { w = W; h = H; q = pr; composer.setPixelRatio(pr); composer.setSize(W, H); bloom.resolution.set(W * pr / 2, H * pr / 2); }
+    bloom.strength = L.bloom; bloom.threshold = L.thr; U.uVig.value = L.vig; U.uGrain.value = L.grain; U.uTint.value.set(...L.tint); U.uSplit.value = L.split; U.uLift.value.set(...L.lift); U.uRay.value.copy(ray); U.uT.value = t % 100;
+    under.enabled = !!behind; rp.clear = !behind; rp.clearDepth = !!behind; if (behind) { under.scene = behind.scene; under.camera = behind.cam; } rp.scene = scene; rp.camera = cam;
+    composer.render(); rp.scene = under.scene = none; rp.camera = under.camera = eye;             // hold on to nothing between frames
+  } };
+}
+
+export function createPost(renderer) {
+  let P = lines.get(renderer); if (!P) lines.set(renderer, (P = pipeline(renderer)));
+  const L = { bloom: 0.42, thr: 0.9, vig: 0.32, grain: 0.035, tint: [1, 1, 1], split: 0, lift: [0, 0, 0] }, ray = new THREE.Vector3();
   return {
-    bloom, grade,
-    render(scene, cam, W, H, t, behind = null) {
-      if (window.__bthSkip) return;            // tests step the clock without paying for the picture
-      const pr = renderer.getPixelRatio();
-      if (W !== w || H !== h || pr !== q) { w = W; h = H; q = pr; composer.setPixelRatio(pr); composer.setSize(W, H); bloom.resolution.set(W * pr / 2, H * pr / 2); }
-      under.enabled = !!behind; rp.clear = !behind; rp.clearDepth = !!behind; if (behind) { under.scene = behind.scene; under.camera = behind.cam; } rp.scene = scene; rp.camera = cam; grade.uniforms.uT.value = t % 100;
-      composer.render();
-    },
-    look(o) { if (o.bloom != null) bloom.strength = o.bloom; if (o.thr != null) bloom.threshold = o.thr; if (o.vig != null) grade.uniforms.uVig.value = o.vig; if (o.grain != null) grade.uniforms.uGrain.value = o.grain; if (o.tint) grade.uniforms.uTint.value.set(...o.tint); if (o.split != null) grade.uniforms.uSplit.value = o.split; if (o.lift) grade.uniforms.uLift.value.set(...o.lift); },
+    ray,                                       // light shafts: x, y on screen (0..1) and strength
+    render(scene, cam, W, H, t, behind = null) { if (window.__bthSkip) return; P.draw(L, ray, scene, cam, W, H, t, behind); },            // tests step the clock without paying for the picture
+    look(o) { for (const k in o) if (k in L && o[k] != null) L[k] = o[k]; },
   };
 }

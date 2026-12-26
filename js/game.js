@@ -24,6 +24,7 @@ import { updateWanderer } from './gargantua.js';
 import { createShip } from './ship.js';
 import { createVoyage } from './voyage.js';
 import { createMars, groundH } from './mars.js';
+import { prepareJezero, jezero } from './jezero.js';
 await Promise.all([loadBodies().catch((e) => console.warn('bodies', e)), loadCars().catch((e) => console.warn('cars', e)), loadParis().catch((e) => console.warn('street', e))]);   // if they cannot load, the simple figures stand in
 // // suits, faces and clothes, before anything that wears them is built
 
@@ -77,7 +78,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
     rayP.copy(BH_DIR).multiplyScalar(900).add(camera.position).project(camera);
     const seen = rayP.z < 1 && Math.abs(rayP.x) < 1.5 && Math.abs(rayP.y) < 1.6;
     rayK += (((quality > 0 && seen && !inside) ? 0.4 * (1 - smooth(0.7, 1.5, Math.max(Math.abs(rayP.x), Math.abs(rayP.y)))) : 0) - rayK) * 0.12;
-    post.grade.uniforms.uRay.value.set(rayP.x * 0.5 + 0.5, rayP.y * 0.5 + 0.5, rayK < 0.01 ? 0 : rayK);
+    post.ray.set(rayP.x * 0.5 + 0.5, rayP.y * 0.5 + 0.5, rayK < 0.01 ? 0 : rayK);
     post.render(scene, camera, W, H, G.t);
   }
   const player = createPlayer(scene);
@@ -108,7 +109,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
     clear() { this.sayQ.length = 0; this.sayT = 0; voice.hush(); },
   };
   function sayTick(dt) {
-    ui.sayT -= dt;
+    ui.sayT -= dt; { const v = ui.sayT > 0.5 && $('say').dataset.who === '維加' && $('say').classList.contains('on') ? 1 : 0; player.st.say = v; VOY.hero.st.say = v; }
     if (ui.sayT <= 0) {
       const n = ui.sayQ.shift(); const b = $('say');
       if (n) { $('sayWho').textContent = n.who; $('sayDelay').textContent = n.meta; $('sayText').textContent = n.text; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); b.dataset.who = n.who; ui.sayT = n.dur; if (n.who === '萊拉') { fx.play('sq', { any: 2, vol: 0.09 }); music.duck(0.55); voice.hush(); } else if (n.who === '六分儀') { fx.play('q1', { vol: 0.045 }); setTimeout(() => voice.say(n.who, n.text), 240); } else { voice.hush(); audio.ui(); } }
@@ -300,17 +301,25 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
     $('pNext').innerHTML = stage === 'orbit' ? '晨星號喺火星軌道。去<b>艙口</b>出艙，飛落萊拉嘅中繼站。' : '晨星號往火星，兩個 g 加速、半路掉頭、再減速，大約 41 個鐘。';
     if (!fromSave || stage === 'board') { $('chapterD').textContent = '公元 3385 年 4 月 12 日　晨星號'; $('chapterP').textContent = '第一章　火星'; $('chapter').classList.add('on'); setTimeout(() => $('chapter').classList.remove('on'), 4600); }
     if (stage !== 'orbit') saveCP('voyage');
-    VOY.start(stage);
+    letGo(scene, ...S.roots, ...FIN.roots); readyMars(); VOY.start(stage);
+  }
+  // places you have left give their graphics memory back. Nothing is lost: if you return, it is sent to the card again
+  function letGo(...roots) {
+    const T = new Set(), g = new Set(); for (const r of roots) r && r.traverse((o) => { if (o.geometry) g.add(o.geometry); for (const m of [].concat(o.material || [])) { for (const k in m) if (m[k] && m[k].isTexture) T.add(m[k]); for (const k in m.uniforms || {}) { const v = m.uniforms[k] && m.uniforms[k].value; if (v && v.isTexture) T.add(v); } } });
+    T.forEach((t) => { if (!t.isRenderTargetTexture) t.dispose(); }); g.forEach((x) => x.dispose());
   }
   // ---------------- Mars: entry, the flight down, Lyra ----------------
   let MARS = null;
   const getMars = () => MARS || (MARS = createMars(renderer, { ui, audio, G, fl, dir, camOff, flyControls, poseFlyer, store, saveCP: (cp) => saveCP(cp), flash, shake: camShake, onDone: chapterEnd, eyes, EYE }));
   function marsExit() { VOY.stop(); enterMars('entry'); }
+  // the real crater floor is several megabytes and a second of work: asked for on the ship, waited for here if you came straight in
+  const readyMars = () => prepareJezero(renderer, store.get('q', 1)); let marsAsked = false;
   function enterMars(stage) {
+    if (!MARS && !jezero() && !marsAsked) { marsAsked = true; G.mode = 'wait'; ui.hint('載入緊耶澤羅隕石坑……', 40); readyMars().then(() => { if (running && G.mode === 'wait') { ui.hint('', 0.01); G.t = 0; enterMars(stage); } }); return; }
     G.mode = 'mars'; ui.clear(); ui.obj(''); ui.prompt('');
     document.body.classList.remove('voyage'); document.body.classList.add('mars'); hudSuit(true); $('game').classList.add('postEarth');
     $('pNext').innerHTML = stage === 'explore' ? '探索火星：搵地底嘅熱源。按<b>掃描</b>睇附近有乜，喺中繼站或者信標休息。' : '跟住琥珀色標記，飛去萊拉嘅<b>火星中繼站</b>。';
-    getMars().start(stage);
+    letGo(scene, ...S.roots, ...FIN.roots, ...VOY.roots); getMars().start(stage);
   }
   function chapterEnd() {
     G.mode = 'end1'; audio.alarm(false, 0); flightHud(false); document.body.classList.remove('flying');
@@ -702,6 +711,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
     const dt = Math.min((now - last) / 1000, window.__bthDtMax || 0.05); last = now;
     resize();
     if (G.paused) { if (consume('pause')) pause(false); endFrame(); return; }
+    if (G.mode === 'wait') { G.t = 0; $('fade').style.opacity = G.fade = 1; endFrame(); return; }
     G.t += dt; if (consume('view')) { EYE.toggle(); viewLabel(); }
     if (consume('pause') && G.mode !== 'finale') { pause(true); endFrame(); return; }
     sayTick(dt);

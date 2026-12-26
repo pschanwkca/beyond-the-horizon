@@ -99,7 +99,7 @@ export async function createTerrain(renderer, cfg, { sun, q = 1, globe = null, f
   const ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
   const mw = (m, x, z) => { const u = Math.abs(x - m.c[0]) / m.s * 2, v = Math.abs(z - m.c[1]) / m.s * 2; return 1 - ss(1 - (m.fade || 0.12), 0.985, Math.max(u, v)); };
   function height(x, z, cell = 0.25) {
-    let h = 0, inA = 0; const w = [];
+    let h = cfg.base || 0, inA = 0; const w = [];
     MC.forEach((m, i) => { w[i] = mw(m, x, z); if (w[i] > 0) { const t = T[m.t], v = lodS(t, (x - m.c[0]) / m.s + 0.5, (z - m.c[1]) / m.s + 0.5, Math.log2(cell / (m.s / t.W)), false) * (m.k || 1); h += (v - h) * w[i]; } inA = Math.max(inA, w[i]); });
     for (const l of L) { if (l.v === 0) continue; const t = T[l.t], lod = Math.log2(cell / (l.s / t.W)); if (lod > 9) continue; let a = l.a * l.s; if (l.m < 1) a *= l.m + (1 - l.m) * ss(0.36, 0.62, nS(x / (l.s * 41) + l.n[0], z / (l.s * 41) + l.n[1])); if (l.out) a *= 1 - inA; if (l.not != null) a *= 1 - w[l.not]; if (a === 0) continue; h += a * lodS(t, x / l.s + l.o[0], z / l.s + l.o[1], lod, true); }
     for (const d of cfg.dents || []) h += dent(d, x, z);
@@ -127,8 +127,8 @@ ${cfg.shapeGL || ''}`;
   const amp = (l, i) => `(${f1(l.a)}${l.m < 1 ? ` * mix(${f1(l.m)}, 1.0, smoothstep(0.36, 0.62, texture2D(uNz, W / ${f1(l.s * 41)} + vec2(${f1(l.n[0])}, ${f1(l.n[1])})).r))` : ''}${l.out ? ' * (1.0 - inA)' : ''}${l.not != null ? ` * (1.0 - w${l.not})` : ''})`;
   const macW = MC.map((m, i) => `float w${i} = mw(W, vec2(${f1(m.c[0])}, ${f1(m.c[1])}), ${f1(m.s)}, ${f1(m.fade || 0.12)}); inA = max(inA, w${i});`).join(' ');
   const VS = `${decl}
-uniform vec4 uLv, uIn; uniform float uHalf, uLast; varying vec2 vG; varying vec3 vP, vU; varying float vH;
-void main(){ float c = uLv.z; vec2 g = position.xz, o = uLv.xy, p = o + g * c; float d = max(abs(p.x), abs(p.y)) / (uHalf * c), al = uLast > 0.5 ? 0.0 : smoothstep(0.72, 0.92, d); p -= fract(g * 0.5) * 2.0 * c * al; vec2 W = uC.xz + p; float inA = 0.0, h = 0.0; ${macW}
+uniform vec4 uLv, uIn; uniform float uHalf, uLast; centroid varying vec2 vG; centroid varying vec3 vP, vU; centroid varying float vH;
+void main(){ float c = uLv.z; vec2 g = position.xz, o = uLv.xy, p = o + g * c; float d = max(abs(p.x), abs(p.y)) / (uHalf * c), al = uLast > 0.5 ? 0.0 : smoothstep(0.72, 0.92, d); p -= fract(g * 0.5) * 2.0 * c * al; vec2 W = uC.xz + p; float inA = 0.0, h = ${f1(cfg.base || 0)}; ${macW}
   ${MC.map((m, i) => `if (w${i} > 0.0) h = mix(h, sq(textureLod(uH${T[m.t].i}, (W - vec2(${f1(m.c[0])}, ${f1(m.c[1])})) / ${f1(m.s)} + 0.5, max(0.0, log2(c / ${f1(m.s / T[m.t].W)}) + al)).rg) * ${f1(m.k || 1)}, w${i});`).join('\n  ')}
   ${L.map((l, i) => l.v === 0 ? '' : `{ float ld = log2(c / ${f1(l.s / T[l.t].W)}) + al; if (ld < 9.0) h += ${amp(l, i)} * ${f1(l.s / 1024)} * sq(textureLod(uH${T[l.t].i}, uUV[${i}] + p / ${f1(l.s)}, max(ld, 0.0)).rg); }`).join('\n  ')}
   ${(cfg.dents || []).length ? 'h += dents(W);' : ''}
@@ -136,7 +136,7 @@ void main(){ float c = uLv.z; vec2 g = position.xz, o = uLv.xy, p = o + g * c; f
   vG = p; vH = h; if (uIn.w > 0.0) { vec2 q = abs(p - uIn.xy); if (max(q.x, q.y) < uIn.z - 0.5 * c) h -= c; }
   float r = length(p), th = r / uR, s = r > 0.0 ? sin(th) / r : 1.0 / uR, hc = sin(th * 0.5); vU = vec3(p.x * s, cos(th), p.y * s); vP = vec3(p.x * s * (uR + h), h * vU.y - 2.0 * uR * hc * hc - uC.y, p.y * s * (uR + h)); gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * vP, 1.0); }`;
   const FS = (near) => `${decl}
-${names.map((n, i) => `uniform sampler2D uS${i};`).join(' ')} uniform sampler2D uGlobe; uniform vec3 uBE, uBN, uBU; uniform vec4 uDust; varying vec2 vG; varying vec3 vP, vU; varying float vH;
+${names.map((n, i) => `uniform sampler2D uS${i};`).join(' ')} uniform sampler2D uGlobe; uniform vec3 uBE, uBN, uBU; uniform vec4 uDust; centroid varying vec2 vG; centroid varying vec3 vP, vU; centroid varying float vH;
 ${LIGHT}
 float te; vec2 sd; float gMk = 0.0;
 float hor(float m, float g, float wd){ float T = te - g, w = mix(0.045, 0.34, wd); return 1.0 - smoothstep(T - w, T + w, m); }

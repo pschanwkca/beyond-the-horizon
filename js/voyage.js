@@ -716,5 +716,5 @@ export function createVoyage(renderer, ctx) {
     if (V.idleT > 18) { V.idleT = -40; ui.say('六分儀', g.say + (input.touch ? '撳「互動」。' : '去到按 E。'), 5); }
   }
   function stop() { V.on = false; renderer.shadowMap.enabled = false; $('vhud').classList.add('hidden'); $('wp').classList.add('hidden'); ui.prompt(''); }
-  return { start, update, render, stop, V, hero, cam, get step() { return V.step; } };
+  return { roots: [inn, out], start, update, render, stop, V, hero, cam, get step() { return V.step; } };
 }
