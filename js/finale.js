@@ -148,7 +148,7 @@ export function createFinale(renderer) {
 
   // ---------- open space ----------
   function startFree(pos) {
-    freeOn = true; freePos.copy(pos || new THREE.Vector3(0, RE + hk / 1000, 0).addScaledVector(side, 0.6));
+    freeOn = true; airS.visible = airB.visible = gRoot.visible = false; freePos.copy(pos || new THREE.Vector3(0, RE + hk / 1000, 0).addScaledVector(side, 0.6));
     hero.root.visible = true; hero.root.position.set(0, 0, 0); hero.root.quaternion.identity();
     rub.visible = motes.visible = true; nSun.intensity = 3.2; nHemi.intensity = 0.45; rim.intensity = 0.7;
     nHemi.color.set(0x9aa7bc); nHemi.groundColor.set(0x3a1a0e); nBH.intensity = 0.7;   // starlight above, the glow of the debris below
