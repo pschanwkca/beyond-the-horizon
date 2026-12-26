@@ -79,7 +79,7 @@ export function createFinale(renderer) {
   const nHemi = new THREE.HemisphereLight(0xffb080, 0x301008, 1.1); near.add(nHemi);
   const rim = new THREE.DirectionalLight(0xffa060, 2); rim.position.set(0, -5, 3); near.add(rim);
   const nSun = new THREE.DirectionalLight(0xfff4ea, 0); nSun.position.copy(SUN_LOCAL).multiplyScalar(50); near.add(nSun, nSun.target);
-  const nBH = new THREE.DirectionalLight(0xffd9b8, 0); nBH.position.copy(A).multiplyScalar(50); near.add(nBH, nBH.target);   // the hole's accretion glare
+  const nBH = new THREE.DirectionalLight(0xdce6ff, 0); nBH.position.copy(A).multiplyScalar(50); near.add(nBH, nBH.target);   // the hole's accretion glare
   const BOX = 520, RN = 80;
   const rubGeo = rockGeo(311, { detail: 2, sharp: 0.9, flat: 0.2 });
   const rubMat = new THREE.MeshStandardMaterial({ color: 0x6e655c, roughness: 0.95, flatShading: true, emissive: 0xff5010, emissiveMap: rockCracks(), emissiveIntensity: 0.45 });

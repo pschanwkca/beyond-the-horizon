@@ -91,15 +91,22 @@ float density(vec3 p, float r, float dist){
   float cut = 0.445 + 0.20 * h * h + 0.38 * smoothstep(9.0, ROUT, r) + 0.42 * smoothstep(RIN + 0.55, RIN - 0.1, r);
   return smoothstep(cut, cut + 0.27, d) * smoothstep(1.0, 0.55, abs(h));
 }
-vec3 heat(float r){
-  // white, cream, gold, orange, ember
-  vec3 c = mix(vec3(1.0, 0.90, 0.80), vec3(1.0, 0.60, 0.30), smoothstep(2.7, 4.6, r));
-  c = mix(c, vec3(1.0, 0.345, 0.07), smoothstep(4.2, 7.2, r));
-  c = mix(c, vec3(0.95, 0.19, 0.016), smoothstep(6.8, 11.5, r));
-  float e = 0.42 + 3.0 * exp(-(r - 2.6) * 1.35) + 1.05 * exp(-(r - 2.6) * 0.30);
-  return c * e;
+// what a hot body looks like to the eye (linear RGB of a Planck spectrum, brightness taken out): ember, amber, warm white, white, blue-white
+vec3 planck(float T){
+  float x = log2(T);
+  vec3 c = mix(vec3(1.0, 0.24, 0.02), vec3(1.0, 0.50, 0.17), smoothstep(10.97, 11.7, x));     // 2000 -> 3300 K
+  c = mix(c, vec3(1.0, 0.76, 0.54), smoothstep(11.7, 12.3, x));                             // 5000 K
+  c = mix(c, vec3(1.0, 0.95, 0.96), smoothstep(12.3, 12.67, x));                            // 6500 K: white
+  c = mix(c, vec3(0.62, 0.75, 1.0), smoothstep(12.67, 13.3, x));                            // 10000 K
+  return mix(c, vec3(0.40, 0.55, 1.0), smoothstep(13.3, 14.9, x));                          // 30000 K and up: it stops getting bluer
 }
-vec3 bbShift(vec3 c, float g){ return c * vec3(pow(g, 2.6), pow(g, 3.4), pow(g, 4.4)); }
+// gas this close in is far too hot for orange. Temperature falls as r^-3/4; g is the Doppler and gravity shift, which moves
+// it up on the side coming at you and down on the side going away. Film mode shows a cooler disc so its rings still read.
+vec3 heat(float r, float g){
+  float T = mix(17500.0, 36000.0, uSci) * pow(2.9 / max(r, 2.6), mix(0.52, 0.75, uSci));
+  float e = 0.80 + 3.0 * exp(-(r - 2.6) * 1.35) + 1.05 * exp(-(r - 2.6) * 0.30);
+  return planck(T * mix(pow(g / 0.72, 0.6), g / 0.8, uSci)) * e;
+}
 
 vec4 planetHit(vec3 p){
   vec3 n = normalize(p - uPlanet.xyz), L = normalize(-uPlanet.xyz);
@@ -143,11 +150,11 @@ void main(){
       if (abs(p.y) < discH(pr) && pr > RIN - 0.15 && pr < ROUT){
         float d = density(p, pr, path);
         if (d > 0.003){
-          vec3 e = heat(pr) * (0.035 + 1.05 * d * sqrt(d));                    // thin gas is dark smoke, thick gas glows
+          float dn = 0.035 + 1.05 * d * sqrt(d);                    // thin gas is dark smoke, thick gas glows
           // the side turning toward us is brighter and whiter: gently in film mode, by the full law in science mode
           vec3 orb = vec3(-p.z, 0.0, p.x) / pr; float beta = sqrt(0.5 / max(pr - 1.0, 0.6));
           float g = sqrt(1.0 - 1.0 / pr) * sqrt(max(1.0 - beta * beta, 0.02)) / (1.0 + beta * dot(orb, normalize(vel)));
-          e = mix(e * vec3(1.0, pow(g / 0.72, 0.34), pow(g / 0.72, 0.8)) * pow(g / 0.72, 0.45), bbShift(e, g / 0.8), uSci);
+          vec3 e = heat(pr, g) * dn * mix(pow(g / 0.72, 0.6), pow(g / 0.8, 3.4), uSci);
           float a = 1.0 - exp(-d * ds * (2.6 / H));
           vec3 add = tr * a * e; col += add; wd += tr * a * path; wsum += tr * a; tr *= 1.0 - a;
           if (!fdone && path < uFrontD){ fc = col; ft = tr; } else fdone = true;

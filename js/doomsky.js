@@ -57,8 +57,8 @@ void main(){
   float a = acos(clamp(dot(d, uBH), -1.0, 1.0));
   float rE = mix(0.040, 0.062, uProg);               // drawn ~15-20x its real size so it looms over the horizon
   float acc = smoothstep(0.35, 0.9, uProg);
-  vec4 bh = wanderer(d, uBH, rE);                    // the same traced hole as the title: disc, arch, ring and shadow
-  col = col * mix(1.0, bh.a, 0.96) + bh.rgb * (0.95 + 0.45 * acc) * veil + vec3(1.0, 0.50, 0.22) * exp(-a / 0.16) * 0.16 * (0.3 + acc) * veil;
+  vec4 bh = wanderer(d, uBH, rE);                    // the same traced hole as the title. Its light is blue-white; twelve degrees up through smoke, only the warm end gets here
+  col = col * mix(1.0, bh.a, 0.96) + bh.rgb * mix(vec3(1.0), vec3(1.18, 0.70, 0.36), air) * (0.95 + 0.45 * acc) * veil + mix(vec3(0.62, 0.75, 1.0) * 0.45, vec3(1.0, 0.56, 0.28), air) * exp(-a / 0.16) * 0.16 * (0.3 + acc) * veil;
   // the Moon and its tidal stream
   vec3 n = normalize(cross(uMoon, uBH));
   vec3 bp = normalize(uBH - uMoon * dot(uBH, uMoon));

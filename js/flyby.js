@@ -83,7 +83,7 @@ export function startFlyby({ renderer, gargantua, quality, qual, sci = 0, onExit
   const box = $('flyby'), touch = matchMedia('(pointer: coarse)').matches; box.classList.toggle('touch', touch);
   audio.start(window.__bthAC);
   scene.environment = makeEnv(renderer, { zenith: 0x06070b, horizon: 0x7a3a14, ground: 0xc4641e, sun: V(0, 0.15, -1).normalize(), sunColor: 0xffe2c0, sunK: 1.2, band: 0.4, gain: 0.9 });
-  const key = new THREE.DirectionalLight(0xffe0be, 3), up = new THREE.HemisphereLight(0x10131c, 0xff9a4a, 1.2); scene.add(key, key.target, up);
+  const key = new THREE.DirectionalLight(0xe9f0ff, 3), up = new THREE.HemisphereLight(0x10131c, 0xb4c8f4, 1.2); scene.add(key, key.target, up);
   const ship = buildShip(), SC = 0.17; ship.g.scale.setScalar(SC); scene.add(ship.g);
   const trails = [makeTrail(scene), makeTrail(scene)];
 
