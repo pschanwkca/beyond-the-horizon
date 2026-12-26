@@ -495,9 +495,11 @@ body.solsys #scrim,body.solsys #clocks{display:none}
 #soBody dl{display:grid;grid-template-columns:auto 1fr;gap:7px 20px;margin:0 0 14px}#soBody dt{color:#a9a59f}#soBody dd{margin:0;text-align:right}#soBody ol,#soBody ul{list-style:none;margin:0;padding:0}#soBody ol li{display:grid;grid-template-columns:52px 1fr;margin-bottom:9px}#soBody ol b{font-weight:500}.src{display:flex;flex-direction:column;gap:6px}.src a{color:#edebe6;text-underline-offset:4px}#soBody .line{border:1px solid rgba(255,255,255,.5);border-radius:22px;min-height:44px;padding:0 18px;margin-bottom:10px}
 .dest button{display:grid;grid-template-columns:14px 1fr auto 30px;gap:12px;align-items:center;width:100%;min-height:46px;text-align:left;border-bottom:1px solid rgba(255,255,255,.09)}.dest .sub{padding-left:22px}.dest i{width:11px;height:11px;border-radius:50%}.dest .sub i{width:7px;height:7px;margin-left:2px}.dest em{font-style:normal;font-size:13px;color:#c9c5bf}.dest small{font-size:12px;color:#a9a59f;text-align:right}@media (hover:hover){.dest button:hover{background:rgba(255,255,255,.06)}}
 #soPause{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(0,0,0,.72)}#soPause h2{margin:0;font-weight:400;font-size:24px}#soPause p{max-width:420px;margin:0 24px 10px;text-align:center;font-size:14px;line-height:1.8}#soPause button{font-size:16px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.5)}#soDate{font-size:13px;color:#c9c5bf}
+#soStage{position:absolute;left:50%;bottom:calc(var(--sb) + 24px);transform:translateX(-50%);display:flex;border-radius:22px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.4)}#soStage.hidden{display:none}#soStage button{min-width:64px;min-height:42px;font-size:15px;border-radius:21px;text-shadow:none}#soStage button[aria-pressed=true]{background:#edebe6;color:#000}#sol.survey #soSay::before{opacity:.45}#soFade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;z-index:1}#sol.survey #soRate,#sol.survey #soPause p,#sol.survey #soLand{display:none}
 #sol.cine #soTop,#sol.cine #soBot,#sol.cine #soBoost,#sol.cine #soMenu{opacity:0;pointer-events:none}#soTop,#soBot,#soBoost,#soMenu{transition:opacity 1.2s}
 @media (orientation:portrait){#soNew{top:calc(var(--st) + 100px)}#soSheet{left:0;width:auto;top:26%;padding-top:14px;border-radius:18px 18px 0 0;transform:translateY(102%)}#soSay{top:24%}}
 @media (max-height:520px) and (orientation:landscape){#soTask{margin-top:4px}#soBoost{bottom:calc(var(--sb) + 76px)}#soNew{top:calc(var(--st) + 14px)}#soLand{bottom:calc(var(--sb) + 18px)}}
+@media (orientation:portrait){#soStage{bottom:calc(var(--sb) + 84px);left:22px;transform:none}}
 @media (max-width:430px){#soBtns button{padding:0 14px}}
 /* ---------- 貼住視界飛 ---------- */
 body.flyby #scrim,body.flyby #clocks{display:none}
@@ -744,6 +746,7 @@ body.flyby #scrim,body.flyby #clocks{display:none}
   <div id="soSay" aria-live="polite"><p id="soTxt"></p></div><div id="soNew" aria-live="polite"></div>
   <div id="soStick"><div id="soKnob"></div></div>
   <button id="soLand" class="hidden">降落火星</button>
+  <div id="soStage" class="hidden" role="group" aria-label="階段"><button aria-pressed="true">開始</button><button aria-pressed="false">惡化</button><button aria-pressed="false">最後</button></div><div id="soFade"></div>
   <div id="soBot"><div id="soInfo" class="num"><span id="soV"></span><span id="soE"></span></div><div id="soBtns"><button id="soDoc" aria-expanded="false">檔案</button><button id="soMap" aria-expanded="false">目的地</button></div></div>
   <button id="soBoost">衝</button><button id="soMenu" aria-label="暫停"></button>
   <aside id="soSheet" class="sheet"><header><h2 id="soHead"></h2><button id="soX">閂埋</button></header><div id="soBody"></div></aside>
@@ -985,16 +988,24 @@ async function launch(fresh, at){
 $('bStart').addEventListener('click', () => launch(false));
 $('bNew').addEventListener('click', () => launch(true));
 let solMod = null;
+let surMod = null;
+async function survey(place, stage = 0){
+  if (booting) return; booting = true; toast('載入緊……'); $('title').classList.add('hidden'); titleRun = false; document.body.classList.add('solsys');
+  const back = () => { document.body.classList.remove('solsys'); booting = false; }, title = () => { back(); show('title'); titleRun = true; last = performance.now(); requestAnimationFrame(frame); };
+  try { surMod = surMod || await import('./js/survey.js'); window.SUR = await surMod.startSurvey({ renderer: REN, place, stage, onExit: title, onSpace: (p) => { back(); p ? survey(p, window.SUR.st.to) : solar(); } }); $('toast').classList.remove('on'); }
+  catch (e) { console.error(e); $('sol').classList.add('hidden'); title(); toast('開唔到：' + e.message); }
+}
 async function solar(opt = {}){
   if (booting) return; booting = true;
   try { window.__bthAC = window.__bthAC || new (window.AudioContext || window.webkitAudioContext)(); window.__bthAC.resume(); } catch (e) {}
   toast('載入緊……');
   const back = () => { document.body.classList.remove('solsys'); booting = false; }, title = () => { back(); show('title'); titleRun = true; last = performance.now(); requestAnimationFrame(frame); };
   try { solMod = solMod || await import('./js/sol.js'); titleRun = false; $('title').classList.add('hidden'); document.body.classList.add('solsys');
-    window.SOL = await solMod.startSol({ renderer: REN, onExit: title, onLand: () => { back(); launch(false, 'marsx'); }, ...opt }); $('toast').classList.remove('on'); }
+    window.SOL = await solMod.startSol({ renderer: REN, onExit: title, onLand: () => { back(); launch(false, 'marsx'); }, onSurvey: (p) => { back(); survey(p); }, ...opt }); $('toast').classList.remove('on'); }
   catch (e) { console.error(e); $('sol').classList.add('hidden'); title(); toast('開唔到：' + e.message); }
 }
 $('bSol').addEventListener('click', () => solar());
+window.BTHsurvey = (p, k) => { booting = false; return survey(p, k); };
 let flyMod = null;
 async function fly(){
   if (booting || !GA) return; booting = true;

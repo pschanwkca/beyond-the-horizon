@@ -25,3 +25,10 @@
 - Earth: Blue Marble, water mask and topography from [three-globe](https://github.com/vasturiano/three-globe) examples (MIT; NASA imagery); clouds and night lights from the [three.js](https://github.com/mrdoob/three.js) examples (NASA data).
 - Asteroid shapes (Eros, Itokawa, Bennu): NASA 3D Resources, simplified.
 - The spacecraft 夜隼號 MS-07 is our own design.
+
+## 落去睇地球 (v0.17)
+
+- Lower Manhattan footprints and heights: [deck.gl-data](https://github.com/visgl/deck.gl-data) (sample of NYC open building data). Shoreline and infill blocks are our own approximation.
+- Mount Fuji elevation: sample tile from [mapbox/martini](https://github.com/mapbox/martini) (ISC). **The tile itself is Mapbox Terrain-RGB data: replace it with an open DEM (JAXA AW3D30 or NASA SRTM) before any paid release.**
+- San Francisco elevation: greyscale height image derived from USGS elevation data. **Confirm its source, or rebuild it from USGS 3DEP (public domain), before any paid release.** Houses and towers are estimated.
+- Sea level ceiling of about 70 m: USGS Water Science School.

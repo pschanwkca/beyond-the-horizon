@@ -4,9 +4,10 @@ A physics-based, half sci-fi space exploration game that runs in the browser (Th
 
 **Play:** https://pschanwkca.github.io/beyond-the-horizon/
 
-## What's in it (v0.16)
+## What's in it (v0.17)
 
 - **The real Solar System:** take off from whichever launch site has daylight right now and fly to 17 worlds at true size and distance, placed by JPL orbital elements for today's date. Real maps, real sky (18,850 Hipparcos stars), eclipses, ring shadows, 51 files to unlock with sources, and Mars can be landed on.
+- **Down to Earth:** from orbit, fly low over Lower Manhattan (773 real buildings), San Francisco (real terrain, Golden Gate Bridge) and Mount Fuji (real terrain), each at three stages of the end. The last sea level, +70 m, is the USGS figure for all ice melted.
 - **Prologue:** a ruined masonry street under meteor fire, the spacesuit shop, the NASA lab and the RJ-7 rocket pack. Free flight from the street to 100 km while Earth comes apart.
 - **Voyage:** the Morning Star's bridge, a weightless flip at the midpoint, orbit insertion and Mars in the floor window.
 - **Mars:** a seamless descent from orbit to Lyra's station, then on foot through Jezero crater and a lava tube. Souls-like fights against three creatures that talk, and the first Builders' shard with its star-map record.

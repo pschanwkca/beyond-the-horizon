@@ -10,7 +10,7 @@ export function earthTextures() {
   if (tex) return tex;
   const L = new THREE.TextureLoader();
   const u = (f) => new URL('../tex/' + f, import.meta.url).href;
-  const day = L.load(u('earth_day.jpg')), night = L.load(u('earth_night.jpg')), clouds = L.load(u('earth_clouds.jpg'));
+  const day = L.load(u('sol/earth.jpg')), night = L.load(u('earth_night.jpg')), clouds = L.load(u('sol/earth_x.jpg'));
   day.colorSpace = THREE.SRGBColorSpace; night.colorSpace = THREE.SRGBColorSpace;
   [day, night, clouds].forEach((t) => { t.anisotropy = 4; });
   tex = { day, night, clouds };
