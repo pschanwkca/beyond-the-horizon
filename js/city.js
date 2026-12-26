@@ -504,7 +504,7 @@ export function buildCity(scene) {
   // display suits: the same suit he will wear, posed on a mannequin stand and baked into a few static meshes
   const suitBake = (() => {
     const tmp = new THREE.Scene(), pl = createPlayer(tmp, { noShadow: true });
-    pl.setSuit(true); pl.st.mode = 'walk'; pl.st.speed = 0; pl.place(new THREE.Vector3(0, 0, 0), 0); pl.animate(0.016, 0, 0);
+    pl.setSuit(true); pl.st.plain = true; pl.st.mode = 'walk'; pl.st.speed = 0; pl.place(new THREE.Vector3(0, 0, 0), 0); pl.animate(0.016, 0, 0);
     const r = pl.rig; r.armL.sh.rotation.set(0.05, 0, 0.32); r.armR.sh.rotation.set(0.05, 0, -0.32); r.armL.el.rotation.x = r.armR.el.rotation.x = -0.18;
     r.neck.rotation.set(0, 0, 0); r.hips.rotation.set(0, 0, 0);
     pl.root.updateMatrixWorld(true);

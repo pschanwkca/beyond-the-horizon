@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, damp, dampAngle, GLSL_NOISE } from './util.js';
 import { input, consume } from './input.js';
 import { audio } from './audio.js';
+import { ready as motionReady, pose as newPose, gait, apply as applyPose, add as addPose, clear as clearPose, finish as finishPose, clip as motionClip } from './motion.js';
 
 // a limb segment: a lathed, slightly full shape (fabric over muscle), a ball joint, and a suit bearing ring
 function limb(r0, r1, len, mat) {
@@ -291,7 +292,7 @@ export function createPlayer(scene, opts = {}) {
     st.inv = Math.max(0, st.inv - dt); st.hurtT = Math.max(0, st.hurtT - dt); st.dodge.cd = Math.max(0, st.dodge.cd - dt);
     fwd.set(-Math.sin(camYaw), 0, -Math.cos(camYaw)); right.set(Math.cos(camYaw), 0, -Math.sin(camYaw));
     if (st.stagger > 0) st.stagger = Math.max(0, st.stagger - dt);
-    if (st.getUp) { st.lying = Math.max(0, st.lying - dt * 1.3); if (st.lying <= 0) st.getUp = false; }
+    if (st.getUp) { if (motionReady() && st.lying > 0.5) st.lying = 0.5; st.lying = Math.max(0, st.lying - dt * (motionReady() ? 0.30 : 1.3)); if (st.lying <= 0) st.getUp = false; }
     const free = !st.frozen && !st.dead && st.lying <= 0 && !st.thrown;
     want.set(0, 0, 0);
     if (free) want.addScaledVector(fwd, input.move.y).addScaledVector(right, input.move.x);
@@ -338,32 +339,58 @@ export function createPlayer(scene, opts = {}) {
     if (st.onGround && floor >= 0) st.lastSafe.copy(st.pos);
     if (st.pos.y < -2.5 && !st.fell) st.fell = true;      // dropped into a fissure: the game handles it
     st.vel.subVectors(st.pos, prev).divideScalar(Math.max(dt, 1e-4));
+    st.walkV = damp(st.walkV ?? 0, Math.min(st.speed, Math.hypot(st.vel.x, st.vel.z) + 0.05), 14, dt);      // pushing against a wall is not running
 
     animate(dt, t, mag);
     root.position.copy(st.pos); root.rotation.set(0, st.yaw, 0);
     shadow.position.set(st.pos.x, Math.max(0, floor) + 0.012, st.pos.z); shadow.material.opacity = 0.4 / (1 + Math.max(0, st.pos.y - floor) * 0.6);
   }
 
+  const MP = newPose(), MU = newPose(), qe = new THREE.Quaternion(), ee = new THREE.Euler();
+  const ease = (o, x, y, z, k) => { if (k > 0.001) o.quaternion.slerp(qe.setFromEuler(ee.set(x, y, z)), Math.min(1, k)); };
   function animate(dt, t, mag) {
-    const spd = st.dodge.t > 0 ? 6 : st.speed;
+    const spd = st.dodge.t > 0 ? 6 : st.frozen || st.walkV == null ? st.speed : Math.min(st.speed, st.walkV), real1 = motionReady() && st.mode === 'walk' && !st.plain; rig.mocap = real1;
+    let bodyY = 0, tilt = 0, roll = 0, sway = 0;
+    if (st.ik && st.ik.off) { body.position.y -= st.ik.off; st.ik.off = 0; }      // what the feet asked for last frame is not part of the pose
+    if (real1) {
+      // ---- recorded human motion, in step with the ground ----
+      const hurt = (!st.healed || st.hp < 65) ? 1 : 0, look = st.lookAround ?? 1;
+      const c0 = st.cy || 0; gait(MP, st, st.onGround ? spd : Math.min(spd, 1.2) * 0.25, dt, t, st.talk || 0); applyPose(rig, MP, 1, 0xfff, 0.55); st.phase = st.cy * Math.PI * 2; void c0;
+      hips.position.y = MP.y; sway = MP.x;
+      const idle = clamp(1 - spd / 0.5, 0, 1);
+      ease(neck, neck.rotation.x + Math.sin(t * 0.17) * 0.06 * look, neck.rotation.y + (Math.sin(t * 0.21) * 0.34 + Math.sin(t * 0.53) * 0.12) * look, neck.rotation.z, idle);
+      const br = Math.sin(t * 1.6) * 0.012 * idle; armL.sh.rotation.z += br; armR.sh.rotation.z -= br;
+      if (st.hasSuit) { armL.el.rotation.x -= 0.16; armR.el.rotation.x -= 0.16; }          // a pressurised sleeve never hangs quite straight
+      // in the air: a jump that gathers, hangs and reaches for the ground
+      st.airK = damp(st.airK || 0, st.onGround ? 0 : 1, st.onGround ? 14 : 9, dt);
+      if (st.airK > 0.01 && !st.lopeK) {
+        const v = clamp(st.vy / 3.4, -1, 1), up = Math.max(0, v), dn = Math.max(0, -v), g = st.airK, d = Math.sin(t * 1.25) * 0.07, e = Math.sin(t * 0.9 + 1.7) * 0.06, K = (a, u, w) => a + (u - a) * up + (w - a) * dn;
+        ease(legL.hp, K(-0.42, 0.06, -0.24) + d, 0, 0.06, g); ease(legR.hp, K(-0.20, 0.10, -0.12) - d, 0, -0.06, g); ease(legL.kn, K(0.72, 0.12, 0.30) - d, 0, 0, g); ease(legR.kn, K(0.58, 0.16, 0.26) + e, 0, 0, g); ease(legL.an, K(0.28, 0.55, 0.02), 0, 0, g); ease(legR.an, K(0.32, 0.55, 0.04), 0, 0, g);
+        ease(armL.sh, K(-0.50, -0.95, -0.35) + e, 0, K(0.50, 0.30, 0.62), g); ease(armR.sh, K(-0.46, -0.95, -0.35) - e, 0, -K(0.50, 0.30, 0.62), g); ease(armL.el, K(-0.80, -0.95, -0.55), 0, 0, g); ease(armR.el, K(-0.84, -0.95, -0.55), 0, 0, g); ease(hips, K(0.12, -0.04, 0.16), 0, 0, g); hips.position.y += (0.945 - hips.position.y) * g;
+      }
+      // dazed or hurt: one leg does not take the weight
+      if (hurt && spd > 0.1) { const lim = Math.max(0, Math.sin(st.phase + 0.6)); roll = Math.sin(st.phase) * 0.05; tilt = 0.09; bodyY = -lim * 0.045; armL.sh.rotation.z += 0.12 * lim; }
+      if (st.dodge.t > 0) { const k = Math.sin((1 - st.dodge.t / 0.45) * Math.PI); tilt = 0.9 * k; bodyY -= 0.35 * k; }
+    } else {
+    hips.position.y = 0.95;
     st.phase += dt * (spd > 0.05 ? (st.healed ? 2.2 + spd * 1.55 : 4.0) : 0);
     const ph = st.phase, s = Math.sin(ph), c = Math.cos(ph);
     const amp = Math.min(1, spd / 3.4) * 0.75, run = Math.min(1, Math.max(0, (spd - 3.6) / 2.2));   // 0 walking .. 1 sprinting
     const a2 = amp * (1 + run * 0.35);
-    let bodyY = -Math.abs(c) * (0.05 + run * 0.05) * amp, tilt = spd * 0.03 + run * 0.12, roll = 0;
-    legL.hp.rotation.x = s * a2; legR.hp.rotation.x = -s * a2;
-    legL.kn.rotation.x = Math.max(0, -c) * (1.1 + run * 0.7) * amp + 0.05 + run * 0.15; legR.kn.rotation.x = Math.max(0, c) * (1.1 + run * 0.7) * amp + 0.05 + run * 0.15;
+    bodyY = -Math.abs(c) * (0.05 + run * 0.05) * amp; tilt = spd * 0.03 + run * 0.12;
+    legL.hp.rotation.set(s * a2, 0, 0); legR.hp.rotation.set(-s * a2, 0, 0); hips.rotation.set(0, 0, 0); neck.rotation.set(0, 0, 0);
+    legL.kn.rotation.set(Math.max(0, -c) * (1.1 + run * 0.7) * amp + 0.05 + run * 0.15, 0, 0); legR.kn.rotation.set(Math.max(0, c) * (1.1 + run * 0.7) * amp + 0.05 + run * 0.15, 0, 0);
     // feet: flat while they carry weight, heel first as they land, toe last as they leave
     for (const [L, sg] of [[legL, 1], [legR, -1]]) {
       const back = sg * s, swing = sg * c < 0;
-      L.an.rotation.x = -(L.hp.rotation.x + L.kn.rotation.x) * 0.85 + Math.max(0, back) * 0.35 * amp - (swing ? 0.12 * amp : 0);
+      L.an.rotation.set(-(L.hp.rotation.x + L.kn.rotation.x) * 0.85 + Math.max(0, back) * 0.35 * amp - (swing ? 0.12 * amp : 0), 0, 0);
     }
     // the pelvis turns with the stepping leg and the shoulders turn against it; the head stays on the road
     const tw = -s * (0.09 + run * 0.06) * amp;
     hips.rotation.y = tw; legL.hp.rotation.y = legR.hp.rotation.y = -tw * 1.6; neck.rotation.y = -tw * 0.9;
-    body.position.z = 0; const sway = c * 0.022 * amp * (1 - run * 0.5);
+    body.position.z = 0; sway = c * 0.022 * amp * (1 - run * 0.5);
     armL.sh.rotation.set(-s * (0.5 + run * 0.35) * amp, 0, 0.08 + run * 0.08); armR.sh.rotation.set(s * (0.5 + run * 0.35) * amp, 0, -0.08 - run * 0.08);
-    armL.el.rotation.x = -0.25 - run * 1.0 - Math.max(0, s) * 0.3; armR.el.rotation.x = -0.25 - run * 1.0 - Math.max(0, -s) * 0.3;
+    armL.el.rotation.set(-0.25 - run * 1.0 - Math.max(0, s) * 0.3, 0, 0); armR.el.rotation.set(-0.25 - run * 1.0 - Math.max(0, -s) * 0.3, 0, 0);
     // standing still: breathing, weight drifting foot to foot, glancing round at a world coming apart
     const idle = Math.max(0, 1 - spd / 0.4);
     if (idle > 0 && st.mode === 'walk') {
@@ -376,6 +403,7 @@ export function createPlayer(scene, opts = {}) {
     if ((!st.healed || st.hp < 65) && spd > 0.1) { roll = Math.sin(ph * 0.5) * (st.healed ? 0.09 : 0.06); tilt += 0.08; bodyY -= Math.max(0, Math.sin(ph)) * 0.05; }    // dazed or hurt: stumbling, limping
     if (st.dodge.t > 0) { const k = Math.sin((1 - st.dodge.t / 0.45) * Math.PI); tilt = 0.9 * k; bodyY -= 0.35 * k; }
     if (!st.onGround && st.mode === 'walk') { legL.kn.rotation.x = 0.6; legR.kn.rotation.x = 0.3; legL.hp.rotation.x = -0.3; }
+    }
     if (st.mode === 'fly') {
       // standing in the jets: upright, knees soft, legs trailing a little, arms out for balance
       const sw = Math.sin(t * 2.1) * 0.04;
@@ -398,10 +426,17 @@ export function createPlayer(scene, opts = {}) {
     }
     chest.scale.y = 0.7 + Math.sin(t * 1.6) * 0.012;
     if (st.thrown && st.lying <= 0) { const k = 1 - st.stagger; body.rotation.x = -1.3 * Math.min(1, k * 1.6); body.position.y = 0.3 * k; armL.sh.rotation.set(-2.2, 0, 0.6); armR.sh.rotation.set(-2.2, 0, -0.6); }
-    else if (st.lying > 0) { body.rotation.x = -Math.PI / 2 * Math.min(1, st.lying); body.position.y = 0.2 * Math.min(1, st.lying); }
+    else if (st.lying > 0) {
+      const L = Math.min(1, st.lying);
+      if (real1) {          // from his back to his feet the way a person really does it: sits up, a hand down, knees, then stands
+        const u = 1 - L; clearPose(MU); addPose(MU, 'up', u, 1); finishPose(MU); const k = Math.min(1, u * 14), flat = 1 - Math.min(1, u * 9); applyPose(rig, MU, 1, 0xfff, 0.8); hips.position.y = MU.y;
+        if (flat > 0) { ease(hips, -1.45, 0, 0, flat); ease(legL.hp, 0.02, 0, 0.10, flat); ease(legR.hp, -0.28, 0, -0.08, flat); ease(legL.kn, 0.06, 0, 0, flat); ease(legR.kn, 0.55, 0, 0, flat); ease(legL.an, 0.35, 0, 0, flat); ease(legR.an, 0.2, 0, 0, flat); ease(armL.sh, 0.12, 0, 0.55, flat); ease(armR.sh, -0.15, 0, -0.35, flat); ease(armL.el, -0.45, 0, 0, flat); ease(armR.el, -1.0, 0, 0, flat); ease(neck, 0.18, 0.25, 0, flat); hips.position.y += (0.16 - hips.position.y) * flat; }
+        void k; body.rotation.x = 0; body.position.y = 0;
+      } else { body.rotation.x = -Math.PI / 2 * L; body.position.y = 0.2 * L; }
+    }
     else { body.rotation.x = damp(body.rotation.x, tilt, 10, dt); body.position.y = damp(body.position.y, bodyY, 14, dt); }
     body.rotation.z = damp(body.rotation.z, roll, 8, dt);
-    body.position.x = (st.hurtT > 0 ? Math.sin(t * 60) * 0.02 * st.hurtT : 0) + (st.mode === 'walk' && st.onGround ? sway : 0);
+    body.position.x = (st.hurtT > 0 ? Math.sin(t * 60) * 0.02 * st.hurtT : 0) + (st.mode === 'walk' && st.onGround && st.lying <= 0 ? sway : 0);
     // Rocket Jack flames
     for (const f of flames) { f.material.uniforms.uT.value = t; f.material.uniforms.uK.value = st.thrust; f.scale.set(1 + st.thrust * 0.4, 0.3 + st.thrust * 2.6, 1 + st.thrust * 0.4); }
     thrustLight.intensity = st.thrust * 26;

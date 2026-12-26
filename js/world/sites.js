@@ -46,7 +46,7 @@ const rate = (...p) => (h) => { let i = 0; while (i < p.length - 2 && h > p[i + 
 export const SITES = {
   moon: {
     body: 'moon', name: '月球', place: '哈德利月溪　阿波羅 15 號着陸點', lat: 26.1322, lon: 3.6339, R: 1737400, g: 1.625, elev: [13, 19], step: 0.05, temp: '地面約 −20°C', press: '真空',
-    alt0: 26000, start: [-5200, 7200], v0: [46, -20, -62], rate: 5, air: null, thrust: 13, hop: 0.62, jump: 2.3, walk: [1.5, 3.3, 4.4], far: 120000,
+    alt0: 26000, start: [-5200, 7200], v0: [46, -20, -62], rate: 5, air: null, thrust: 13, hop: 0.62, jump: 2.3, walk: [0.9, 3.3, 4.4], far: 120000,
     sunC: [4.6, 4.52, 4.38], amb: [0.012, 0.012, 0.013], bounce: [0.10, 0.098, 0.094], starK: 1,
     macro: [{ t: 'hadley_out', s: 54000, c: [-1291, 689], fade: 0.35 }, { t: 'hadley_in', s: 8771, c: [-4356, 2485], fade: 0.10 }],
     layers: [
@@ -77,7 +77,7 @@ export const SITES = {
   },
   io: {
     body: 'io', name: '木衛一　艾奧', place: '洛基熔岩湖', lat: 13.0, lon: 51.2, R: 1821600, g: 1.796, elev: [17, 36], step: 0.004, anyway: true, apart: ['jupiter', 95], temp: '地面 −130°C　熔岩 1,200°C 以上', press: '幾乎真空',
-    alt0: 30000, start: [6200, 5200], v0: [-60, -20, -50], rate: 5, thrust: 13, hop: 0.66, jump: 2.4, walk: [1.5, 3.3, 4.5], far: 110000, exposure: 1.0,
+    alt0: 30000, start: [6200, 5200], v0: [-60, -20, -50], rate: 5, thrust: 13, hop: 0.66, jump: 2.4, walk: [0.9, 3.3, 4.5], far: 110000, exposure: 1.0,
     sunC: [1.02, 0.99, 0.94], suitK: 0.95, amb: [0.02, 0.018, 0.012], bounce: [0.24, 0.19, 0.08], envGround: [0.30, 0.24, 0.10], starK: 1, skyGain: 1.25,
     macro: [{ t: 'm_io', s: 60000, c: [0, 0], fade: 0.12 }], uniforms: {},
     layers: [{ t: 'frost', s: 9100, a: 0.6, o: [0.2, 0.6], m: 0.3, g: 1, w: '(1.0 - gMk)', v: 0 }, { t: 'frost', s: 1310, a: 0.8, o: [0.7, 0.3], m: 0.2, g: 1, w: '(1.0 - gMk)', v: 0 }, { t: 'frost', s: 143, a: 0.9, o: [0.4, 0.8], m: 0.3, g: 1, w: '(1.0 - gMk)' }, { t: 'lava', s: 780, a: 0.35, o: [0.1, 0.2], m: 1, g: 1, w: 'gMk', v: 0 }, { t: 'lava', s: 61, a: 0.8, o: [0.6, 0.7], m: 1, w: 'gMk', v: 0 }, { t: 'regolith', s: 7.9, a: 0.40, o: [0.4, 0.1], m: 1, k: 0.6, w: '(1.0 - gMk * 0.7)' }, { t: 'frost', s: 2.3, a: 0.5, o: [0.9, 0.4], m: 1 }],
@@ -90,7 +90,7 @@ export const SITES = {
   },
   europa: {
     body: 'europa', name: '木衛二　歐羅巴', place: '康納馬拉混亂區', lat: 9.7, lon: 84.0, R: 1560800, g: 1.315, elev: [14, 30], step: 0.008, anyway: true, apart: ['jupiter', 95], temp: '−170°C', press: '幾乎真空',
-    alt0: 24000, start: [5200, 5200], v0: [-50, -20, -46], rate: 5, thrust: 12, hop: 0.6, jump: 2.2, walk: [1.5, 3.2, 4.3], far: 100000, exposure: 1.0,
+    alt0: 24000, start: [5200, 5200], v0: [-50, -20, -46], rate: 5, thrust: 12, hop: 0.6, jump: 2.2, walk: [0.9, 3.2, 4.3], far: 100000, exposure: 1.0,
     sunC: [1.42, 1.41, 1.38], suitK: 0.72, amb: [0.045, 0.058, 0.080], bounce: [0.40, 0.45, 0.50], envGround: [0.45, 0.47, 0.50], starK: 1, skyGain: 1.0,
     org: [2188, 1875], macro: [{ t: 'm_europa', s: 24000, c: [0, 0], fade: 0.25 }],
     layers: [{ t: 'ridge', s: 23000, a: 0.55, o: [0.2, 0.3], m: 0.6, out: true, g: 1 }, { t: 'ridge', s: 5300, a: 0.6, o: [0.6, 0.1], m: 0.4, out: true, g: 1 }, { t: 'ridge', s: 970, a: 0.45, o: [0.15, 0.7], m: 0.1, g: 1 }, { t: 'ice', s: 173, a: 0.7, o: [0.45, 0.2], m: 0.25, g: 1 }, { t: 'ice', s: 29, a: 0.8, o: [0.8, 0.55], m: 0.35, k: 0.5 }, { t: 'ice', s: 5.3, a: 0.6, o: [0.3, 0.9], m: 1, k: 0.4 }, { t: 'regolith', s: 1.3, a: 0.28, o: [0.6, 0.2], m: 1 }],
@@ -110,7 +110,7 @@ export const SITES = {
   },
   titan: {
     body: 'titan', name: '土衛六　泰坦', place: '惠更斯號着陸點', lat: -10.573, lon: 167.665, R: 2574700, g: 1.352, temp: '−179°C', press: '1.5 個大氣壓', sunAt: [-0.5, 0.75, 0.35], diffuse: true, lambert: true,
-    alt0: 420000, start: [900, 1500], v0: [0, -200, 0], air: { rho: tRho }, cda: 0.95, mass: 270, thrust: 9, jump: 2.4, hop: 0.45, walk: [1.4, 2.6, 3.4], wind: 0.08, floaty: 6, rateAt: rate([0, 1], [110, 1], [500, 3], [2500, 13], [20000, 110], [90000, 130], [200000, 40], [420000, 12]), exitAlt: 90000, fastFrom: 700, far: 60000, stepF: 160, brakeLine: '空氣厚過地球四倍半，重力得七分一。你識滑翔嘅。',
+    alt0: 420000, start: [900, 1500], v0: [0, -200, 0], air: { rho: tRho }, cda: 0.95, mass: 270, thrust: 9, jump: 2.4, hop: 0.45, walk: [0.9, 2.6, 3.4], wind: 0.08, floaty: 6, rateAt: rate([0, 1], [110, 1], [500, 3], [2500, 13], [20000, 110], [90000, 130], [200000, 40], [420000, 12]), exitAlt: 90000, fastFrom: 700, far: 60000, stepF: 160, brakeLine: '空氣厚過地球四倍半，重力得七分一。你識滑翔嘅。',
     env: (h) => [`${Math.round(tT(h))}°C`, (() => { const p = tP(h); return p > 0.095 ? `${p.toFixed(1)} 個大氣壓` : p > 0.0005 ? `${(p * 100).toFixed(1)}% 個大氣壓` : '接近真空'; })()],
     sunC: [0.10, 0.062, 0.028], skyC: [1.50, 0.92, 0.38], bounce: [0.12, 0.065, 0.022], amb: [0.02, 0.012, 0.005], exposure: 1.1, starK: 0, hemiK: 0.8, envZen: 0xc08038, envHor: 0x8a5420, envGround: [0.07, 0.04, 0.017], envGain: 0.85, sunK: (h) => (h > 250000 ? 1 : 0), visorAmb: 0.05,
     macro: [{ t: 'm_titan', s: 16000, c: [0, 2600], fade: 0.35 }], layers: [{ t: 'frost', s: 2300, a: 0.35, o: [0.1, 0.6], m: 0.3, g: 1 }, { t: 'cobble', s: 310, a: 0.16, o: [0.7, 0.2], m: 0.3, g: 1 }, { t: 'cobble', s: 13.7, a: 0.95, o: [0.31, 0.52], m: 1, k: 1 }, { t: 'cobble', s: 3.9, a: 0.55, o: [0.62, 0.17], m: 0.5, k: 0.9 }],
@@ -120,7 +120,7 @@ export const SITES = {
   },
   kraken: {
     body: 'titan', name: '土衛六　泰坦', place: '克拉肯海　北岸', lat: 68.0, lon: 50.0, R: 2574700, g: 1.352, temp: '−182°C', press: '1.5 個大氣壓', sunAt: [0.62, 0.30, 0.55], diffuse: true, lambert: true, globe: 'titan',
-    alt0: 90000, start: [500, -1500], v0: [0, -60, 20], air: { rho: tRho }, cda: 0.95, mass: 270, thrust: 9, jump: 2.4, hop: 0.45, walk: [1.4, 2.6, 3.4], wind: 0.14, floaty: 6, rateAt: rate([0, 1], [110, 1], [500, 3], [2500, 13], [20000, 90], [90000, 60]), exitAlt: 40000, fastFrom: 700, far: 60000, stepF: 160,
+    alt0: 90000, start: [500, -1500], v0: [0, -60, 20], air: { rho: tRho }, cda: 0.95, mass: 270, thrust: 9, jump: 2.4, hop: 0.45, walk: [0.9, 2.6, 3.4], wind: 0.14, floaty: 6, rateAt: rate([0, 1], [110, 1], [500, 3], [2500, 13], [20000, 90], [90000, 60]), exitAlt: 40000, fastFrom: 700, far: 60000, stepF: 160,
     env: (h) => [`${Math.round(tT(h)) - 3}°C`, `${Math.max(0.01, tP(h)).toFixed(1)} 個大氣壓`],
     sunC: [0.10, 0.062, 0.028], skyC: [1.35, 0.80, 0.33], bounce: [0.10, 0.055, 0.018], amb: [0.02, 0.012, 0.005], exposure: 1.1, starK: 0, hemiK: 0.8, envZen: 0xc08038, envHor: 0x8a5420, envGround: [0.06, 0.035, 0.015], envGain: 0.85, sunK: () => 0, visorAmb: 0.05,
     shape: (x, z, h) => Math.max(h, 0), shapeGL: 'float shape(vec2 W, float h){ return max(h, 0.0); }',
@@ -133,7 +133,7 @@ export const SITES = {
   },
   triton: {
     body: 'triton', name: '海衛一　崔頓', place: '南極冠　希利噴泉', lat: -57.0, lon: 28.0, R: 1353400, g: 0.779, elev: [12, 34], step: 0.02, anyway: true, apart: ['neptune', 80], temp: '−235°C', press: '十萬分之一個大氣壓',
-    alt0: 24000, start: [5000, 4200], v0: [-46, -16, -38], rate: 6, thrust: 9, hop: 0.42, jump: 1.9, walk: [1.4, 2.8, 3.8], far: 100000, exposure: 1.05,
+    alt0: 24000, start: [5000, 4200], v0: [-46, -16, -38], rate: 6, thrust: 9, hop: 0.42, jump: 1.9, walk: [0.9, 2.8, 3.8], far: 100000, exposure: 1.05,
     sunC: [1.9, 1.84, 1.80], suitK: 0.55, amb: [0.024, 0.024, 0.028], bounce: [0.44, 0.40, 0.38], envGround: [0.46, 0.42, 0.40], starK: 1, skyGain: 1.1, discC: [1, 0.98, 0.95],
     macro: [{ t: 'm_triton', s: 36000, c: [0, -5200], fade: 0.25 }],
     layers: [{ t: 'frost', s: 21000, a: 0.6, o: [0.3, 0.1], m: 0.4, out: true, g: 1 }, { t: 'frost', s: 1700, a: 0.6, o: [0.6, 0.8], m: 0.3, g: 1 }, { t: 'frost', s: 149, a: 0.75, o: [0.2, 0.2], m: 0.4, g: 1 }, { t: 'ice', s: 23, a: 0.30, o: [0.8, 0.6], m: 0.2, k: 0.5 }, { t: 'frost', s: 7.7, a: 0.55, o: [0.5, 0.4], m: 1 }, { t: 'regolith', s: 1.5, a: 0.16, o: [0.1, 0.1], m: 1 }],

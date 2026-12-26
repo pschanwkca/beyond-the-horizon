@@ -14,6 +14,7 @@ import { createSky } from './sky.js';
 import { createStones } from './stones.js';
 import { createDust } from './dust.js';
 import { SITES } from './sites.js';
+import { lope, plant, loadMotion } from '../motion.js';
 
 const $ = (id) => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 export { SITES };
@@ -112,24 +113,31 @@ export async function startWorld({ renderer, id, onExit, onSpace, onNext, day = 
     if (p.onGround) {
       if (consume('jump') && !st.frozen) { p.vy = S.jump; p.onGround = false; st.air = 0; st.hold = 0; st.lope = false; audio.burst(240, 0.14, 0.12, 'lowpass'); dust.step(st.pos.x, st.pos.z, p.yaw, 1.6); }
       else if (g < st.pos.y - 0.10 - p.speed * 0.02 && S.g < 3 && p.speed > 1.5) { p.onGround = false; p.vy = Math.min(0, (g - st.pos.y) * 2); st.air = 0; st.lope = true; }
-      else { st.pos.y = g; p.vy = 0; if (lope && st.air > 0.13) { p.vy = S.hop * (0.55 + 0.45 * Math.min(1, p.speed / w1)) + Math.max(0, climb) * p.speed * 0.8; p.onGround = false; st.air = 0; st.lope = true; st.side = -st.side; footfall(st.side, 1); } else if (!lope && p.speed > 0.2) { st.stepD += p.speed * dt; if (st.stepD > 0.72) { st.stepD = 0; st.side = -st.side; footfall(st.side, 0.7); } } }
+      else { st.pos.y = g; p.vy = 0; if (lope && st.air > STANCE) { st.v0 = p.vy = S.hop * (0.55 + 0.45 * Math.min(1, p.speed / w1)) + Math.max(0, climb) * p.speed * 0.8; p.onGround = false; st.air = 0; st.lope = true; st.side = -st.side; footfall(st.side, 1); } else if (!lope && p.speed > 0.2) { st.stepD += p.speed * dt; if (st.stepD > 0.72) { st.stepD = 0; st.side = -st.side; footfall(st.side, 0.7); } } }
     }
     if (!p.onGround) {
       const vt = rho(0) > 0.5 ? 0.5 * rho(0) * (S.cda || 0.9) / (S.mass || 260) : 0; p.vy += (-S.g - vt * p.vy * Math.abs(p.vy)) * dt; st.pos.y += p.vy * dt; if (input.held.has('jump') && !st.frozen) { st.hold += dt; if (st.hold > 0.32 && !S.noFly) { takeoff(); return; } } else st.hold = 0;
       if (st.pos.y <= g) { st.pos.y = g; const im = -p.vy; p.vy = 0; p.onGround = true; st.settle = Math.min(1, im / 3.5); st.air = 0; if (im > 0.9) { footfall(st.side, 1); if (!st.lope) footfall(-st.side, 1); audio.burst(150, 0.16, Math.min(0.3, im * 0.05), 'lowpass'); } if (S.steep !== false) { const e = T.slope(st.pos.x, st.pos.z, 1); if (Math.hypot(e.x, e.z) > 1.1) { st.pos.x -= e.x * 0.3; st.pos.z -= e.z * 0.3; } } }
     }
-    st.vel.set((st.pos.x - x0) / dt, p.vy, (st.pos.z - z0) / dt); st.thrust = damp(st.thrust, 0, 10, dt); st.h = st.pos.y - g; st.mag = mag;
+    st.vel.set((st.pos.x - x0) / dt, p.vy, (st.pos.z - z0) / dt); st.thrust = damp(st.thrust, 0, 10, dt); st.h = st.pos.y - g; st.gy = g; p.lopeK = st.lope && S.g < 3 && p.speed > 0.7 ? 1 : 0; st.mag = mag;
   }
+  const STANCE = 0.22;            // how long a boot stays down in the low-gravity stride
   function footfall(side, k) { const p = hero.st, cx = Math.cos(p.yaw), sx = Math.sin(p.yaw), x = st.pos.x + cx * 0.11 * side + sx * 0.10, z = st.pos.z - sx * 0.11 * side + cx * 0.10; if (S.prints !== false) dust.print(x, z, p.yaw + side * 0.06, S.prints || 1); dust.step(x, z, p.yaw, k * (0.4 + p.speed * 0.25)); if (rho(0) > 0.05 || st.fp) audio.burst(S.stepF || 210, 0.07, 0.05 * k, 'lowpass'); }
   function takeoff() { hero.st.mode = 'fly'; hero.st.onGround = false; st.mode = 'fly'; st.phase = 'up'; st.idle = 0; st.vel.set(Math.sin(hero.st.yaw) * hero.st.speed, Math.max(1.5, hero.st.vy), Math.cos(hero.st.yaw) * hero.st.speed); audio.burst(300, 0.5, 0.25); }
 
   // the long low-gravity stride people found for themselves on the Moon: push off, float, land on the other foot
-  hero.rig.pose = (dt) => { const p = hero.st, r = hero.rig; st.settle = Math.max(0, (st.settle || 0) - dt * 2.6);
-    if (st.mode === 'walk') { if (S.g < 3) { const k = clamp(p.speed / 2.2, 0, 1), f = p.onGround ? 0 : 1; st.fl = damp(st.fl || 0, f, 9, dt); const A = st.side > 0 ? r.legL : r.legR, C = st.side > 0 ? r.legR : r.legL, u = st.fl * (st.lope ? k : 0.45), j = 1 - Math.min(1, k * 1.2) * 0; void j;
-          const mix = (o, key, v, w) => (o.rotation[key] = lerp(o.rotation[key], v, w)); const w = clamp(k * 1.4 + (st.lope ? 0 : st.fl), 0, 1);
-          mix(A.hp, 'x', -0.62 * u, w); mix(A.kn, 'x', 0.55 * u + 0.10, w); mix(A.an, 'x', 0.10 * u, w); mix(C.hp, 'x', 0.42 * u, w); mix(C.kn, 'x', 0.70 * u + 0.08, w); mix(C.an, 'x', 0.38 * u, w);
-          const aL = st.side > 0 ? r.armL : r.armR, aR = st.side > 0 ? r.armR : r.armL; mix(aL.sh, 'x', 0.42 * u, w); mix(aR.sh, 'x', -0.55 * u, w); r.armL.sh.rotation.z = lerp(r.armL.sh.rotation.z, 0.34, w); r.armR.sh.rotation.z = lerp(r.armR.sh.rotation.z, -0.34, w); mix(aL.el, 'x', -0.75, w); mix(aR.el, 'x', -0.95, w); r.body.rotation.x = lerp(r.body.rotation.x, 0.10 + 0.10 * k, w * 0.25); r.hips.rotation.y *= 1 - w; r.neck.rotation.y *= 1 - w; }
-      const s = st.settle; if (s > 0.01) { for (const l of [r.legL, r.legR]) { l.hp.rotation.x -= 0.65 * s; l.kn.rotation.x += 1.25 * s; l.an.rotation.x -= 0.55 * s; } r.body.position.y -= 0.20 * s; r.body.rotation.x += 0.16 * s; } }
+  const nrm = V(), lk = { side: 1, x: 0, z: 0, w: 0, up: 0, wx: 0, wz: 0, on: false };
+  hero.rig.pose = (dt) => { const p = hero.st, r = hero.rig; st.settle = Math.max(0, (st.settle || 0) - dt * 2.4);
+    if (st.mode === 'walk') {
+      let drop = 0.17 * st.settle; const low = S.g < 3, w = low && st.lope ? smooth(0.7, 1.5, p.speed) : 0; st.lw = damp(st.lw || 0, w, w > (st.lw || 0) ? 7 : 5, dt); lk.w = damp(lk.w, 0, 16, dt);
+      if (st.lw > 0.01) {
+        const fly = !p.onGround, Tf = Math.max(0.35, 2 * (st.v0 || S.hop) / S.g), u = clamp(st.air / (fly ? Tf : STANCE), 0, 1); lope(r, u, !fly, st.side, st.lw, st.t);
+        if (!fly && p.speed > 0.6) { const c = Math.cos(p.yaw), s = Math.sin(p.yaw); if (!lk.on) { lk.on = true; lk.side = st.side; const f = Math.min(0.42, p.speed * STANCE * 0.62); lk.wx = st.pos.x + s * f + c * 0.10 * st.side; lk.wz = st.pos.z + c * f - s * 0.10 * st.side; } const dx = lk.wx - st.pos.x, dz = lk.wz - st.pos.z; lk.x = dx * c - dz * s; lk.z = dx * s + dz * c; lk.w = damp(lk.w, 1, 60, dt) * (u < 0.8 ? 1 : 1); lk.up = smooth(0.62, 1, u) * 0.05; drop += 0.075 * Math.sin(Math.PI * Math.min(1, u * 1.15)); } else lk.on = false;
+      } else lk.on = false;
+      if (r.mocap && p.lying <= 0) { const c = Math.cos(p.yaw), s = Math.sin(p.yaw), sc = hero.root.scale.y, wx = (x, z) => st.pos.x + (x * c + z * s) * sc, wz = (x, z) => st.pos.z + (z * c - x * s) * sc, hgt = Math.max(0, st.pos.y - (st.gy ?? st.pos.y)), k = p.onGround ? 1 : clamp(1 - hgt / 0.35, 0, 1);
+        plant(r, p, { dt, k, drop: p.onGround ? drop : 0, lean: p.onGround ? 0.42 * st.settle : 0, lock: lk.w > 0.02 && lk.on ? lk : null, rise: (x, z) => (ground(wx(x, z), wz(x, z)) - (st.gy ?? st.pos.y)) / sc, tilt: (x, z, o) => { const e = T.slope(wx(x, z), wz(x, z), 0.16); return o.set(-(e.x * c - e.z * s), 1, -(e.x * s + e.z * c)).normalize(); } }); }
+      else { const s = st.settle; if (s > 0.01) { for (const l of [r.legL, r.legR]) { l.hp.rotation.x -= 0.65 * s; l.kn.rotation.x += 1.25 * s; l.an.rotation.x -= 0.55 * s; } r.body.position.y -= 0.20 * s; r.body.rotation.x += 0.16 * s; } }
+    }
     if (S.swim && st.mode === 'fly') { const k = clamp(st.vel.length() / 2, 0.15, 1), a = Math.sin(st.t * (2.2 + 2.6 * k)), b = Math.cos(st.t * (2.2 + 2.6 * k)); r.legL.hp.rotation.x = 0.05 + a * 0.34 * k; r.legR.hp.rotation.x = 0.05 - a * 0.34 * k; r.legL.kn.rotation.x = 0.22 + Math.max(0, -b) * 0.5 * k; r.legR.kn.rotation.x = 0.22 + Math.max(0, b) * 0.5 * k; r.legL.an.rotation.x = r.legR.an.rotation.x = 0.55; r.armL.sh.rotation.set(-0.5 - 0.25 * b * k, 0, 0.42); r.armR.sh.rotation.set(-0.5 + 0.25 * b * k, 0, -0.42); }
     if (st.fpk > 0.5) { r.body.rotation.x *= 0.35; r.body.rotation.z *= 0.4; }
     for (const f of ctx.poses || []) f(dt, r); };

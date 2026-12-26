@@ -410,7 +410,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
     if (G.step === 'wake') {
       if (G.t > 1.4 && once('b1')) ui.say('緊急廣播', '全球緊急廣播：月球已經俾流浪者嘅潮汐力撕碎。', 4.2);
       if (G.t > 1.4 && once('b2')) ui.say('緊急廣播', '地球預計三分鐘後開始瓦解。所有人即刻前往最近嘅發射站。', 4.5);
-      if (G.t > 3) player.st.lying = Math.max(0, player.st.lying - dt * 0.7);
+      if (G.t > 2.2) player.st.lying = Math.max(0, player.st.lying - dt * 0.165);
       if (G.t > 9.5 && once('v1')) {
         ui.say('維加', '冇太空衣，出到太空都係死。對面街「星環太空衣」應該仲有貨。', 4.5);
         ui.obj('入對面街嘅「星環太空衣」拎太空衣');
