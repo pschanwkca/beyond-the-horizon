@@ -50,7 +50,10 @@
 |---|---|
 | `index.html` | 頁、選單、HUD、樣式、章節之間點跳（`openWorlds`、`world`、`heard`、`MASTS`） |
 | `js/game.js` | 序章同第一章嘅主循環、檢查點、暫停、鏡頭、`EYE` 第一人稱 |
-| `js/city.js` `js/classic.js` `js/nasa.js` | 地球條街、太空衣舖、發射站 |
+| `js/city.js` `js/paris.js` `js/classic.js` `js/nasa.js` | 地球條街：真實樓面同街道嘢（`paris.js`）、太空衣舖、發射站 |
+| `js/ruin.js` | 樓房損毀、瓦礫、樹、車、馬路 |
+| `js/plss.js` | 主角背囊 |
+| `js/merge.js` | 將唔郁嘅嘢合埋一齊畫，手機先行得順 |
 | `js/flight.js` `js/meteors.js` `js/finale.js` | 升空、隕石、地球瓦解 |
 | `js/ship.js` `js/voyage.js` | 晨星號、去火星 |
 | `js/mars.js` `js/explore.js` `js/cave.js` | 火星降落、耶澤羅、熔岩管 |
@@ -86,6 +89,12 @@
 3. 喺 `js/world/play.js` 寫嗰度發生咩事。
 4. 喺 `index.html` 嘅 `PLACES` 加一行，影張 `img/world/xxx.jpg`。
 
+### 換或者加樓
+
+1. `tools/paris.py` 由 [zeux/niagara_bistro](https://github.com/zeux/niagara_bistro) 抽樓同街道嘢出嚟，轉向、對齊、整貼圖；`tools/paris.mjs` 減面、壓細，變成 `mdl/paris.bin`。
+2. 喺 `js/city.js` 嘅 `H('hotel', x0, x1, 'N')` 一行一棟咁擺；`dressStreet` 擺街上嘅嘢。
+3. 爛位喺 `js/ruin.js` 嘅 `BITES`：x、y、z、半徑。
+
 ## 喺自己部機行
 
 ```
@@ -98,7 +107,7 @@ cd beyond-the-horizon && python3 -m http.server 8765
 **試嘢用嘅開關（瀏覽器主控台）**
 
 - 直接去一個世界：`BTHworld('moon', {at:'ground'})`，`at` 可以係 `space`、`fall`、`ground`。名：`moon mercury venus io europa enceladus titan kraken triton mars abyss home`。
-- 直接去序章或者第一章某一段：`localStorage.setItem('bth.cp2', JSON.stringify({cp:'shop', timeLeft:200}))` 再㩒「繼續旅程」。`cp` 可以係 `wake shop nasa fly mars marsx`。
+- 直接去序章或者第一章某一段：`localStorage.setItem('bth.cp2', JSON.stringify({cp:'shop', timeLeft:200}))` 再㩒「繼續旅程」。`cp` 可以係 `wake shop nasa space voyage orbit mars marsx`。
 - 畫質：`localStorage['bth.q']` = 0、1、2。第一人稱：`bth.fp`。音樂：`bth.music`。把聲：`bth.voice`。
 
 ## 未做、想做
@@ -107,8 +116,9 @@ cd beyond-the-horizon && python3 -m http.server 8765
 2. 木衛三、木衛四：地形已經有（`m_ganymede.bin`、`m_callisto.bin`），未有故事同道具。
 3. 木星、土星：飛入雲入面。
 4. 冥王星：冇可以商用嘅地圖，要自己由 NASA 原圖整。
-5. 配樂只係用頻譜同音量檢查過，未有人耳聽過，要 Jason 聽完講邊首唔啱。
-6. 收費之前要換或者確認授權嘅嘢，全部寫咗喺 `CREDITS.md`，粗體嗰啲。
+5. 配樂同聲效只係用頻譜同音量檢查過，未有人耳聽過，要 Jason 聽完講邊首唔啱。
+6. iPhone 真機未試過 v0.20，要留意載入時間、流暢度同記憶體。
+7. 收費之前要換或者確認授權嘅嘢，全部寫咗喺 `CREDITS.md`，粗體嗰啲。
 
 ## 轉 Unreal 嗰陣
 
