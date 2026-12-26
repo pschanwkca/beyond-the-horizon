@@ -152,7 +152,7 @@ export async function startWorld({ wake = false, renderer, id, onExit, onSpace, 
 
   // ---------------- the eye ----------------
   const parts = hero.rig.real ? hero.rig.real.parts : null; let fpNow = false;
-  function setFP(on) { fpNow = on; if (!parts) { hero.root.visible = !on; return; } for (const k of ['hood', 'bubble', 'gold', 'head', 'hair', 'eyes']) parts[k].userData.v = parts[k].userData.v ?? true; if (on) { for (const k of ['hood', 'bubble', 'gold', 'head', 'hair', 'eyes']) { parts[k].userData.was = parts[k].visible; parts[k].visible = false; } } else for (const k of ['hood', 'bubble', 'gold', 'head', 'hair', 'eyes']) if (parts[k].userData.was != null) parts[k].visible = parts[k].userData.was; }
+  function setFP(on) { fpNow = on; hero.st.eye = on; if (!parts) { hero.root.visible = !on; return; } for (const k of ['hood', 'bubble', 'gold', 'head', 'hair', 'eyes']) parts[k].userData.v = parts[k].userData.v ?? true; if (on) { for (const k of ['hood', 'bubble', 'gold', 'head', 'hair', 'eyes']) { parts[k].userData.was = parts[k].visible; parts[k].visible = false; } } else for (const k of ['hood', 'bubble', 'gold', 'head', 'hair', 'eyes']) if (parts[k].userData.was != null) parts[k].visible = parts[k].userData.was; }
   const visor = makeVisor(sun, S); near.add(visor.mesh);
   function camera(dt) {
     const sens = input.touch ? 0.0058 : 0.0042, fp = st.fp && !st.cine; st.yaw -= input.look.dx * sens; st.pitch = clamp(st.pitch + input.look.dy * sens * 0.85, fp ? -1.35 : -0.75, fp ? 1.35 : 1.35); if (input.look.dx || input.look.dy) { st.lookI = 0; st.level = 0; } else st.lookI = (st.lookI || 0) + dt; if (st.level) { st.pitch = damp(st.pitch, 0.10, 1.6, dt); if (Math.abs(st.pitch - 0.10) < 0.01) st.level = 0; }
