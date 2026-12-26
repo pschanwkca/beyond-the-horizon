@@ -549,7 +549,7 @@ export function createExplore(renderer, w) {
   }
   function render(W, H, t) {
     cam.aspect = W / H; cam.updateProjectionMatrix();
-    if (X.where === 'cave') { post.look({ bloom: 0.6, thr: 0.72, vig: 0.5, grain: 0.05, tint: [1, 0.97, 0.95], lift: [0.004, 0.003, 0.004] }); post.render(cave.scene, cam, W, H, t); }
+    if (X.where === 'cave') { post.look({ bloom: 0.42, thr: 0.95, vig: 0.42, grain: 0.035, split: 0.6, tint: [1, 0.97, 0.95], lift: [0.004, 0.003, 0.004] }); post.render(cave.scene, cam, W, H, t); }
     else { post.look({ bloom: 0.32, thr: 0.88, vig: 0.3, grain: 0.032, tint: [1.02, 1, 0.97], lift: [0, 0, 0] }); post.render(ms, cam, W, H, t); }
   }
   function stop() {
