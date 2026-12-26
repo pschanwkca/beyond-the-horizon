@@ -4,6 +4,8 @@
 // Under thrust "down" is toward the engines: the bridge is a round deck with the bow overhead. Accelerating,
 // Mars is up through the dome; braking (stern first) it is down through the floor window. At the flip the drive
 // is off: weightless for a minute while she turns.
+import { fitBridge } from './bridge.js';
+import { createPost } from './post.js';
 import * as THREE from 'three';
 import { createPlayer } from './player.js';
 import { makeEnv } from './env.js';
@@ -170,12 +172,12 @@ export function createVoyage(renderer, ctx) {
   // ---- the bridge ----
   const add = (geo, mat, x = 0, y = 0, z = 0, parent = inn) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
   // light: a cool ring of light under the ceiling, a little warmth at the desks
-  const hemi = new THREE.HemisphereLight(0xeef2fa, 0x3a3e46, 0.6); inn.add(hemi);
+  const hemi = new THREE.HemisphereLight(0xeef2fa, 0x3a3e46, 0.32); inn.add(hemi);
   // what the rails, the hatch lid and the visor see: white wall panels all round, a dark deck, the lit dome above
-  inn.environment = makeEnv(renderer, { zenith: 0xc8ccd4, horizon: 0xd6d8dc, ground: 0x24262b, sun: new THREE.Vector3(0, 1, 0), sunColor: 0xffffff, sunK: 0.3, band: 0.05, gain: 0.55 });
-  const key = new THREE.DirectionalLight(0xffffff, 0.8); key.position.set(0.5, 8, 0.3); inn.add(key, key.target);
-  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + 0.3; const l = new THREE.PointLight(0xe6edff, 9, 0, 2); l.position.set(Math.sin(a) * 5.6, H - 0.35, Math.cos(a) * 5.6); inn.add(l); }
-  const warmL = new THREE.PointLight(0xffb070, 5, 0, 2); warmL.position.set(0, 2.2, -5.6); inn.add(warmL);
+  inn.environment = makeEnv(renderer, { zenith: 0xc8ccd4, horizon: 0xd6d8dc, ground: 0x24262b, sun: new THREE.Vector3(0, 1, 0), sunColor: 0xffffff, sunK: 0.3, band: 0.05, gain: 0.34 });
+  const key = new THREE.DirectionalLight(0xf2f5ff, 1.5); key.position.set(1.6, 9, 1.1); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0005; key.shadow.normalBias = 0.02; key.shadow.radius = 5; Object.assign(key.shadow.camera, { left: -8.5, right: 8.5, top: 8.5, bottom: -8.5, near: 5.2, far: 12 }); inn.add(key, key.target);
+  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + 0.3; const l = new THREE.PointLight(0xdfe8ff, 6.5, 0, 2); l.position.set(Math.sin(a) * 5.6, H - 0.35, Math.cos(a) * 5.6); inn.add(l); }
+  const warmL = new THREE.PointLight(0xffa860, 9, 0, 2); warmL.position.set(0, 2.2, -5.6); inn.add(warmL);
   const warmR = new THREE.PointLight(0xffb070, 3, 0, 2); warmR.position.set(5.6, 2.2, 0.8); inn.add(warmR);
   const sunL = new THREE.DirectionalLight(0xfff6ea, 0); inn.add(sunL, sunL.target);
   const marsL = new THREE.DirectionalLight(0xffb48a, 0); marsL.position.set(0, -6, 0); inn.add(marsL, marsL.target);
@@ -208,7 +210,7 @@ export function createVoyage(renderer, ctx) {
   // ceiling, ring light, and the dome over the bow
   const ceil = add(new THREE.RingGeometry(DOME + 0.16, R, 96, 1), ceilMat, 0, H, 0); ceil.rotation.x = Math.PI / 2;
   // structural ribs round the drum: a rhythm on the wall, something to push off when weightless
-  [0, 38, 100, 152, 208, 255, 322].forEach((deg) => { const a = deg * Math.PI / 180; const r = add(new THREE.BoxGeometry(0.22, H, 0.16), dark, Math.sin(a) * (R - 0.08), H / 2, Math.cos(a) * (R - 0.08)); r.rotation.y = a; });
+  [0, 38, 100, 152, 208, 255, 322].forEach((deg) => { const a = deg * Math.PI / 180; const r = { rotation: {} }; void (() => add(new THREE.BoxGeometry(0.22, H, 0.16), dark, Math.sin(a) * (R - 0.08), H / 2, Math.cos(a) * (R - 0.08))); r.rotation.y = a; });
   add(new THREE.TorusGeometry(5.6, 0.05, 8, 160), coolLight, 0, H - 0.03, 0).rotation.x = Math.PI / 2;
   add(new THREE.TorusGeometry(R - 0.06, 0.03, 6, 160), amber, 0, H - 0.05, 0).rotation.x = Math.PI / 2;
   add(new THREE.CylinderGeometry(DOME + 0.16, DOME + 0.16, 0.5, 96, 1, true), new THREE.MeshStandardMaterial({ color: 0x2a2c31, roughness: 0.6, metalness: 0.5, side: THREE.DoubleSide }), 0, H + 0.25, 0);
@@ -221,6 +223,7 @@ export function createVoyage(renderer, ctx) {
   }), 0, H + 0.5, 0);
   domeGlass.renderOrder = 2;
 
+  const plain = [];
   // pilot station: a curved desk under the front wall, two screens, two seats
   const cols = [];
   const box = (w, h, d, mat, x, y, z, ry = 0, solid = true) => {
@@ -245,14 +248,6 @@ export function createVoyage(renderer, ctx) {
   }
   function seat(x, z) {
     const g = new THREE.Group(); g.position.set(x, 0, z); inn.add(g);
-    const s = new THREE.MeshStandardMaterial({ color: 0x34363c, roughness: 0.8 });
-    const m = (geo, mat, px, py, pz, rx = 0) => { const k = new THREE.Mesh(geo, mat); k.position.set(px, py, pz); k.rotation.x = rx; g.add(k); return k; };
-    m(new THREE.CylinderGeometry(0.12, 0.2, 0.42, 12), metal, 0, 0.21, 0);
-    m(new THREE.BoxGeometry(0.62, 0.12, 0.6), s, 0, 0.47, 0);
-    m(new THREE.BoxGeometry(0.62, 0.95, 0.12), s, 0, 0.98, 0.3, -0.18);
-    m(new THREE.BoxGeometry(0.34, 0.2, 0.1), s, 0, 1.55, 0.4, -0.18);
-    for (const sx of [-1, 1]) m(new THREE.BoxGeometry(0.08, 0.08, 0.5), dark, sx * 0.34, 0.68, 0.02);
-    m(new THREE.BoxGeometry(0.62, 0.02, 0.02), amber, 0, 0.535, -0.29);
     cols.push({ on: true, min: [x - 0.36, 0, z - 0.32], max: [x + 0.36, 1.5, z + 0.4] });
     return g;
   }
@@ -260,17 +255,16 @@ export function createVoyage(renderer, ctx) {
   seat(SEAT.x, SEAT.z); seat(SEAT2.x, SEAT2.z);
   // comms station (starboard)
   const COMMS = new THREE.Vector3(6.25, 0, 0.9);
-  box(0.9, 1.05, 0.7, panel, COMMS.x + 0.35, 0.525, COMMS.z);
-  add(new THREE.BoxGeometry(0.92, 0.04, 0.72), amber, COMMS.x + 0.35, 1.06, COMMS.z);
+  plain.push(box(0.9, 1.05, 0.7, panel, COMMS.x + 0.35, 0.525, COMMS.z));
   const cc = document.createElement('canvas'); cc.width = 640; cc.height = 400;
   const ctx2 = cc.getContext('2d'); const ctex = new THREE.CanvasTexture(cc); ctex.colorSpace = THREE.SRGBColorSpace;
   const cscr = add(new THREE.PlaneGeometry(1.2, 0.75), new THREE.MeshBasicMaterial({ map: ctex, toneMapped: false }), COMMS.x + 0.55, 1.62, COMMS.z); cscr.rotation.y = -Math.PI / 2; cscr.rotateX(-0.12);
   // lockers (port) and the hatch down to the airlock deck
-  for (let i = 0; i < 4; i++) { box(0.62, 2.2, 0.66, panel, -7.15, 1.1, -1.05 + i * 0.7); add(new THREE.BoxGeometry(0.02, 1.9, 0.5), dark, -6.83, 1.15, -1.05 + i * 0.7); add(new THREE.BoxGeometry(0.03, 0.18, 0.04), amber, -6.82, 1.15, -0.9 + i * 0.7); }
+  for (let i = 0; i < 4; i++) { plain.push(box(0.62, 2.2, 0.66, panel, -7.15, 1.1, -1.05 + i * 0.7)); if (i > -1) continue; add(new THREE.BoxGeometry(0.02, 1.9, 0.5), dark, -6.83, 1.15, -1.05 + i * 0.7); add(new THREE.BoxGeometry(0.03, 0.18, 0.04), amber, -6.82, 1.15, -0.9 + i * 0.7); }
   const HATCH = new THREE.Vector3(-3.7, 0, 4.4);
   const hatchRing = add(new THREE.TorusGeometry(0.78, 0.07, 8, 48), new THREE.MeshStandardMaterial({ color: 0xd9a020, roughness: 0.6 }), HATCH.x, 0.03, HATCH.z); hatchRing.rotation.x = -Math.PI / 2;
   add(new THREE.CircleGeometry(0.72, 40), new THREE.MeshStandardMaterial({ color: 0x1c1d21, roughness: 0.7 }), HATCH.x, 0.012, HATCH.z).rotation.x = -Math.PI / 2;
-  const lid = add(new THREE.CylinderGeometry(0.74, 0.74, 0.08, 40), new THREE.MeshStandardMaterial({ color: 0x9a9ea6, roughness: 0.42, metalness: 0.65 }), 0, 0, 0); lid.position.set(HATCH.x - 0.62, 0.62, HATCH.z); lid.rotation.z = Math.PI / 2 - 0.2;
+  const lid = add(new THREE.CylinderGeometry(0.74, 0.74, 0.08, 40), new THREE.MeshStandardMaterial({ color: 0xa8aab0, roughness: 0.5, metalness: 0.25 }), 0, 0, 0); lid.position.set(HATCH.x - 0.62, 0.62, HATCH.z); lid.rotation.z = Math.PI / 2 - 0.2;
   const hatchLight = add(new THREE.TorusGeometry(0.66, 0.02, 6, 48), new THREE.MeshBasicMaterial({ color: 0x6dff9a }), HATCH.x, 0.04, HATCH.z); hatchLight.rotation.x = -Math.PI / 2; hatchLight.visible = false;
   // handrail round the wall (for the weightless minute)
   add(new THREE.TorusGeometry(R - 0.22, 0.03, 8, 160), metal, 0, 1.15, 0).rotation.x = -Math.PI / 2;
@@ -279,12 +273,12 @@ export function createVoyage(renderer, ctx) {
   // the hologram over the floor window: the inner solar system, the Wanderer's line, and us
   const hc = document.createElement('canvas'); hc.width = hc.height = 1024;
   const hg = hc.getContext('2d'); const htex = new THREE.CanvasTexture(hc); htex.anisotropy = 8;
-  const holo = add(new THREE.CircleGeometry(1.5, 64), new THREE.MeshBasicMaterial({ map: htex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }), 0, 1.38, 0);
+  const holo = add(new THREE.CircleGeometry(1.5, 64), new THREE.MeshBasicMaterial({ map: htex, color: 0x9a9a9a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }), 0, 1.38, 0);
   holo.rotation.x = -Math.PI / 2;
   const beam = add(new THREE.CylinderGeometry(1.5, 1.62, 1.36, 64, 1, true), new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-    fragmentShader: 'varying vec2 vUv; void main(){ float a = pow(vUv.y, 2.0) * 0.07; gl_FragColor = vec4(vec3(0.55, 0.78, 1.0) * a, 1.0); }',
+    fragmentShader: 'varying vec2 vUv; void main(){ float a = pow(vUv.y, 3.0) * 0.012; gl_FragColor = vec4(vec3(0.55, 0.78, 1.0) * a, 1.0); }',
   }), 0, 0.69, 0);
 
   // sunlight through the dome (after the flip): a pool of light on the floor
@@ -304,9 +298,12 @@ export function createVoyage(renderer, ctx) {
   prop(new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 10), new THREE.MeshStandardMaterial({ color: 0xc8e04a, roughness: 0.8 })), -6.4, 0.035, 2.4, 0.035);
   prop(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.04), new THREE.MeshStandardMaterial({ color: 0x9ab0c0, roughness: 0.3, transparent: true, opacity: 0.75 })), -0.2, 1.06, -6.85, 0.08);
 
+  // the fit-out covers the plain shapes the layout was built from
+  fitBridge(inn, { R, H, DOME, FWIN, RAIL, PORTS, SEATS: [SEAT, SEAT2], COMMS, HATCH }); plain.forEach((m) => (m.visible = false));
+  const post = createPost(renderer); post.look({ bloom: 0.3, thr: 1.0, vig: 0.34, grain: 0.028, split: 0.55, tint: [1.02, 1.02, 1.02] });
   // Vega, helmet off
   const hero = createPlayer(inn, {});
-  hero.setSuit(true); hero.setHelmet(false); hero.heal();
+  hero.setSuit(true); hero.setHelmet(false); hero.heal(); hero.shadow.visible = false;
 
   // ---------------- state ----------------
   const V = { on: false, step: '', tau: 0, rate: 1, target: 0, gK: 1, flipK: 0, flipT: 0, seated: false, camYaw: Math.PI + 0.6, camPitch: 0.22, camDist: 3.2, beats: {}, arrT: 0, fv: new THREE.Vector3(), near: null, drawT: 0, orbitA: 0 };
@@ -400,6 +397,7 @@ export function createVoyage(renderer, ctx) {
 
   // ---------------- start / checkpoints ----------------
   function start(stage = 'board') {
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; inn.traverse((o) => { if (o.isMesh && o.material && o.material.needsUpdate !== undefined && !o.userData.sh) { o.userData.sh = 1; o.material.needsUpdate = true; } });
     V.on = true; V.beats = {}; V.near = null; V.fv.set(0, 0, 0); V.rate = 1; V.flipT = 0;
     props.forEach((p) => { p.p.copy(p.home); p.v.set(0, 0, 0); p.w.set(0, 0, 0); p.rest = true; p.m.rotation.set(0, 0, 0); });
     hero.st.dead = false; hero.st.hp = 100; hero.st.frozen = false; hero.st.mode = 'walk'; hero.st.heavy = 0.68; hero.st.g = TRIP.A;
@@ -688,8 +686,7 @@ export function createVoyage(renderer, ctx) {
 
   function render(W, H2) {
     cam.aspect = camOut.aspect = W / H2; cam.updateProjectionMatrix(); camOut.updateProjectionMatrix();
-    renderer.autoClear = true; renderer.render(out, camOut);
-    renderer.autoClear = false; renderer.clearDepth(); renderer.render(inn, cam); renderer.autoClear = true;
+    post.render(inn, cam, W, H2, G.t, { scene: out, cam: camOut });
   }
   // ---------------- where to go: a marker over the thing to use next, and a nudge if you wander ----------------
   const wpProj = new THREE.Vector3();
@@ -718,6 +715,6 @@ export function createVoyage(renderer, ctx) {
     V.idleT = near ? 0 : (V.idleT || 0) + dt;
     if (V.idleT > 18) { V.idleT = -40; ui.say('六分儀', g.say + (input.touch ? '撳「互動」。' : '去到按 E。'), 5); }
   }
-  function stop() { V.on = false; $('vhud').classList.add('hidden'); $('wp').classList.add('hidden'); ui.prompt(''); }
+  function stop() { V.on = false; renderer.shadowMap.enabled = false; $('vhud').classList.add('hidden'); $('wp').classList.add('hidden'); ui.prompt(''); }
   return { start, update, render, stop, V, hero, cam, get step() { return V.step; } };
 }

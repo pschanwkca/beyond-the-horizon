@@ -40,14 +40,15 @@ export function createPost(renderer) {
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.42, 0.55, 0.9);
   const out = new OutputPass();                 // tone mapping and sRGB, after bloom (so bloom works on linear light)
   const grade = new ShaderPass(GRADE);
-  composer.addPass(rp); composer.addPass(new ShaderPass(SAFE)); composer.addPass(bloom); composer.addPass(out); composer.addPass(grade);
+  const under = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera()); under.enabled = false;      // an optional far scene drawn behind the main one
+  composer.addPass(under); composer.addPass(rp); composer.addPass(new ShaderPass(SAFE)); composer.addPass(bloom); composer.addPass(out); composer.addPass(grade);
   let w = 0, h = 0;
   return {
     bloom, grade,
-    render(scene, cam, W, H, t) {
+    render(scene, cam, W, H, t, behind = null) {
       const pr = renderer.getPixelRatio();
       if (W !== w || H !== h) { w = W; h = H; composer.setPixelRatio(pr); composer.setSize(W, H); bloom.resolution.set(W * pr / 2, H * pr / 2); }
-      rp.scene = scene; rp.camera = cam; grade.uniforms.uT.value = t % 100;
+      under.enabled = !!behind; rp.clear = !behind; rp.clearDepth = !!behind; if (behind) { under.scene = behind.scene; under.camera = behind.cam; } rp.scene = scene; rp.camera = cam; grade.uniforms.uT.value = t % 100;
       composer.render();
     },
     look(o) { if (o.bloom != null) bloom.strength = o.bloom; if (o.thr != null) bloom.threshold = o.thr; if (o.vig != null) grade.uniforms.uVig.value = o.vig; if (o.grain != null) grade.uniforms.uGrain.value = o.grain; if (o.tint) grade.uniforms.uTint.value.set(...o.tint); if (o.split != null) grade.uniforms.uSplit.value = o.split; if (o.lift) grade.uniforms.uLift.value.set(...o.lift); },
