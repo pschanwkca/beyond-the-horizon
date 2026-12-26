@@ -1,0 +1,223 @@
+// Beyond the Horizon · 落地: leave the ship in orbit, fall, brake, land on your own feet, walk, and climb back up. One unbroken
+// piece of play on every world, with its real gravity, air, sky and Sun. First or third person at any time.
+import * as THREE from 'three';
+import { createPost } from '../post.js';
+import { createPlayer } from '../player.js';
+import { loadBodies } from '../body.js';
+import { makeEnv } from '../env.js';
+import { input, consume, endFrame, bindSurface, bindButtons, press, release } from '../input.js';
+import { audio } from '../audio.js';
+import { makeEphem, daysNow } from '../ephem.js';
+import { clamp, lerp, smooth, damp, dampAngle } from '../util.js';
+import { createTerrain } from './terrain.js';
+import { createSky } from './sky.js';
+import { createStones } from './stones.js';
+import { createDust } from './dust.js';
+import { SITES } from './sites.js';
+
+const $ = (id) => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
+export { SITES };
+const store = { get(k, d) { try { const v = localStorage.getItem('bth.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('bth.' + k, JSON.stringify(v)); } catch (e) {} } };
+let bound = false, dataP = null;
+const solData = () => dataP || (dataP = fetch(new URL('../../data/sol.json', import.meta.url)).then((r) => r.json()));
+// an early call while still in orbit: the files are then already there when you jump
+export async function preload(id) { const S = SITES[id]; if (!S) return; const { loadTile } = await import('./terrain.js'); await Promise.all([solData(), loadBodies(), ...new Set([...(S.macro || []), ...S.layers].map((l) => l.t))].map((x) => (typeof x === 'string' ? loadTile(x) : x))).catch(() => {}); }
+
+export async function startWorld({ renderer, id, onExit, onSpace, onNext, day = null, q = 1, at = 'fall' }) {
+  const S = SITES[id], box = $('wd'); if (!S) throw new Error('no such place: ' + id);
+  $('wdFade').style.transition = 'none'; $('wdFade').style.opacity = 1; box.classList.remove('hidden'); box.classList.toggle('touch', input.touch); $('wdPause').classList.add('hidden'); $('wdName').textContent = `${S.name}　${S.place}`; $('wdEnv').textContent = ''; $('wdObj').textContent = ''; $('wdSay').classList.remove('on'); $('wdHint').classList.remove('on'); $('wdFly').classList.remove('on'); $('wdMk').innerHTML = ''; $('wdCard').classList.remove('on'); box.classList.remove('cine');
+  audio.start(window.__bthAC);
+  const tm0 = renderer.toneMapping, te0 = renderer.toneMappingExposure, sm0 = renderer.shadowMap.enabled, ac0 = renderer.autoClear; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = S.exposure || 1.25; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.autoClear = true;
+  const [data] = await Promise.all([solData(), loadBodies().catch((e) => console.warn('bodies', e))]);
+
+  // ---------------- the real sky at the real time ----------------
+  const E = makeEphem(data); let d = day ?? daysNow(); const alt = (dd) => { const by = E.at(dd), B = by[S.body], F = E.local(B, S.lat, S.lon); return Math.asin(B.p.clone().negate().normalize().dot(F.U)) * 180 / Math.PI; };
+  if (S.elev) { let e0 = alt(d); for (let i = 0; i < 4000; i++) { const e1 = alt(d + S.step); if (e1 >= S.elev[0] && e1 <= S.elev[1] && (S.anyway || e1 > e0)) { d += S.step; break; } e0 = e1; d += S.step; } }
+  const by = E.at(d), B = by[S.body], F = E.local(B, S.lat, S.lon), obs = B.p.clone().addScaledVector(F.U, B.R), sun = F.to(obs.clone().negate()).normalize(), sunR = Math.asin(695700 / obs.length());
+  if (S.sunAt) sun.set(...S.sunAt).normalize();
+  const qi = B.q.clone().invert(), frame = { E: F.E.clone().applyQuaternion(qi), U: F.U.clone().applyQuaternion(qi), N: F.S.clone().negate().applyQuaternion(qi) };
+  const globe = await new Promise((ok) => { const t = new THREE.TextureLoader().load(new URL('../../tex/sol/' + (S.globe || S.body) + '.jpg', import.meta.url).href, ok, undefined, () => ok(t)); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; });
+  const T = await createTerrain(renderer, S, { sun, q, globe, frame });
+  const near = new THREE.Scene(), far = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, 1, 0.1, 4000), camF = new THREE.PerspectiveCamera(62, 1, 300, 4e6), post = createPost(renderer);
+  post.look({ bloom: 0.22, thr: 1.25, vig: 0.24, grain: 0.022, split: 0, ...(S.look || {}) });
+  near.add(T.near); far.add(T.far);
+  const worlds = (S.sky || []).filter((w) => by[w] && w !== S.body).map((w) => ({ id: w, b: by[w], p: by[w].p.clone().sub(obs), sun: obs, gain: (S.sunC[0] + S.sunC[1]) / 2 * (S.skyGain || 1), k: (S.skyK || {})[w] })).sort((a, b) => b.p.length() - a.p.length());
+  const sky = await createSky({ frame: F, sunDir: sun, sunR, worlds, starK: S.starK ?? 1, sunC: S.discC || [1, 0.97, 0.92] }); far.add(sky.g);
+  if (S.dome) far.add(S.dome({ THREE, T, sun, S }));
+
+  // ---------------- light for things that are not ground ----------------
+  const key = new THREE.DirectionalLight(new THREE.Color(S.sunC[0], S.sunC[1], S.sunC[2]).multiplyScalar(1 / S.sunC[0]), Math.PI * S.sunC[0] * (S.suitK || 0.42)); key.castShadow = true; key.shadow.mapSize.set(q ? 2048 : 1024, q ? 2048 : 1024); key.shadow.bias = -0.0005; key.shadow.normalBias = 0.02; near.add(key, key.target);
+  const bn = S.bounce || [0, 0, 0], ab = S.skyC || [0, 0, 0], hemi = new THREE.HemisphereLight(new THREE.Color(ab[0] + 0.02, ab[1] + 0.02, ab[2] + 0.022), new THREE.Color(bn[0], bn[1], bn[2]), Math.PI * (S.hemiK || 1)); near.add(hemi);
+  const gc = S.envGround || [0.12, 0.115, 0.105]; near.environment = makeEnv(renderer, { zenith: S.envZen || 0x020203, horizon: S.envHor || 0x050506, ground: new THREE.Color(...gc), sun, sunColor: 0xffffff, sunK: S.air ? 0.4 : 1, band: S.air ? 0.4 : 0.02, gain: S.envGain || 1 });
+  const lamp = new THREE.SpotLight(0xfff0dc, 0, 60, 0.55, 0.6, 1.6); near.add(lamp, lamp.target);
+
+  const hero = createPlayer(near, { noShadow: true }); hero.setSuit(true); hero.setRocket(true); hero.heal(); hero.root.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+  const foot = S.fogGL ? { fogGL: S.fogGL, decl: S.fogDecl || '' } : {};
+  const stones = S.rock ? createStones(near, T, { ...S.rock, ...foot, skip: (x, z) => keep.some((k) => Math.hypot(x - k[0], z - k[1]) < k[2]) }) : null, keep = S.keep || [];
+  const dust = createDust(near, T, { g: S.g, ...S.dust, ...foot });
+
+  // ---------------- state ----------------
+  const st = { t: 0, day: d, mode: 'fly', phase: 'fall', yaw: 0, pitch: 0.2, dist: 5.2, fp: !!store.get('fp', false), fpk: 0, pos: V(), vel: V(), thrust: 0, idle: 9, guide: true, brake: false, rate: 1, paused: false, shake: 0, hop: 0, side: 1, air: 0, sayT: 0, q: [], once: {}, landed: false, hold: 0, bob: 0, fov: 62, sunK: 1, dead: 0, target: V(...(S.target || [0, 0, 0])), hurt: 0, stepD: 0, vis: 1, exp: 1, box: 0 };
+  const once = (k) => (st.once[k] ? false : (st.once[k] = 1, true));
+  const ground = (x, z) => { let h = T.height(x, z, 0.25); for (const c of ctx.solid) if (c.top != null && Math.abs(x - c.x) < c.w && Math.abs(z - c.z) < c.l) h = Math.max(h, c.top); return h; };
+  const ui = { say(who, text, dur) { st.q.push([who, text, dur || Math.max(2.8, text.length * 0.16 + 1.2)]); }, clear() { st.q.length = 0; st.sayT = 0; }, obj(t) { $('wdObj').textContent = t || ''; }, hint(t, s = 6) { $('wdHint').textContent = t; $('wdHint').classList.add('on'); clearTimeout(st.hT); st.hT = setTimeout(() => $('wdHint').classList.remove('on'), s * 1000); }, card(html) { const c = $('wdCard'); if (!html) { c.classList.remove('on'); st.card = false; return; } c.innerHTML = html; c.classList.add('on'); c.scrollTop = 0; st.card = true; const b = c.querySelector('button[data-x]'); if (b) b.onclick = () => ui.card(null); } };
+  const ctx = { THREE, renderer, S, T, near, far, sun, st, hero, ui, audio, input, once, ground, dust, stones, sky, store, solid: [], marks: [], things: [], tick: [], day: d, by, frame: F, obs, q, touch: input.touch, V, cam, post, key, hemi, lamp, press, release, go(n, o) { stop(() => onNext(n, o)); }, leave() { stop(() => onSpace(S.body)); } };
+  window.WDctx = ctx;
+
+  // markers: {x, y, z, name, cls}
+  ctx.mark = (o) => { const el = document.createElement('div'); el.className = o.cls || ''; el.innerHTML = `<i></i><span>${o.name || ''}</span><br><span class="num"></span>`; $('wdMk').appendChild(el); o.el = el; o.on = o.on ?? true; ctx.marks.push(o); return o; };
+  // things to use: {x, y, z, r, label, act}
+  // big things seen from far and near: drawn in whichever picture they belong to
+  ctx.big = (mesh, x, y, z, nearAt = 700) => { const o = { mesh, x, y, z, nearAt }; mesh.frustumCulled = false; ctx.bigs.push(o); far.add(mesh); return o; }; ctx.bigs = [];
+  ctx.thing = (o) => { ctx.things.push({ r: 2.6, on: true, ...o }); return ctx.things[ctx.things.length - 1]; };
+
+  // ---------------- flying ----------------
+  const fwd = V(), rgt = V(), acc = V(), a1 = V(), a2 = V(), a3 = V(), camP = V(), look = V(), headP = V();
+  const rho = (h) => (S.air ? (S.air.rho ? S.air.rho(h) : S.air.rho0 * Math.exp(-Math.max(0, h) / S.air.H)) : 0);
+  function fly(dt) {
+    const h = st.pos.y - ground(st.pos.x, st.pos.z), v = st.vel, T0 = S.thrust, stick = Math.hypot(input.move.x, input.move.y), rise = input.held.has('jump') || input.held.has('rise'), sink = input.held.has('sink'), boost = input.held.has('dodge') || input.held.has('boost') || input.held.has('sprint'), bk = boost ? 1.9 : 1;
+    fwd.set(-Math.sin(st.yaw), 0, -Math.cos(st.yaw)); rgt.set(Math.cos(st.yaw), 0, -Math.sin(st.yaw)); acc.set(0, 0, 0);
+    if (stick > 0.05) { st.idle = 0; acc.addScaledVector(fwd, input.move.y).addScaledVector(rgt, input.move.x).multiplyScalar(T0 * 0.8 * bk * (h > 2500 ? 2.2 : 1)); } else st.idle += dt;
+    if (rise) { acc.y += T0 * bk; st.idle = 0; } if (sink) { acc.y -= T0 * 0.6 * bk; }
+    // left alone, the pack steers toward the marked place and takes off sideways speed near the ground
+    if (stick <= 0.05) { if (st.phase === 'fall' && st.guide && st.idle > 2.5 && h > 60) { const ttg = clamp(Math.max(10, h / Math.max(12, -v.y + 6)), 8, 90); a1.set(st.target.x - st.pos.x, 0, st.target.z - st.pos.z).divideScalar(ttg); const m = a1.length(), mx = 40 + h * 0.03; if (m > mx) a1.multiplyScalar(mx / m); acc.x += clamp((a1.x - v.x) * 0.5, -T0 * 0.7, T0 * 0.7); acc.z += clamp((a1.z - v.z) * 0.5, -T0 * 0.7, T0 * 0.7); } else { const k = h < 400 ? 1.1 : 0.12; acc.x -= clamp(v.x * k, -T0, T0); acc.z -= clamp(v.z * k, -T0, T0); } }
+    else { const lim = 34 + h * 0.10 + (boost ? 30 : 0), hv = Math.hypot(v.x, v.z); if (hv > lim) { acc.x -= v.x / hv * (hv - lim) * 1.2; acc.z -= v.z / hv * (hv - lim) * 1.2; } }
+    // the suit will not let you die on the way down: when the ground is a braking distance away it brakes
+    const drag = rho(h), kd = drag * (S.cda || 0.9) / (S.mass || 260) * 0.5;
+    if (v.y < 0) { const need = (v.y * v.y - 2.2) / (2 * Math.max(h - 1.4, 0.4)) + S.g - kd * v.y * v.y; if (!st.brake && need > T0 * 0.92 && v.y < -2.4 && h < 12000) { st.brake = true; if (st.phase === 'fall' && h > 200 && once('brake')) ui.say('六分儀', S.brakeLine || '我嚟煞車。抓緊。', 2.6); } if (st.brake) { acc.y = Math.max(acc.y, need); if (v.y > -2.0 || h < 0.5) st.brake = false; } } else st.brake = false;
+    if (S.floaty && v.y < -S.floaty && h < 60 && !sink) acc.y += (-(v.y + S.floaty)) * 2;
+    const push = acc.length(); const vm = v.length(); if (kd > 0 && vm > 0.01) { const f = Math.min(kd * vm, 0.9 / Math.max(dt, 1e-3)); acc.addScaledVector(v, -f); }
+    acc.y -= S.g * Math.pow(S.R / (S.R + Math.max(0, st.pos.y)), 2); v.addScaledVector(acc, dt); st.pos.addScaledVector(v, dt); st.thrust = damp(st.thrust, clamp(push / (T0 * 1.3), 0, 1), 9, dt); st.h = h; st.qd = 0.5 * drag * vm * vm;
+    const g1 = ground(st.pos.x, st.pos.z); if (st.pos.y <= g1 + 0.01 && v.y <= 0) land(-v.y, g1);
+  }
+  function land(vy, g) {
+    st.pos.y = g; const hs = Math.hypot(st.vel.x, st.vel.z), hard = Math.hypot(vy, hs * 0.5); hero.st.mode = 'walk'; hero.st.onGround = true; hero.st.vy = 0; hero.st.speed = Math.min(hs, 4); st.vel.set(0, 0, 0); st.mode = 'walk'; st.air = 0; st.brake = false; st.pos.y = g; st.settle = Math.min(1, hard / 4);
+    audio.burst(130, 0.35, Math.min(0.5, 0.12 + hard * 0.04), 'lowpass'); st.shake = Math.max(st.shake, Math.min(0.6, hard * 0.06)); for (let i = 0; i < 26 + hard * 12; i++) { const a = Math.random() * 6.283, s = 0.6 + Math.random() * (1.2 + hard * 0.5); dust.emit(st.pos.x, g + 0.04, st.pos.z, Math.cos(a) * s, 0.25 + Math.random() * 0.5, Math.sin(a) * s, 2.4 / Math.max(0.6, S.g) + 0.6, 0.12, 0.34); }
+    if (!st.landed) { st.landed = true; st.phase = 'ground'; ctx.onLand && ctx.onLand(); }
+  }
+
+  // ---------------- on foot ----------------
+  function walk(dt) {
+    const p = hero.st, mv = Math.hypot(input.move.x, input.move.y), mag = Math.min(1, mv), [w0, w1, w2] = S.walk, run = input.held.has('dodge') || input.held.has('sprint') || (input.touch && mag > 0.97), top = (run ? w2 : mag > 0.65 ? w1 : w0) * (S.windK || 1);
+    fwd.set(-Math.sin(st.yaw), 0, -Math.cos(st.yaw)); rgt.set(Math.cos(st.yaw), 0, -Math.sin(st.yaw)); a1.set(0, 0, 0).addScaledVector(fwd, input.move.y).addScaledVector(rgt, input.move.x); if (mag > 0.02) a1.normalize();
+    const sl = T.slope(st.pos.x, st.pos.z, 0.6), climb = mag > 0.02 ? sl.x * a1.x + sl.z * a1.z : 0, tv = mag > 0.05 && !st.frozen ? top * Math.max(0.25, 1 - Math.max(0, climb) * 0.9) : 0;
+    const eye = st.fpk > 0.5; st.mv = st.mv ?? p.yaw; if (p.speed < 0.15 && mag < 0.05) st.mv = p.yaw;
+    p.speed = damp(p.speed, tv, p.onGround ? (S.g < 3 ? 3.2 : 7) : 0.5, dt); if (mag > 0.05 && !st.frozen) { if (p.speed < 0.3) st.mv = Math.atan2(a1.x, a1.z); else st.mv = dampAngle(st.mv, Math.atan2(a1.x, a1.z), p.onGround ? (S.g < 3 ? 6 : 10) : 1.6, dt); }
+    p.yaw = eye ? dampAngle(p.yaw, st.yaw + Math.PI, 14, dt) : dampAngle(p.yaw, st.mv, 12, dt);        // through his own eyes he faces where you look and sidesteps
+    const dx = Math.sin(st.mv), dz = Math.cos(st.mv), x0 = st.pos.x, z0 = st.pos.z; st.pos.x += dx * p.speed * dt; st.pos.z += dz * p.speed * dt;
+    for (const c of ctx.solid) { if (c.top != null && Math.abs(x0 - c.x) < c.w && Math.abs(z0 - c.z) < c.l) continue; if (c.r) { const ex = st.pos.x - c.x, ez = st.pos.z - c.z, l = Math.hypot(ex, ez), r = c.r + 0.32; if (l < r && l > 1e-4 && st.pos.y < c.y1) { st.pos.x = c.x + ex / l * r; st.pos.z = c.z + ez / l * r; } } }
+    if (stones) for (const o of stones.near) { const ex = st.pos.x - o.x, ez = st.pos.z - o.z, l = Math.hypot(ex, ez), r = o.r * 0.72 + 0.25; if (l < r && l > 1e-4 && st.pos.y < o.y + o.r * 0.55) { st.pos.x = o.x + ex / l * r; st.pos.z = o.z + ez / l * r; } }
+    const g = ground(st.pos.x, st.pos.z), lope = S.g < 3 && p.speed > 1.1; st.air += dt;
+    if (p.onGround) {
+      if (consume('jump') && !st.frozen) { p.vy = S.jump; p.onGround = false; st.air = 0; st.hold = 0; st.lope = false; audio.burst(240, 0.14, 0.12, 'lowpass'); dust.step(st.pos.x, st.pos.z, p.yaw, 1.6); }
+      else if (g < st.pos.y - 0.10 - p.speed * 0.02 && S.g < 3 && p.speed > 1.5) { p.onGround = false; p.vy = Math.min(0, (g - st.pos.y) * 2); st.air = 0; st.lope = true; }
+      else { st.pos.y = g; p.vy = 0; if (lope && st.air > 0.13) { p.vy = S.hop * (0.55 + 0.45 * Math.min(1, p.speed / w1)) + Math.max(0, climb) * p.speed * 0.8; p.onGround = false; st.air = 0; st.lope = true; st.side = -st.side; footfall(st.side, 1); } else if (!lope && p.speed > 0.2) { st.stepD += p.speed * dt; if (st.stepD > 0.72) { st.stepD = 0; st.side = -st.side; footfall(st.side, 0.7); } } }
+    }
+    if (!p.onGround) {
+      const vt = rho(0) > 0.5 ? 0.5 * rho(0) * (S.cda || 0.9) / (S.mass || 260) : 0; p.vy += (-S.g - vt * p.vy * Math.abs(p.vy)) * dt; st.pos.y += p.vy * dt; if (input.held.has('jump') && !st.frozen) { st.hold += dt; if (st.hold > 0.32 && !S.noFly) { takeoff(); return; } } else st.hold = 0;
+      if (st.pos.y <= g) { st.pos.y = g; const im = -p.vy; p.vy = 0; p.onGround = true; st.settle = Math.min(1, im / 3.5); st.air = 0; if (im > 0.9) { footfall(st.side, 1); if (!st.lope) footfall(-st.side, 1); audio.burst(150, 0.16, Math.min(0.3, im * 0.05), 'lowpass'); } if (S.steep !== false) { const e = T.slope(st.pos.x, st.pos.z, 1); if (Math.hypot(e.x, e.z) > 1.1) { st.pos.x -= e.x * 0.3; st.pos.z -= e.z * 0.3; } } }
+    }
+    st.vel.set((st.pos.x - x0) / dt, p.vy, (st.pos.z - z0) / dt); st.thrust = damp(st.thrust, 0, 10, dt); st.h = st.pos.y - g; st.mag = mag;
+  }
+  function footfall(side, k) { const p = hero.st, cx = Math.cos(p.yaw), sx = Math.sin(p.yaw), x = st.pos.x + cx * 0.11 * side + sx * 0.10, z = st.pos.z - sx * 0.11 * side + cx * 0.10; if (S.prints !== false) dust.print(x, z, p.yaw + side * 0.06, S.prints || 1); dust.step(x, z, p.yaw, k * (0.4 + p.speed * 0.25)); if (rho(0) > 0.05 || st.fp) audio.burst(S.stepF || 210, 0.07, 0.05 * k, 'lowpass'); }
+  function takeoff() { hero.st.mode = 'fly'; hero.st.onGround = false; st.mode = 'fly'; st.phase = 'up'; st.idle = 0; st.vel.set(Math.sin(hero.st.yaw) * hero.st.speed, Math.max(1.5, hero.st.vy), Math.cos(hero.st.yaw) * hero.st.speed); audio.burst(300, 0.5, 0.25); }
+
+  // the long low-gravity stride people found for themselves on the Moon: push off, float, land on the other foot
+  hero.rig.pose = (dt) => { const p = hero.st, r = hero.rig; st.settle = Math.max(0, (st.settle || 0) - dt * 2.6);
+    if (st.mode === 'walk') { if (S.g < 3) { const k = clamp(p.speed / 2.2, 0, 1), f = p.onGround ? 0 : 1; st.fl = damp(st.fl || 0, f, 9, dt); const A = st.side > 0 ? r.legL : r.legR, C = st.side > 0 ? r.legR : r.legL, u = st.fl * (st.lope ? k : 0.45), j = 1 - Math.min(1, k * 1.2) * 0; void j;
+          const mix = (o, key, v, w) => (o.rotation[key] = lerp(o.rotation[key], v, w)); const w = clamp(k * 1.4 + (st.lope ? 0 : st.fl), 0, 1);
+          mix(A.hp, 'x', -0.62 * u, w); mix(A.kn, 'x', 0.55 * u + 0.10, w); mix(A.an, 'x', 0.10 * u, w); mix(C.hp, 'x', 0.42 * u, w); mix(C.kn, 'x', 0.70 * u + 0.08, w); mix(C.an, 'x', 0.38 * u, w);
+          const aL = st.side > 0 ? r.armL : r.armR, aR = st.side > 0 ? r.armR : r.armL; mix(aL.sh, 'x', 0.42 * u, w); mix(aR.sh, 'x', -0.55 * u, w); r.armL.sh.rotation.z = lerp(r.armL.sh.rotation.z, 0.34, w); r.armR.sh.rotation.z = lerp(r.armR.sh.rotation.z, -0.34, w); mix(aL.el, 'x', -0.75, w); mix(aR.el, 'x', -0.95, w); r.body.rotation.x = lerp(r.body.rotation.x, 0.10 + 0.10 * k, w * 0.25); r.hips.rotation.y *= 1 - w; r.neck.rotation.y *= 1 - w; }
+      const s = st.settle; if (s > 0.01) { for (const l of [r.legL, r.legR]) { l.hp.rotation.x -= 0.65 * s; l.kn.rotation.x += 1.25 * s; l.an.rotation.x -= 0.55 * s; } r.body.position.y -= 0.20 * s; r.body.rotation.x += 0.16 * s; } }
+    if (st.fpk > 0.5) { r.body.rotation.x *= 0.35; r.body.rotation.z *= 0.4; }
+    for (const f of ctx.poses || []) f(dt, r); };
+  ctx.poses = [];
+
+  // ---------------- the eye ----------------
+  const parts = hero.rig.real ? hero.rig.real.parts : null; let fpNow = false;
+  function setFP(on) { fpNow = on; if (!parts) { hero.root.visible = !on; return; } for (const k of ['hood', 'bubble', 'gold', 'head', 'hair', 'eyes']) parts[k].userData.v = parts[k].userData.v ?? true; if (on) { for (const k of ['hood', 'bubble', 'gold', 'head', 'hair', 'eyes']) { parts[k].userData.was = parts[k].visible; parts[k].visible = false; } } else for (const k of ['hood', 'bubble', 'gold', 'head', 'hair', 'eyes']) if (parts[k].userData.was != null) parts[k].visible = parts[k].userData.was; }
+  const visor = makeVisor(sun, S); near.add(visor.mesh);
+  function camera(dt) {
+    const sens = input.touch ? 0.0058 : 0.0042, fp = st.fp && !st.cine; st.yaw -= input.look.dx * sens; st.pitch = clamp(st.pitch + input.look.dy * sens * 0.85, fp ? -1.35 : -0.75, fp ? 1.35 : 1.35); if (input.look.dx || input.look.dy) st.lookI = 0; else st.lookI = (st.lookI || 0) + dt;
+    st.fpk = damp(st.fpk, fp ? 1 : 0, 9, dt); const cp = Math.cos(st.pitch), sp = Math.sin(st.pitch); look.set(-Math.sin(st.yaw) * cp, -sp, -Math.cos(st.yaw) * cp);
+    const flying = st.mode === 'fly', p = hero.st; headP.set(st.pos.x, st.pos.y + (flying ? 1.55 : 1.60) + hero.rig.body.position.y * 0.9, st.pos.z);
+    if (st.fpk > 0.985) { if (!fpNow) setFP(true); hero.rig.neck.updateWorldMatrix(true, false); a1.setFromMatrixPosition(hero.rig.neck.matrixWorld); headP.set(lerp(st.pos.x, a1.x, 0.9) + Math.sin(p.yaw) * 0.20, a1.y + 0.17, lerp(st.pos.z, a1.z, 0.9) + Math.cos(p.yaw) * 0.20); st.bob += p.speed * dt * 4.4; if (st.mode === 'walk' && p.onGround && S.g >= 3) headP.y += Math.sin(st.bob) * 0.022 * Math.min(1, p.speed / 2); camP.copy(headP); }
+    else { if (fpNow) setFP(false); const spd = st.vel.length(), D = lerp(st.dist + (flying ? 1.6 + 2.2 * smooth(20, 400, spd) : 0) + (S.camK || 0), 0.05, st.fpk); a2.copy(headP); a2.y -= 0.12; const side = 0.42 * (1 - st.fpk) * (flying ? 0.4 : 1); a2.addScaledVector(rgtOf(a3), side); camP.copy(a2).addScaledVector(look, -D); const g = T.height(camP.x, camP.z, 0.4) + 0.32; if (camP.y < g) camP.y = g; }
+    if (st.shake > 0.002) { camP.x += (Math.random() - 0.5) * st.shake * 0.12; camP.y += (Math.random() - 0.5) * st.shake * 0.12; st.shake = Math.max(0, st.shake - dt * 1.4); }
+    if (st.cam) st.cam(camP, look, dt);
+    cam.position.copy(camP); cam.up.copy(UP); a3.copy(camP).add(look); cam.lookAt(a3); st.fov = damp(st.fov, (fp ? 72 : 60) + (flying ? 8 * smooth(40, 500, st.vel.length()) : 0) + (st.fovAdd || 0), 5, dt); 
+  }
+  const rgtOf = (o) => o.set(Math.cos(st.yaw), 0, -Math.sin(st.yaw));
+
+  // ---------------- heads-up ----------------
+  const fmt = (h) => (h < 1000 ? h.toFixed(0) + ' m' : h < 1e5 ? (h / 1000).toFixed(h < 10000 ? 2 : 1) + ' km' : (h / 1000).toFixed(0) + ' km'), pj = V(); let hudT = 0;
+  function hud(dt) {
+    hudT -= dt; const flying = st.mode === 'fly' && !st.cine; $('wdFly').classList.toggle('on', flying);
+    if (hudT <= 0) { hudT = 0.08; if (flying) { $('wdA').textContent = fmt(Math.max(0, st.h || 0)); $('wdVk').textContent = st.vel.y > 0.5 ? '上升' : '下降'; $('wdV').textContent = Math.abs(st.vel.y).toFixed(Math.abs(st.vel.y) < 10 ? 1 : 0) + ' m/s'; $('wdV').classList.toggle('warn', st.brake); $('wdH').textContent = Math.hypot(st.vel.x, st.vel.z).toFixed(0) + ' m/s'; const r = Math.round(st.rate); $('wdTk').style.display = $('wdT').style.display = r > 1 ? '' : 'none'; $('wdT').textContent = '快進 ×' + r; }
+      const env = S.env ? S.env(Math.max(0, st.pos.y), st) : [S.temp, S.press]; $('wdEnv').textContent = `重力 ${S.g.toFixed(2)} m/s²　${env[0]}　${env[1]}`; }
+    for (const m of ctx.marks) { const vis = m.on && !st.cine; if (!vis) { m.el.classList.remove('on'); continue; } pj.set(m.x, m.y ?? T.height(m.x, m.z, 1) + (m.up || 2.2), m.z); const dd = pj.distanceTo(st.pos), hz = Math.hypot(m.x - camP.x, m.z - camP.z); pj.y -= hz * hz / (2 * S.R); pj.project(cam); let x = pj.x, y = pj.y; const bh = pj.z > 1; if (bh) { x = -x; y = -y; } const off = bh || Math.abs(x) > 0.92 || Math.abs(y) > 0.86; if (off) { const k = Math.max(Math.abs(x) / 0.92, Math.abs(y) / 0.82, 1e-3); x /= k; y /= k; if (bh && Math.abs(y) < 0.4) y = -0.6; } m.el.classList.toggle('on', dd > (m.hide ?? 5) && dd < (m.max || 1e9)); m.el.classList.toggle('off', off); m.el.style.transform = `translate(${(x + 1) / 2 * W}px, ${(1 - y) / 2 * H}px) translate(-50%, -100%)`; m.el.lastElementChild.textContent = fmt(dd); }
+    let best = null, bd = 1e9; if (!st.frozen && !st.card) for (const o of ctx.things) { if (!o.on) continue; const e = Math.hypot(o.x - st.pos.x, (o.y ?? st.pos.y) - st.pos.y, o.z - st.pos.z); if (e < o.r && e < bd) { best = o; bd = e; } } ctx.near = best; const ac = $('wdAct'); ac.classList.toggle('on', !!best); if (best && ac.dataset.l !== best.label) { ac.dataset.l = best.label; ac.innerHTML = `<kbd>E</kbd>${best.label}`; }
+  }
+  function sayTick(dt) { st.sayT -= dt; if (st.sayT <= 0) { const n = st.q.shift(), b = $('wdSay'); if (n) { $('wdWho').textContent = n[0]; $('wdTxt').textContent = n[1]; b.classList.add('on'); st.sayT = n[2]; ctx.voice && ctx.voice(n); } else { b.classList.remove('on'); st.sayT = 0; } } }
+
+  // ---------------- frame ----------------
+  let run = true, last = performance.now(), W = 0, H = 0, dyn = 1, fS = 0, fN = 0; const PQ = [0.62, 0.85, 1][q];
+  function size() { const pr = Math.min(devicePixelRatio || 1, 2) * PQ * dyn; if (W === innerWidth && H === innerHeight && Math.abs(renderer.getPixelRatio() - pr) < 0.001) return; W = innerWidth; H = innerHeight; renderer.setPixelRatio(pr); renderer.setSize(W, H, false); }
+  function step(dt) {
+    st.t += dt; sayTick(dt); if (consume('view')) { st.fp = !st.fp; store.set('fp', st.fp); $('wdView').textContent = st.fp ? '第三人稱' : '第一人稱'; }
+    if (consume('interact')) { if (st.card) ui.card(null); else if (ctx.near) { const o = ctx.near; o.act(o); } }
+    if (st.mode === 'fly') { const h = st.h ?? 1e9; let rt = 1; if (st.phase === 'fall' || (st.phase === 'up' && h > (S.fastFrom || 2500))) rt = S.rateAt ? S.rateAt(st.pos.y, st) : 1 + ((S.rate || 4) - 1) * smooth(1800, 9000, h) * (st.brake ? 0.35 : 1); st.rate = damp(st.rate, rt, 2.2, dt); let left = dt * st.rate; let n = 0; while (left > 1e-5 && st.mode === 'fly' && n++ < 60) { const e = Math.min(left, Math.max(0.03, left / 40)); fly(e); left -= e; } } else if (st.mode === 'walk') { st.rate = 1; walk(dt); } else if (ctx.modes && ctx.modes[st.mode]) ctx.modes[st.mode](dt);
+    // the hero
+    const p = hero.st, flying = st.mode === 'fly'; p.pos.copy(st.pos); p.thrust = st.thrust; hero.root.position.copy(st.pos);
+    if (flying) { const hv = Math.hypot(st.vel.x, st.vel.z); p.yaw = dampAngle(p.yaw, st.fp || hv < 3 ? st.yaw + Math.PI : Math.atan2(st.vel.x, st.vel.z), 4, dt); st.lean = damp(st.lean || 0, clamp((acc.x * Math.sin(p.yaw) + acc.z * Math.cos(p.yaw)) * 0.03, -0.35, 0.45), 4, dt); hero.root.rotation.set(st.lean, p.yaw, 0, 'YXZ'); } else if (st.mode === 'walk') hero.root.rotation.set(0, p.yaw, 0);
+    p.mode = flying ? 'fly' : st.mode === 'walk' ? 'walk' : p.mode; hero.animate(dt, st.t, st.mag || 0);
+    if (st.glow != null) hero.setShield(st.glow, st.vel.lengthSq() > 1 ? st.vel : UP);
+    for (const f of ctx.tick) f(dt, st.t);
+    camera(dt);
+    // sun and shadow follow him
+    st.vis = damp(st.vis, T.sunAt(st.pos.x, st.pos.y + 1, st.pos.z), 5, dt); key.intensity = Math.PI * S.sunC[0] * (S.suitK || 0.42) * st.vis * (S.sunK ? S.sunK(st.pos.y) : 1);
+    const bx = flying && st.h > 40 ? 5 : 24; if (bx !== st.box) { st.box = bx; Object.assign(key.shadow.camera, { left: -bx, right: bx, top: bx, bottom: -bx, near: 1, far: 260 }); key.shadow.camera.updateProjectionMatrix(); } const tx = key.shadow.mapSize.x, sn = 2 * bx / tx; key.target.position.set(Math.round(st.pos.x / sn) * sn, st.pos.y + (flying ? 0.9 : 0.4), Math.round(st.pos.z / sn) * sn); key.position.copy(key.target.position).addScaledVector(sun, 130);
+    const uS = T.uni; uS.uSMat.value = key.shadow.matrix; if (key.shadow.map) { uS.uSM.value = key.shadow.map.texture; uS.uSOn.value = 1; uS.uSPx.value = 1 / tx; } uS.uT.value = st.t;
+    if (flying && st.h < 26) dust.jet(st.pos.x, st.pos.z, st.h, st.thrust, dt); if (stones) { const lo = st.h < 500; stones.show(lo); if (lo) stones.update(st.pos.x, st.pos.z, st.h > 60 ? 10 : 4, dt); }
+    lamp.position.copy(headP); lamp.target.position.copy(headP).addScaledVector(look, 10); if (consume('lamp')) st.lamp = !st.lamp; lamp.intensity = damp(lamp.intensity, st.lamp ? (S.lampK || 60) : 0, 6, dt);
+    // eyes: with sunlit ground in view there are no stars; look up and they come out
+    const gl = clamp(0.62 - look.y * 1.7, 0, 1) * (S.air ? 1 : 1), sf = Math.max(0, look.dot(sun)); st.exp = damp(st.exp, 1 - Math.max(gl * 0.97, smooth(0.55, 0.95, sf)), 1.3, dt); renderer.toneMappingExposure = (S.exposure || 1.25) * (S.air ? 1 : 1 + 0.75 * smooth(-0.3, 0.75, look.x * sun.x / (Math.hypot(sun.x, sun.z) || 1) + look.z * sun.z / (Math.hypot(sun.x, sun.z) || 1)) * (1 - smooth(0.90, 0.99, sf) * 0.6)); sky.set({ stars: (S.starK ?? 1) * (0.015 + 0.9 * st.exp * st.exp) * (S.starAt ? S.starAt(st.pos.y) : 1), px: renderer.getPixelRatio(), glare: (0.55 + 0.45 * Math.min(1, st.vis * 1.2)) * (S.sunK ? S.sunK(st.pos.y) : 1) * (st.fp ? 1.15 : 1), disc: S.sunK ? S.sunK(st.pos.y) : 1 });
+    visor.update(st.fpk, cam, st, dt); const sp = st.vel.length(); audio.rumble(st.thrust * (rho(0) > 0.01 ? 0.5 : 0.32) + (ctx.rumble || 0)); audio.wind(clamp(Math.sqrt(rho(st.pos.y)) * sp / 60 + (S.wind || 0), 0, 1) * 0.6, 240 + sp * 4); audio.breath(true, st.t * (1.3 + hero.st.speed * 0.12)); audio.hum(0.22);
+    hud(dt); $('wdHurt').style.opacity = st.hurt = Math.max(0, st.hurt - dt); if (st.landed && st.mode === 'fly' && st.pos.y > (S.exitAlt || S.alt0 * 0.55) && !st.leaving) { st.leaving = true; ui.say('六分儀', '晨星號喺上面等緊。返去喇。', 2.4); fade(1, 1.6, () => stop(() => onSpace(S.body))); }
+  }
+  function draw() {
+    size(); const as = W / H, air = st.pos.y; cam.aspect = as; const fov = as < 1 ? 2 * Math.atan(Math.tan(st.fov * Math.PI / 360) / Math.max(as, 0.62) * 0.80) * 180 / Math.PI : st.fov; cam.fov = Math.min(fov, 96); const h = Math.max(1, camP.y - T.height(camP.x, camP.z, 8)), split = h > 1200 ? 0 : 830; cam.near = st.fpk > 0.9 ? 0.05 : 0.12; cam.far = S.nearFar || 5200; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    T.update(camP, split, q === 0 ? 0.28 : 0.2); camF.fov = cam.fov; camF.aspect = as; camF.near = split ? Math.max(120, 340 - h * 0.2) : h * 0.22; camF.far = Math.max(4e5, T.st.reach * 2.6); camF.quaternion.copy(cam.quaternion); camF.position.set(0, 0, 0); camF.updateProjectionMatrix(); camF.updateMatrixWorld();
+    dust.update(0, H * renderer.getPixelRatio() * 0.5 / Math.tan(cam.fov * Math.PI / 360)); void air; for (const o of ctx.bigs) { const dx = o.x - camP.x, dz = o.z - camP.z, d = Math.hypot(dx, dz), nr = d < o.nearAt && split > 0; if (nr !== o.nr) { o.nr = nr; (nr ? near : far).add(o.mesh); } const dr = d * d / (2 * S.R); if (nr) o.mesh.position.set(o.x, o.y - dr, o.z); else o.mesh.position.set(dx, o.y - camP.y - dr, dz); } if (ctx.preDraw) ctx.preDraw(cam, camF); post.render(near, cam, W, H, st.t, { scene: far, cam: camF });
+  }
+  function frameF(now) { if (!run) return; if (!window.__fbManual) requestAnimationFrame(frameF); const ms = now - last, dt = Math.min(ms / 1000, window.__bthDtMax || 0.05); last = now; if (consume('pause')) pause(!st.paused); if (st.paused) { endFrame(); return; } if (ms < 250 && !document.hidden) { fS += ms; fN++; if (fS > 1400) { const a = fS / fN; fS = fN = 0; if (a > 27) dyn = Math.max(0.55, dyn * 0.88); else if (a < 18.5) dyn = Math.min(1, dyn * 1.05); } } step(Math.max(dt, 1e-3)); dust.update(dt, 900); draw(); endFrame(); }
+  function pause(p) { st.paused = p; $('wdPause').classList.toggle('hidden', !p); if (p) { audio.rumble(0); audio.wind(0); audio.hum(0); audio.breath(false, 0); input.held.clear(); ctx.music && ctx.music.duck(true); } else ctx.music && ctx.music.duck(false); }
+  function fade(v, s, cb) { const f = $('wdFade'); f.style.transition = `opacity ${s}s`; void f.offsetWidth; f.style.opacity = v; if (cb) setTimeout(cb, s * 1000); }
+  ctx.fade = fade; ctx.stop = (cb) => stop(cb);
+  const vis = () => { if (document.hidden && run) pause(true); };
+  function stop(cb) { if (!run) return; run = false; document.removeEventListener('visibilitychange', vis); audio.rumble(0); audio.wind(0); audio.hum(0); audio.breath(false, 0); ctx.music && ctx.music.stop(); (ctx.dispose || []).forEach((f) => f()); T.dispose(); sky.dispose(); stones && stones.dispose(); dust.dispose(); globe.dispose(); for (const s of [near, far]) s.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh && o.geometry) o.geometry.dispose(); }); if (near.environment) near.environment.dispose(); renderer.toneMapping = tm0; renderer.toneMappingExposure = te0; renderer.shadowMap.enabled = sm0; renderer.autoClear = ac0; box.classList.add('hidden'); $('wdFade').style.opacity = 0; ui.card(null); input.held.clear(); cb && cb(); }
+
+  // ---------------- begin ----------------
+  if (!bound) { bindSurface($('wdSurf'), { joyBase: $('wdStick'), joyKnob: $('wdKnob') }); bindButtons(box); bound = true; }
+  $('wdMenu').onclick = () => pause(true); $('wdResume').onclick = () => pause(false); $('wdQuit').onclick = () => stop(onExit); $('wdBack').onclick = () => stop(() => onSpace(S.body)); $('wdView').textContent = st.fp ? '第三人稱' : '第一人稱'; document.addEventListener('visibilitychange', vis);
+  $('wdHelp').innerHTML = input.touch ? '左邊拖動行路或者橫移，右邊拖動望四周。撳「升」跳，長按就會點着 RJ-7 飛起。飛高就返到太空。' : 'WASD 行路或者橫移，拖動滑鼠望四周，空白鍵跳，長按就飛，C 下降，Shift 加速，B 轉第一或第三人稱，H 開燈，E 互動。飛高就返到太空。';
+  if (S.setup) await S.setup(ctx);
+  if (at === 'ground') { st.mode = 'walk'; st.phase = 'ground'; st.landed = true; const p = S.spawn || [st.target.x - 14, st.target.z + 12, 0.8]; st.pos.set(p[0], ground(p[0], p[1]), p[1]); st.yaw = p[2]; hero.st.yaw = p[2] + Math.PI; hero.st.mode = 'walk'; stones && stones.flush(p[0], p[1]); ctx.onLand && ctx.onLand(true); }
+  else { st.pos.set(S.start[0], S.alt0, S.start[1]); st.vel.set(...S.v0); st.yaw = Math.atan2(-(st.target.x - st.pos.x), -(st.target.z - st.pos.z)); st.pitch = 0.62; hero.st.yaw = st.yaw + Math.PI; hero.st.mode = 'fly'; ctx.onFall && ctx.onFall(); }
+  st.h = st.pos.y - ground(st.pos.x, st.pos.z); const api = { st, step, draw, T, hero, ctx, cam, camF, S, stop, sky, stones, dust, pause, go: () => { last = performance.now(); requestAnimationFrame(frameF); } };
+  step(0.016); draw(); fade(0, 1.2); if (!window.__fbManual) requestAnimationFrame(frameF); return api;
+}
+
+// what you see from inside the helmet: the rim of the visor, its curve catching the light, dust on the glass, breath at the bottom
+function makeVisor(sun, S) {
+  const u = { uK: { value: 0 }, uA: { value: 1 }, uSun: { value: V(0, 0, 0) }, uSv: { value: 0 }, uB: { value: 0 }, uT: { value: 0 }, uAmb: { value: S.visorAmb || 0.02 } }, m = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: u, vertexShader: 'varying vec2 vQ; void main(){ vQ = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `varying vec2 vQ; uniform float uK, uA, uSv, uB, uT, uAmb; uniform vec3 uSun; float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
+      void main(){ vec2 q = vQ * vec2(min(uA, 1.9), 1.0); vec2 e = q / vec2(min(uA, 1.9) * 1.02 + 0.03, 1.08); e.y += 0.04 - 0.05 * e.x * e.x; float r = pow(pow(abs(e.x), 4.2) + pow(abs(e.y), 4.2), 1.0 / 4.2); float open = mix(2.4, 1.0, uK); r /= open;
+        float rim = smoothstep(0.985, 1.045, r), lip = smoothstep(0.94, 0.995, r) * (1.0 - smoothstep(0.995, 1.03, r)); vec2 sd = uSun.xy * vec2(uA, 1.0) - q; float sr = length(sd), front = step(0.0, uSun.z);
+        float speck = smoothstep(0.86, 0.99, n(q * 90.0)) * 0.5 + smoothstep(0.80, 0.97, n(q * 34.0 + 7.0)) * 0.35, haze = front * uSv * (0.10 / (0.25 + sr * sr * 3.0)); float scr = pow(abs(sin(atan(sd.y, sd.x) * 61.0 + n(q * 5.0) * 9.0)), 24.0) * front * uSv * 0.10 / (0.12 + sr * 2.2);
+        float arc = smoothstep(0.80, 0.97, r) * (1.0 - smoothstep(0.97, 1.0, r)); vec3 c = vec3(1.0, 0.96, 0.90) * (haze * (0.10 + speck * 1.2) + scr) + vec3(0.7, 0.8, 1.0) * arc * (uAmb + 0.05 * uSv) + vec3(0.9, 0.95, 1.0) * uB * 0.05 * smoothstep(-0.55, -1.05, q.y) * (0.5 + 0.5 * n(q * 4.0 + uT * 0.1));
+        vec3 edge = vec3(0.010, 0.011, 0.012) + vec3(0.30, 0.31, 0.32) * lip * (0.05 + 0.35 * uSv * max(dot(normalize(vec2(0.001) + uSun.xy), normalize(-e)), 0.0)); float a = rim; gl_FragColor = vec4(mix(c, edge, max(a, lip * 0.85)), max(a, lip * 0.9)) * 1.0; gl_FragColor.a = clamp(max(max(a, lip * 0.9), haze * 0.10 + uB * 0.04 * smoothstep(-0.5, -1.0, q.y)), 0.0, 1.0) * uK; if (gl_FragColor.a < 1.0) gl_FragColor.rgb = mix(c / max(gl_FragColor.a, 0.02), edge, clamp(max(a, lip * 0.9), 0.0, 1.0)); }` });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); mesh.frustumCulled = false; mesh.renderOrder = 100; mesh.visible = false; const p = V(); let b = 0;
+  return { mesh, update(k, cam, st, dt) { mesh.visible = k > 0.5; if (!mesh.visible) return; u.uK.value = smooth(0.5, 1, k); u.uA.value = cam.aspect; p.copy(cam.position).addScaledVector(sun, 100); cam.updateMatrixWorld(); const d = a4.set(0, 0, -1).applyQuaternion(cam.quaternion).dot(sun); p.project(cam); u.uSun.value.set(p.x, p.y, d > 0 ? 1 : -1); u.uSv.value = damp(u.uSv.value, st.vis * smooth(-0.1, 0.7, d), 6, dt); b = 0.5 + 0.5 * Math.sin(st.t * 1.5); u.uB.value = b * b; u.uT.value = st.t; } };
+}
+const a4 = V();

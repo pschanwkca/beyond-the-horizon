@@ -9,31 +9,12 @@ import { makeEnv } from './env.js';
 import { placeList } from './survey.js';
 import { AF } from './air.js';
 import { audio } from './audio.js';
+import { AU, D2R, radec, poleBasis, planetPos, moonPos, satPos, daysNow } from './ephem.js';
 import { GLSL_NOISE, clamp, lerp, smooth, damp } from './util.js';
 
 const $ = (id) => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const AU = 149597870.7, C = 299792.458, D2R = Math.PI / 180, OB = 23.43928 * D2R;
+const C = 299792.458;
 const url = (f) => new URL('../tex/sol/' + f, import.meta.url).href;
-
-// ---------------- where things are ----------------
-const eq = (x, y, z) => { const ye = y * Math.cos(OB) + z * Math.sin(OB), ze = -y * Math.sin(OB) + z * Math.cos(OB); return V(x, ze, -ye); };
-const radec = (ra, de) => eq(Math.cos(de * D2R) * Math.cos(ra * D2R), Math.cos(de * D2R) * Math.sin(ra * D2R), Math.sin(de * D2R));
-const poleBasis = (ra, de) => { const P = radec(ra, de), Q = radec(ra + 90, 0), M = V().crossVectors(P, Q); return { P, Q, M }; };
-const kepler = (M, e) => { M = ((M + 180) % 360 + 360) % 360 - 180; M *= D2R; let E = M + e * Math.sin(M); for (let i = 0; i < 8; i++) E -= (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E)); return E; };
-export const daysNow = (ms = Date.now()) => ms / 86400000 + 2440587.5 - 2451545.0;
-function planetPos(k, d, o) {
-  const T = d / 36525, [a, e, I, L, wp, N] = k[0].map((v, i) => v + k[1][i] * T), E = kepler(L - wp, e), x = a * (Math.cos(E) - e), y = a * Math.sqrt(1 - e * e) * Math.sin(E), w = (wp - N) * D2R, n = N * D2R, i = I * D2R;
-  const xe = (Math.cos(w) * Math.cos(n) - Math.sin(w) * Math.sin(n) * Math.cos(i)) * x + (-Math.sin(w) * Math.cos(n) - Math.cos(w) * Math.sin(n) * Math.cos(i)) * y;
-  const ye = (Math.cos(w) * Math.sin(n) + Math.sin(w) * Math.cos(n) * Math.cos(i)) * x + (-Math.sin(w) * Math.sin(n) + Math.cos(w) * Math.cos(n) * Math.cos(i)) * y, ze = Math.sin(w) * Math.sin(i) * x + Math.cos(w) * Math.sin(i) * y;
-  return o.set(xe * AU, ze * AU, -ye * AU);
-}
-function moonPos(d, o) {                                  // the largest terms of the lunar theory: good to about a third of a degree
-  const r = (v) => v * D2R, Lm = 218.316 + 13.176396 * d, M = 134.963 + 13.064993 * d, F = 93.272 + 13.229350 * d, D = 297.850 + 12.190749 * d, Ms = 357.529 + 0.98560028 * d;
-  const lon = r(Lm + 6.289 * Math.sin(r(M)) + 1.274 * Math.sin(r(2 * D - M)) + 0.658 * Math.sin(r(2 * D)) - 0.186 * Math.sin(r(Ms)) + 0.214 * Math.sin(r(2 * M))), lat = r(5.128 * Math.sin(r(F)) + 0.281 * Math.sin(r(M + F))), R = 385001 - 20905 * Math.cos(r(M)) - 3699 * Math.cos(r(2 * D - M)) - 2956 * Math.cos(r(2 * D));
-  return o.set(R * Math.cos(lat) * Math.cos(lon), R * Math.sin(lat), -R * Math.cos(lat) * Math.sin(lon));
-}
-function satPos(b, B, d, o) { const [a, e, w, M, i, n, P] = b.sat, E = kepler(M + 360 / Math.abs(P) * d, e), x = a * (Math.cos(E) - e), y = a * Math.sqrt(1 - e * e) * Math.sin(E), W = w * D2R, N = n * D2R, I = i * D2R, cu = Math.cos(W) * x - Math.sin(W) * y, su = Math.sin(W) * x + Math.cos(W) * y;
-  return o.set(0, 0, 0).addScaledVector(B.Q, Math.cos(N) * cu - Math.sin(N) * Math.cos(I) * su).addScaledVector(B.M, Math.sin(N) * cu + Math.cos(N) * Math.cos(I) * su).addScaledVector(B.P, Math.sin(I) * su); }
 
 // real launch sites: the game takes off from whichever has the best morning light at this moment
 const PADS = [['卡納維拉爾角', 28.5, -80.6], ['法屬圭亞那庫魯', 5.2, -52.8], ['拜科努爾', 45.9, 63.3], ['酒泉', 40.9, 100.3], ['種子島', 30.4, 131.0], ['紐西蘭瑪希亞', -39.3, 177.9], ['范登堡', 34.7, -120.6], ['斯里赫里戈達', 13.7, 80.2]];
@@ -89,6 +70,7 @@ const SF = `${GLSL_NOISE} varying vec3 vP, vN, vO; uniform float uT, uGain; void
 
 const store = { get() { try { return JSON.parse(localStorage.getItem('bth.sol') || '{}'); } catch (e) { return {}; } }, set(v) { try { localStorage.setItem('bth.sol', JSON.stringify(v)); } catch (e) {} } };
 
+export { daysNow };
 export async function startSol({ renderer, onExit, onLand, onSurvey, date }) {
   const data = await (await fetch(new URL('../data/sol.json', import.meta.url))).json(), starBuf = await (await fetch(url('stars.bin'))).arrayBuffer();
   const box = $('sol'), touch = matchMedia('(pointer: coarse)').matches; box.classList.toggle('touch', touch); audio.start(window.__bthAC);

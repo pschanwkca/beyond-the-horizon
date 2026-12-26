@@ -474,6 +474,30 @@ body.touch .keys{display:none}
 }
 @keyframes fadeAway{to{opacity:0}}
 
+/* ---------- 星球地面 ---------- */
+body.onworld #scrim,body.onworld #clocks{display:none}
+#wd{position:fixed;inset:0;z-index:6;touch-action:none;text-shadow:0 0 10px rgba(0,0,0,.75),0 1px 2px rgba(0,0,0,.7);-webkit-user-select:none;user-select:none}
+#wdSurf{position:absolute;inset:0;touch-action:none}
+#wdTop{position:absolute;left:calc(var(--sl) + 22px);top:calc(var(--st) + 16px);pointer-events:none;transition:opacity .8s}#wdTop b{display:block;font-size:20px;font-weight:500;line-height:1.35}#wdTop span{display:block;font-size:13px;line-height:1.75;color:#d8d4cd}
+#wdObj{margin-top:9px;font-size:14px;line-height:1.6;max-width:min(300px,58vw);color:#ffd9a3}#wdObj:empty{display:none}
+#wdFly{position:absolute;left:calc(var(--sl) + 22px);bottom:calc(var(--sb) + 26px);display:grid;grid-template-columns:auto auto;gap:3px 14px;align-items:baseline;pointer-events:none;opacity:0;transition:opacity .5s}#wdFly.on{opacity:1}#wdFly span{font-size:12.5px;color:#d8d4cd}#wdFly b{font-size:18px;font-weight:500}#wdFly b.warn{color:#ff7a5c}
+.touch #wdFly{bottom:auto;top:calc(var(--st) + 118px)}
+#wdSay{position:absolute;left:50%;bottom:calc(var(--sb) + 84px);transform:translateX(-50%);width:min(620px,78vw);text-align:center;opacity:0;transition:opacity .45s;pointer-events:none}#wdSay.on{opacity:1}#wdSay::before{content:'';position:absolute;inset:-20px -40px;z-index:-1;background:radial-gradient(closest-side,rgba(0,0,0,.5),rgba(0,0,0,.28) 50%,transparent)}
+#wdSay span{display:block;font-size:13px;color:#ffc27a;margin-bottom:3px}#wdSay p{margin:0;font-size:clamp(16px,1.8vw,21px);font-weight:500;line-height:1.6;text-wrap:balance}
+.touch #wdSay{bottom:auto;top:calc(var(--st) + 24%)}
+#wdHint{position:absolute;left:50%;bottom:calc(var(--sb) + 30px);transform:translateX(-50%);font-size:13.5px;color:#edebe6;opacity:0;transition:opacity .4s;pointer-events:none;white-space:nowrap}#wdHint.on{opacity:1}.touch #wdHint{bottom:calc(var(--sb) + 208px);white-space:normal;width:78vw;text-align:center}
+#wdMk{position:absolute;inset:0;overflow:hidden;pointer-events:none}#wdMk div{position:absolute;left:0;top:0;text-align:center;font-size:12.5px;line-height:1.4;white-space:nowrap;opacity:0;transition:opacity .35s}#wdMk div.on{opacity:1}#wdMk i{display:block;width:12px;height:12px;margin:0 auto 5px;border:1.5px solid #ffc27a;transform:rotate(45deg)}#wdMk .log i{background:#ffc27a}#wdMk .done i{border-color:rgba(255,255,255,.55);background:none}#wdMk .off span{display:none}
+#wdAct{position:absolute;left:50%;bottom:calc(var(--sb) + 146px);transform:translateX(-50%);min-height:46px;padding:0 22px;border-radius:23px;background:#edebe6;color:#000;font-size:16px;font-weight:500;text-shadow:none;opacity:0;visibility:hidden;transition:opacity .25s}#wdAct.on{opacity:1;visibility:visible}#wdAct kbd{font:inherit;margin-right:9px;padding:1px 8px;border-radius:5px;background:rgba(0,0,0,.13)}.touch #wdAct kbd{display:none}.touch #wdAct{bottom:calc(var(--sb) + 26px)}
+#wdMenu{position:absolute;right:calc(var(--sr) + 14px);top:calc(var(--st) + 10px);width:44px;height:44px;z-index:1}#wdMenu::before,#wdMenu::after{content:'';position:absolute;top:14px;width:2px;height:16px;background:#fff}#wdMenu::before{left:17px}#wdMenu::after{left:25px}
+#wdView{position:absolute;right:calc(var(--sr) + 66px);top:calc(var(--st) + 10px);min-width:44px;height:44px;padding:0 12px;font-size:14px;z-index:1}
+#wdPad{display:none}.touch #wdPad{display:block}#wdPad button{position:absolute;border-radius:50%;border:1px solid rgba(255,255,255,.55);background:rgba(0,0,0,.26);font-size:16px;text-shadow:none}#wdPad button.press{background:rgba(237,235,230,.45)}
+#wdUp{right:calc(var(--sr) + 24px);bottom:calc(var(--sb) + 96px);width:84px;height:84px}#wdDn{right:calc(var(--sr) + 30px);bottom:calc(var(--sb) + 22px);width:62px;height:62px}#wdBo{right:calc(var(--sr) + 118px);bottom:calc(var(--sb) + 40px);width:66px;height:66px}#wdPad .hide{display:none}
+#wdStick{position:absolute;left:0;top:0;width:124px;height:124px;border-radius:50%;border:1px solid rgba(255,255,255,.32);opacity:0;pointer-events:none}#wdStick.on{opacity:1}#wdKnob{position:absolute;left:40px;top:40px;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.34)}
+#wdCard{position:absolute;right:calc(var(--sr) + 22px);top:calc(var(--st) + 70px);width:min(360px,calc(100vw - 44px));max-height:calc(100% - var(--st) - var(--sb) - 110px);overflow:auto;padding:18px 20px 16px;background:rgba(8,9,11,.9);text-shadow:none;opacity:0;visibility:hidden;transform:translateY(8px);transition:opacity .3s,transform .3s,visibility .3s;touch-action:pan-y;z-index:2}#wdCard.on{opacity:1;visibility:visible;transform:none}#wdCard h3{margin:0 0 8px;font-size:18px;font-weight:500}#wdCard p{margin:0 0 10px;font-size:15px;line-height:1.75}#wdCard button{min-height:40px;font-size:15px;border-bottom:1px solid rgba(255,255,255,.5)}#wdCard small{display:block;font-size:12.5px;color:#a9a59f;margin-bottom:8px}
+#wdFade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;z-index:3}#wdHurt{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(transparent 45%,rgba(255,60,20,.5))}
+#wdPause{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(0,0,0,.72)}#wdPause.hidden{display:none}#wdPause h2{margin:0;font-weight:400;font-size:24px}#wdPause p{max-width:430px;margin:0 24px 8px;text-align:center;font-size:14px;line-height:1.85}#wdPause button{font-size:16px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.5)}
+#wd.cine #wdTop,#wd.cine #wdFly,#wd.cine #wdPad,#wd.cine #wdMk,#wd.cine #wdView{opacity:0;pointer-events:none}#wdPad,#wdView{transition:opacity .8s}
+@media (max-height:520px) and (orientation:landscape){.touch #wdFly{top:auto;bottom:calc(var(--sb) + 20px);left:calc(var(--sl) + 22px)}.touch #wdSay{top:calc(var(--st) + 18%)}}
 /* ---------- 真實太陽系 ---------- */
 body.solsys #scrim,body.solsys #clocks{display:none}
 #sol{position:fixed;inset:0;z-index:6;touch-action:none;text-shadow:0 0 12px rgba(0,0,0,.8),0 1px 2px rgba(0,0,0,.7)}
@@ -752,6 +776,17 @@ body.flyby #scrim,body.flyby #clocks{display:none}
   <aside id="soSheet" class="sheet"><header><h2 id="soHead"></h2><button id="soX">閂埋</button></header><div id="soBody"></div></aside>
   <div id="soPause" class="hidden"><h2>暫停</h2><p id="soDate" class="num"></p><button id="soRate">真實時間</button><p>星球嘅大細、距離、位置同方向都係真嘅。飛船嘅速度就係虛構，冇嘢可以快過光。</p><button id="soResume">繼續</button><button id="soQuit">返回標題</button></div>
 </section>
+<section id="wd" class="hidden" aria-label="星球地面">
+  <div id="wdHurt"></div><div id="wdSurf"></div><div id="wdMk"></div>
+  <div id="wdTop"><b id="wdName"></b><span id="wdEnv" class="num"></span><div id="wdObj" aria-live="polite"></div></div>
+  <div id="wdFly" class="num"><span>高度</span><b id="wdA"></b><span id="wdVk">下降</span><b id="wdV"></b><span>橫移</span><b id="wdH"></b><span id="wdTk">時間</span><b id="wdT"></b></div>
+  <div id="wdSay" aria-live="polite"><span id="wdWho"></span><p id="wdTxt"></p></div><div id="wdHint"></div>
+  <div id="wdStick"><div id="wdKnob"></div></div>
+  <div id="wdPad"><button id="wdUp" data-act="jump">升</button><button id="wdDn" data-act="sink">降</button><button id="wdBo" data-act="dodge">衝</button></div>
+  <button id="wdAct" data-act="interact"></button><button id="wdView" data-act="view">第一人稱</button><button id="wdMenu" aria-label="暫停"></button>
+  <div id="wdCard" role="dialog" aria-label="紀錄"></div><div id="wdFade"></div>
+  <div id="wdPause" class="hidden"><h2>暫停</h2><p id="wdHelp"></p><button id="wdResume">繼續</button><button id="wdBack">返去太空</button><button id="wdQuit">返回標題</button></div>
+</section>
 <section id="flyby" class="hidden" aria-label="貼住視界飛">
   <div id="fbHurt"></div>
   <div id="fbTop"><span id="fbGoal">信標 0 / 5</span><i><b id="fbHull"></b></i></div>
@@ -1001,11 +1036,21 @@ async function solar(opt = {}){
   toast('載入緊……');
   const back = () => { document.body.classList.remove('solsys'); booting = false; }, title = () => { back(); show('title'); titleRun = true; last = performance.now(); requestAnimationFrame(frame); };
   try { solMod = solMod || await import('./js/sol.js'); titleRun = false; $('title').classList.add('hidden'); document.body.classList.add('solsys');
-    window.SOL = await solMod.startSol({ renderer: REN, onExit: title, onLand: () => { back(); launch(false, 'marsx'); }, onSurvey: (p) => { back(); survey(p); }, ...opt }); $('toast').classList.remove('on'); }
+    window.SOL = await solMod.startSol({ renderer: REN, onExit: title, onLand: () => { back(); launch(false, 'marsx'); }, onSurvey: (p) => { back(); survey(p); }, onWorld: (id, o) => { back(); world(id, o); }, ...opt }); $('toast').classList.remove('on'); }
   catch (e) { console.error(e); $('sol').classList.add('hidden'); title(); toast('開唔到：' + e.message); }
 }
 $('bSol').addEventListener('click', () => solar());
 window.BTHsurvey = (p, k) => { booting = false; return survey(p, k); };
+let wdMod = null;
+async function world(id, opt = {}){
+  if (booting) return; booting = true;
+  try { window.__bthAC = window.__bthAC || new (window.AudioContext || window.webkitAudioContext)(); window.__bthAC.resume(); } catch (e) {}
+  titleRun = false; $('title').classList.add('hidden'); document.body.classList.add('onworld');
+  const back = () => { document.body.classList.remove('onworld'); booting = false; }, title = () => { back(); show('title'); paintStart(); titleRun = true; last = performance.now(); requestAnimationFrame(frame); };
+  try { wdMod = wdMod || await import('./js/world/world.js'); window.WD = await wdMod.startWorld({ renderer: REN, id, q: S.q, onExit: title, onSpace: (at) => { back(); solar({ at }); }, onNext: (n, o) => { back(); world(n, o); }, ...opt }); }
+  catch (e) { console.error(e); $('wd').classList.add('hidden'); title(); toast('開唔到：' + e.message); }
+}
+window.BTHworld = (id, o) => { booting = false; return world(id, o); };
 let flyMod = null;
 async function fly(){
   if (booting || !GA) return; booting = true;

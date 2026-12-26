@@ -11,7 +11,7 @@ const KEYMAP = {
   KeyJ: 'attack', KeyK: 'dodge', ShiftLeft: 'dodge', ShiftRight: 'dodge', Space: 'jump', KeyE: 'interact', KeyF: 'interact',
   KeyT: 'scope', KeyR: 'sprint', Period: 'warpUp', Comma: 'warpDown', KeyZ: 'throttleMax', KeyX: 'throttleCut',
   KeyQ: 'block', Escape: 'pause', KeyC: 'sink', ControlLeft: 'sink', ControlRight: 'sink',
-  Tab: 'lock', KeyG: 'heal', KeyV: 'fly', KeyX: 'heavy', KeyU: 'heavy', KeyL: 'lock',
+  Tab: 'lock', KeyG: 'heal', KeyV: 'fly', KeyX: 'heavy', KeyU: 'heavy', KeyL: 'lock', KeyB: 'view', KeyH: 'lamp',
 };
 const MOVEKEYS = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 const down = new Set();
