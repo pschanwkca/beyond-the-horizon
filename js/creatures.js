@@ -6,6 +6,10 @@
 import * as THREE from 'three';
 import { clamp, damp, dampAngle, smooth, lerp, angDiff, mulberry, canvasTex } from './util.js';
 
+import { growSkin, skinShade } from './flesh.js';
+import { rockGeo, rockMat, rockBump } from './rock.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
 // ---------------- shared bits ----------------
 function h3(x, y, z) { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); }
 function n3(x, y, z) {
@@ -173,6 +177,28 @@ function core(scene, cfg) {
   return e;
 }
 
+// machined plate: panel seams, bolts, brushed grain and paint worn to bright metal, laid out in the part's own metres
+function machined(m, { cell = 0.13, wear = 0xa8adb2, paint = 0.6 } = {}) {
+  m.normalMap = null;
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uWear = { value: new THREE.Color(wear) }; sh.uniforms.uRk = { value: rockBump() };
+    sh.vertexShader = 'varying vec3 vMP, vMN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vMP = position; vMN = normal;');
+    sh.fragmentShader = `varying vec3 vMP, vMN; uniform vec3 uWear; uniform sampler2D uRk; float gWr, gSm;
+      float mh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      vec2 mUV(){ vec3 w = abs(vMN); return w.x > w.y && w.x > w.z ? vMP.zy : w.y > w.z ? vMP.xz : vMP.xy; }
+      float seam(vec2 u){ u /= ${cell.toFixed(3)}; float r = floor(u.y); u.x += mh(vec2(r, 3.0)); vec2 id = floor(u); vec2 f = fract(u); if (mh(id) > 0.6) f.x = fract(f.x * 2.0) * 0.5 + 0.25; vec2 e = min(f, 1.0 - f); return min(e.x, e.y) * ${cell.toFixed(3)}; }
+      float mHt(vec2 u){ float s = seam(u); float b = length(fract(u / ${(cell / 2).toFixed(4)}) - 0.5); return smoothstep(0.0, 0.0035, s) + 0.7 * smoothstep(0.075, 0.05, b); }\n` + sh.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        { vec2 u = mUV(); float s = seam(u); gSm = smoothstep(0.0, 0.004, s); float g = texture2D(uRk, u * 1.7).r, g2 = texture2D(uRk, u * 7.0).r;
+          gWr = smoothstep(0.60, 0.74, g * 0.42 + g2 * 0.5 + smoothstep(0.010, 0.0, s) * 0.20) * ${paint.toFixed(2)};
+          vec2 id = floor(u / ${cell.toFixed(3)}); diffuseColor.rgb *= 0.82 + 0.36 * mh(id + 7.0); diffuseColor.rgb = mix(diffuseColor.rgb, uWear, gWr); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.26, 0.14, 0.09), smoothstep(0.45, 0.2, g) * 0.35); diffuseColor.rgb *= 0.25 + 0.75 * gSm; }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness * (0.7 + 0.8 * texture2D(uRk, mUV() * vec2(9.0, 1.4)).r) + (1.0 - gSm) * 0.4 - gWr * 0.1, 0.12, 1.0);')
+      .replace('#include <normal_fragment_maps>', `{ vec2 u = mUV(); float q = mHt(u); vec3 dx = dFdx(vViewPosition), dy = dFdy(vViewPosition); float fd = smoothstep(9.0, 1.5, length(vViewPosition)); vec3 r1 = cross(dy, normal), r2 = cross(normal, dx); float dt = dot(dx, r1);
+          if (abs(dt) > 1e-14) { vec3 gr = sign(dt) * (dFdx(q) * r1 + dFdy(q) * r2) * 0.0022 * fd; vec3 nn = abs(dt) * normal + gr; if (dot(nn, nn) > 1e-26) normal = normalize(nn); } }`);
+  };
+  m.customProgramCacheKey = () => 'machined' + cell + paint; return m;
+}
+
 // ======================= 收割者偵察機 =======================
 export function reaperScout(scene, { home, yaw = 0, floorAt, bound }) {
   const root = new THREE.Group(); scene.add(root);
@@ -196,9 +222,9 @@ export function reaperScout(scene, { home, yaw = 0, floorAt, bound }) {
   // six legs
   const legs = [];
   [[0.36, 0.28], [0.4, -0.12], [0.36, -0.55]].forEach(([x, z], row) => [-1, 1].forEach((s) => {
-    const hip = grp(body, x * s, -0.04, z); const fem = grp(hip); fem.rotation.z = s * 0.95;
+    const hip = grp(body, x * s, -0.04, z); const fem = grp(hip); fem.rotation.z = -s * 0.95;
     mk(new THREE.CylinderGeometry(0.05, 0.065, 0.7, 8).translate(0, 0.35, 0), metal, fem);
-    const knee = grp(fem, 0, 0.7, 0); knee.rotation.z = s * 2.35;
+    const knee = grp(fem, 0, 0.7, 0); knee.rotation.z = -s * 2.2; knee.scale.y = 1.4;
     mk(new THREE.CylinderGeometry(0.02, 0.05, 0.95, 8).translate(0, 0.475, 0), edgeM, knee);
     legs.push({ hip, fem, knee, s, ph: (row % 2 === 0) === (s > 0) ? 0 : Math.PI });
   }));
@@ -208,6 +234,34 @@ export function reaperScout(scene, { home, yaw = 0, floorAt, bound }) {
     const el = grp(up, 0, 0.5, 0); const blade = mk(new THREE.ConeGeometry(0.06, 0.9, 4).translate(0, 0.45, 0), edgeM, el); blade.scale.set(0.35, 1, 1.2);
     return { sh, up, el, s };
   });
+  // ---- the finished machine: armour shells over a dark frame, pistons, cable runs, a sensor cluster ----
+  { finM.emissive.set(0xff5a1a); finM.color.set(0x1c1816); finM.metalness = 0.8;
+    finM.onBeforeCompile = (sh) => { sh.vertexShader = 'varying vec3 vFP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vFP = position;'); sh.fragmentShader = 'varying vec3 vFP;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= pow(clamp(0.62 - vFP.y * 2.1, 0.0, 1.0), 2.0) * (0.35 + 0.65 * step(0.3, fract(vFP.z / 0.06 + 0.35)));'); };
+    machined(metal, { cell: 0.15 }); metal.color.set(0x4a4642); metal.roughness = 0.5; machined(edgeM, { cell: 0.22, wear: 0xd0d4d8, paint: 0.9 }); machined(dark, { cell: 0.07, wear: 0x55585c, paint: 0.4 }); dark.color.set(0x1d1e21);
+    // chamfered wedge plates: a box whose top is drawn in
+    const plate = (w, h, d, tx = 0.7, tz = 0.75) => { const g = new THREE.BoxGeometry(w, h, d, 1, 1, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) { p.setX(i, p.getX(i) * tx); p.setZ(i, p.getZ(i) * tz); } g.computeVertexNormals(); return g; };
+    const bolt = [], add = (par, g, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = mk(g, m, par, x, y, z); o.rotation.set(rx, ry, rz); return o; };
+    thorax.material = dark; thorax.scale.set(0.98, 0.62, 0.95); abd.children.forEach((o, i) => { o.material = dark; o.scale.multiplyScalar(0.86); });
+    for (const s of [-1, 1]) { add(body, plate(0.24, 0.1, 0.44, 0.75, 0.85), metal, s * 0.33, 0.14, 0.18, 0.06, 0, -s * 0.75); add(body, plate(0.24, 0.09, 0.4, 0.75, 0.85), metal, s * 0.35, 0.12, -0.3, -0.04, 0, -s * 0.75); add(body, plate(0.14, 0.05, 0.8), metal, s * 0.3, -0.15, -0.05, 0, 0, -s * 2.3); add(body, new THREE.CylinderGeometry(0.02, 0.02, 0.9, 8), edgeM, s * 0.24, 0.2, -0.05, Math.PI / 2); }
+    add(body, plate(0.46, 0.12, 0.3, 0.7, 0.6), metal, 0, 0.22, 0.42, 0.35);
+    for (let i = 0; i < 4; i++) { add(abd, plate(0.62 - i * 0.09, 0.1, 0.27, 0.6, 0.8), metal, 0, 0.21 + i * 0.03, -0.28 * i, -0.1); for (const s of [-1, 1]) add(abd, plate(0.2, 0.07, 0.25, 0.8, 0.8), metal, s * (0.33 - i * 0.045), 0.09 + i * 0.035, -0.28 * i, 0, 0, -s * 1.1); }
+    // salvage tank and exhaust at the tail
+    add(abd, new THREE.CylinderGeometry(0.09, 0.05, 0.22, 12), edgeM, 0, 0.12, -1.12, Math.PI / 2 - 0.2); add(abd, new THREE.TorusGeometry(0.085, 0.015, 8, 20), finM, 0, 0.143, -1.22, -0.2);
+    // fins: finned cooler stacks, not four plain boards
+    fins.forEach((f) => { f.geometry = mergeGeometries([new THREE.BoxGeometry(0.012, 0.4, 0.56), ...Array.from({ length: 9 }, (_, i) => new THREE.BoxGeometry(0.04, 0.38, 0.008).translate(0, 0, -0.24 + i * 0.06))]); });
+    // head: brow shells, mandible plates, a turret of lenses
+    head.children.filter((o) => o.isMesh && o.material === metal).forEach((o) => { o.material = dark; o.scale.multiplyScalar(0.86); });
+    add(head, plate(0.4, 0.1, 0.46, 0.55, 0.7), metal, 0, 0.12, 0.08, 0.2); for (const s of [-1, 1]) { add(head, plate(0.2, 0.06, 0.42, 0.7, 0.6), metal, s * 0.2, -0.0, 0.12, 0.05, s * 0.28, -s * 1.15); add(head, plate(0.05, 0.05, 0.3, 0.6, 0.6), edgeM, s * 0.1, -0.12, 0.4, 0.25, -s * 0.22, 0); }
+    eyes.forEach((o, i) => { o.scale.setScalar(0.62); const r = add(head, new THREE.CylinderGeometry(0.046, 0.054, 0.07, 18, 1, true), edgeM, o.position.x, o.position.y, o.position.z - 0.005, Math.PI / 2 - 0.2); void r; void i; });
+    for (const s of [-1, 1]) { const a = add(head, new THREE.CylinderGeometry(0.004, 0.009, 0.55, 6).translate(0, 0.27, 0), edgeM, s * 0.12, 0.14, -0.12, -0.7, 0, -s * 0.25); void a; }
+    // legs: shin and thigh fairings, joint drums, a hydraulic ram across each knee, clawed feet
+    const drum = new THREE.CylinderGeometry(0.075, 0.075, 0.13, 18).rotateX(Math.PI / 2), ram = new THREE.CylinderGeometry(0.018, 0.018, 0.34, 10).translate(0, 0.17, 0), rod = new THREE.CylinderGeometry(0.009, 0.009, 0.34, 8).translate(0, 0.44, 0), claw = new THREE.ConeGeometry(0.018, 0.14, 6).translate(0, 0.07, 0);
+    for (const L of legs) { add(L.fem, drum, dark, 0, 0, 0); add(L.fem, plate(0.13, 0.42, 0.15, 0.6, 0.65), metal, L.s * 0.025, 0.33, 0); add(L.fem, ram, edgeM, L.s * 0.07, 0.12, 0.03, 0, 0, L.s * 0.05); add(L.fem, rod, dark, L.s * 0.07, 0.12, 0.03, 0, 0, L.s * 0.05); add(L.knee, drum, dark, 0, 0, 0).scale.setScalar(0.82); add(L.knee, plate(0.1, 0.5, 0.12, 0.35, 0.4), metal, L.s * 0.02, 0.3, 0); for (const a of [-0.5, 0.5]) add(L.knee, claw, edgeM, 0, 0.88, 0, a, 0, L.s * 0.35); }
+    // cable runs slung between body and hips
+    const cab = new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: 0.7 }); for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const z = 0.35 - i * 0.2, c = new THREE.CatmullRomCurve3([new THREE.Vector3(s * 0.18, -0.08, z), new THREE.Vector3(s * 0.27, -0.24 - (i % 2) * 0.05, z - 0.04), new THREE.Vector3(s * 0.38, -0.1, z - 0.1)]); add(body, new THREE.TubeGeometry(c, 10, 0.011 + (i % 2) * 0.004, 6), cab, 0, 0, 0); }
+    // arms: a forged blade with a ground edge and a powered root
+    const bs = new THREE.Shape(); bs.moveTo(-0.035, 0); bs.lineTo(-0.045, 0.3); bs.quadraticCurveTo(-0.03, 0.7, 0.07, 1.0); bs.quadraticCurveTo(0.065, 0.6, 0.075, 0.3); bs.lineTo(0.04, 0); bs.closePath(); const bg = new THREE.ExtrudeGeometry(bs, { depth: 0.006, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.018, bevelSegments: 1, curveSegments: 10 }); bg.translate(0, 0, -0.003); bg.rotateY(-Math.PI / 2);
+    for (const A of arms) { A.el.children.forEach((o) => (o.visible = false)); add(A.el, bg, edgeM, 0, 0.02, 0); add(A.el, drum, dark, 0, 0, 0).rotation.y = Math.PI / 2; add(A.up, plate(0.1, 0.36, 0.12, 0.7, 0.7), metal, 0, 0.27, 0); add(A.up, drum, dark, 0, 0, 0).rotation.y = Math.PI / 2; } void bolt; }
   let walkPh = 0;
   const e = core(scene, {
     name: '收割者偵察機', hp: 150, poise: 46, radius: 0.95, height: 1.5, speed: 4.6, idleSpeed: 0.4, turn: 4.5, home, yaw, leash: 60, keep: 2.0,
@@ -252,7 +306,7 @@ export function reaperScout(scene, { home, yaw = 0, floorAt, bound }) {
     body.position.y = damp(body.position.y, bodyY, 12, dt); body.rotation.x = damp(body.rotation.x, pitch, 10, dt);
     for (const L of legs) {
       const a = walkPh + L.ph, mv = Math.min(1, moving / 3) * (e.alive ? 1 : 0);
-      L.hip.rotation.y = Math.sin(a) * 0.35 * mv * L.s; L.fem.rotation.z = L.s * (0.95 - Math.max(0, Math.cos(a)) * 0.3 * mv + (bodyY < 0.9 ? -0.25 : 0) + (!e.alive ? -0.6 : 0));
+      L.hip.rotation.y = Math.sin(a) * 0.35 * mv * L.s; L.fem.rotation.z = -L.s * (0.95 - Math.max(0, Math.cos(a)) * 0.3 * mv + (bodyY < 0.9 ? -0.25 : 0) + (!e.alive ? -0.6 : 0));
     }
     for (const A of arms) {
       A.up.rotation.x = lerp(lerp(-0.4, -2.3, armUp), 1.3, armFwd); A.up.rotation.z = -A.s * 0.25;
@@ -299,6 +353,29 @@ export function blindWalker(scene, { home, yaw = 0, floorAt, bound, heatOf }) {
     return { hp, th, kn, an, s };
   };
   const A = [arm(-1), arm(1)], Lg = [leg(-1), leg(1)];
+  // the living body: grown once in an open pose over the same joints
+  { const old = []; root.traverse((o) => { if (o.isMesh && (o.material === skin || o.parent === jaw)) old.push(o); }); old.forEach((o) => o.parent.remove(o));
+    const sr = spine.rotation.x; spine.rotation.x = 0; for (const a of A) a.up.rotation.z = -a.s * 2.0; for (const l of Lg) l.th.rotation.z = l.s * 0.16;
+    const p = [], C = (b, ...c) => p.push({ b, c }), E = (b, ...e) => p.push({ b, e });
+    E(hips, 0, 0, 0, 0.175, 0.15, 0.13); E(hips, 0.1, -0.02, -0.07, 0.09, 0.11, 0.09); E(hips, -0.1, -0.02, -0.07, 0.09, 0.11, 0.09);
+    C(spine, 0, 0, -0.01, 0, 0.3, 0, 0.115, 0.12); E(spine, 0, 0.47, 0.01, 0.215, 0.27, 0.165); for (let i = 0; i < 9; i++) E(spine, 0, 0.04 + i * 0.082, -0.1 - Math.sin(i / 8 * 3.1) * 0.07, 0.026, 0.024, 0.045);
+    C(chest, -0.27, 0.1, 0.05, 0.27, 0.1, 0.05, 0.042, 0.042); for (const s of [-1, 1]) { E(chest, s * 0.14, -0.02, -0.12, 0.085, 0.15, 0.045); E(chest, s * 0.1, 0.02, 0.12, 0.1, 0.07, 0.035); C(chest, s * 0.05, 0.16, -0.02, s * 0.24, 0.08, -0.03, 0.05, 0.05); }
+    C(neck, 0, -0.06, -0.02, 0, 0.2, 0.03, 0.072, 0.062); for (const s of [-1, 1]) C(neck, s * 0.07, -0.05, 0.03, s * 0.05, 0.18, 0.0, 0.022, 0.022);
+    E(head, 0, 0.2, 0.0, 0.118, 0.16, 0.17); E(head, 0, 0.27, -0.14, 0.09, 0.10, 0.15); E(head, 0, 0.13, 0.13, 0.085, 0.09, 0.1); C(head, -0.08, 0.23, 0.13, 0.08, 0.23, 0.13, 0.036, 0.036); for (const s of [-1, 1]) E(head, s * 0.085, 0.13, 0.09, 0.034, 0.04, 0.05);
+    for (const [x, y, z] of [[-0.07, 0.24, 0.18], [0.07, 0.24, 0.18], [-0.1, 0.16, 0.2], [0.1, 0.16, 0.2]]) p.push({ b: head, cut: [x * 0.92, y - 0.005, z + 0.0, 0.032] });
+    C(jaw, 0, -0.0, -0.06, 0, -0.03, 0.12, 0.05, 0.036); C(jaw, -0.055, 0.01, 0.0, 0, -0.03, 0.13, 0.026, 0.024); C(jaw, 0.055, 0.01, 0.0, 0, -0.03, 0.13, 0.026, 0.024);
+    for (const a of A) { E(a.up, 0, 0.05, 0, 0.085, 0.11, 0.085); C(a.up, 0, 0, 0, 0, 0.74, 0, 0.055, 0.038); E(a.up, 0, 0.3, 0.025, 0.055, 0.17, 0.055); E(a.up, 0, 0.36, -0.035, 0.045, 0.16, 0.04); E(a.up, 0, 0.73, -0.012, 0.044, 0.05, 0.05);
+      C(a.el, 0, 0, 0, 0, 0.8, 0, 0.042, 0.029); E(a.el, 0.012 * a.s, 0.18, 0.012, 0.054, 0.17, 0.05); E(a.hand, 0, 0.04, 0, 0.052, 0.085, 0.03); for (let f = 0; f < 4; f++) { const x = (f - 1.5) * 0.034; C(a.hand, x * 0.8, 0.08, 0, x * 2.1, 0.24, 0.035, 0.02, 0.017); C(a.hand, x * 2.1, 0.24, 0.035, x * 2.4, 0.36, 0.09, 0.018, 0.013); } }
+    for (const l of Lg) { E(l.th, 0, -0.18, -0.01, 0.085, 0.23, 0.095); C(l.th, 0, 0, 0, 0, -0.6, 0, 0.08, 0.048); E(l.kn, 0, 0, 0.02, 0.052, 0.06, 0.052); C(l.kn, 0, 0, 0, 0, -0.56, 0, 0.046, 0.032); E(l.kn, 0, -0.18, -0.03, 0.052, 0.15, 0.055); C(l.an, 0, 0, 0, 0, -0.26, 0.02, 0.034, 0.036); for (const f of [-1, 0, 1]) C(l.an, 0, -0.24, 0.02, f * 0.06, -0.31, 0.1, 0.028, 0.016); }
+    const ribs = (x, y, z) => { const w = root.position.y, r = Math.max(0, 1 - Math.abs(y - w - 1.36) / 0.26) * smooth(0.03, 0.1, Math.abs(x)) * (Math.abs(x) < 0.3 ? 1 : 0); return Math.sin((y - Math.abs(x) * 0.7 + z * 0.35) * 88) * 0.0085 * r + (f3(x * 9, y * 9, z * 9) - 0.5) * 0.018; };
+    jaw.position.y = 0.05; pits.forEach((o) => { o.scale.setScalar(0.5); o.position.x *= 0.9; o.position.z -= 0.022; });
+    skinShade(skin, { scale: 4.2, bump: 1.1, deep: 0x5e4a46, thin: 0xff4a36, thinK: 0.3 }); skin.color.set(0xa99c93); skin.sheen = 0.25; skin.roughness = 0.42;
+    growSkin(root, p, { h: 0.0165, k: 0.05, disp: ribs, material: skin });
+    spine.rotation.x = sr; for (const a of A) a.up.rotation.z = 0; for (const l of Lg) l.th.rotation.z = 0;
+    // needle teeth in both jaws, claws on every finger
+    const tooth = new THREE.ConeGeometry(0.006, 0.04, 5); for (let i = 0; i < 11; i++) { const a = (i / 10 - 0.5) * 2.2, x = Math.sin(a) * 0.055, z = Math.cos(a) * 0.075; mk(tooth, bone, head, x, 0.068, 0.12 + z).rotation.x = Math.PI; mk(tooth, bone, jaw, x * 0.85, 0.012, 0.06 + z); }
+    bone.color.set(0xb8a890); bone.roughness = 0.35;
+    for (const a of A) { a.hand.children.filter((o) => o.isMesh).forEach((o) => a.hand.remove(o)); for (let f = 0; f < 4; f++) { const x = (f - 1.5) * 0.034, cl = mk(new THREE.ConeGeometry(0.012, 0.17, 7).translate(0, 0.07, 0), bone, a.hand, x * 2.42, 0.355, 0.092); cl.rotation.x = 0.75; } } }
   let ph = 0;
   const e = core(scene, {
     name: '鹽穴盲行者', hp: 190, poise: 58, radius: 0.85, height: 1.6, speed: 3.6, idleSpeed: 0.3, turn: 3.2, home, yaw, leash: 40, keep: 2.1, alertT: 1.6,
@@ -342,17 +419,17 @@ export function blindWalker(scene, { home, yaw = 0, floorAt, bound, heatOf }) {
     root.rotation.z = dead * 1.2;
     for (const a of A) {
       const g = Math.sin(ph + (a.s > 0 ? Math.PI : 0)) * mv;
-      const walkX = lerp(-1.9, -1.5, 0) + g * 0.5;                          // arms as forelegs
-      const up = lerp(walkX, -2.9, rear), cut = lerp(up, -0.9, swipe);
-      a.up.rotation.x = damp(a.up.rotation.x, cut, 14, dt); a.up.rotation.z = a.s * lerp(0.25, 0.9, rear) * (1 - swipe * 0.7);
-      a.el.rotation.x = lerp(lerp(0.9, 0.35, rear), 0.15, swipe);
+      const walkX = 0.72 + g * 0.42;                          // arms as forelegs: reaching out in front, forearms straight down
+      const up = lerp(walkX, -0.15, rear), cut = lerp(up, 1.75, swipe);
+      a.up.rotation.x = damp(a.up.rotation.x, cut, 14, dt); a.up.rotation.z = -a.s * lerp(0.42, 0.7, rear) * (1 - swipe * 0.7);
+      a.el.rotation.x = lerp(lerp(1.12 + Math.max(0, -g) * 0.35, 0.95, rear), 0.25, swipe); a.hand.rotation.x = lerp(lerp(-1.25, -0.35, rear), 0.5, swipe);
     }
     for (const l of Lg) { const g = Math.sin(ph + (l.s > 0 ? 0 : Math.PI)) * mv; l.th.rotation.x = -0.9 + g * 0.5 - low * 0.4 + rear * 0.6; l.kn.rotation.x = 1.3 + Math.max(0, -g) * 0.4 + low * 0.3; l.an.rotation.x = -0.9; }
     neck.rotation.x = lerp(-1.0, 0.1, rear); head.rotation.y = Math.sin(t * 1.3) * 0.35 * (e.aware ? 0.3 : 1);   // turning its head to feel the air
-    jaw.rotation.x = 0.1 + rear * 0.4 + Math.max(0, Math.sin(t * 9)) * 0.1 * (e.state === 'alert' ? 1 : 0);
+    jaw.rotation.x = 0.3 + rear * 0.45 + Math.max(0, Math.sin(t * 9)) * 0.1 * (e.state === 'alert' ? 1 : 0);
     const tell = e.state === 'attack' && m && e.mt < m.wind ? smooth(0, m.wind, e.mt) : 0;
     pitM.emissiveIntensity = (e.alive ? 0.9 + tell * 4 + (e.aware ? 0.6 : 0) : Math.max(0, 0.9 - e.deathT)) + e.flash * 6;
-    pitLight.intensity = e.alive ? 0.4 + tell * 2.5 : 0;
+    pitLight.intensity = e.alive ? 0.16 + tell * 2.5 : 0;
     skin.emissiveIntensity = 0.25 + e.flash * 3;
   }
   return e;
@@ -402,6 +479,30 @@ export function guardian(scene, { home, yaw = 0, floorAt, bound, onPhase, onDeat
     const kn = grp(th, 0, -1.2, 0); mk(new THREE.CapsuleGeometry(0.34, 0.8, 6, 12).translate(0, -0.6, 0), hide, kn);
     return { hp, th, kn, s };
   });
+  { const old = []; root.traverse((o) => { if (o.isMesh && o.material !== coreM) old.push(o); }); old.forEach((o) => o.parent.remove(o)); plates.length = 0;
+    const p = [], C = (b, ...c) => p.push({ b, c }), E = (b, ...e) => p.push({ b, e });
+    E(body, 0, -0.05, -0.2, 1.35, 1.1, 2.1); E(body, 0, 0.5, 1.0, 1.5, 0.95, 1.05); E(body, 0, -0.45, 0.5, 1.0, 0.95, 1.5); for (const s of [-1, 1]) { E(body, s * 0.75, 0.75, 0.5, 0.6, 0.5, 1.2); E(body, s * 0.55, -0.35, 1.55, 0.6, 0.6, 0.55); E(body, s * 0.9, -0.1, -1.6, 0.6, 0.75, 0.75); }
+    p.push({ b: body, cut: [0, -0.5, 2.12, 0.5] });
+    C(neck, 0, 0.1, -0.7, 0, -0.1, 0.6, 0.85, 0.58); for (const s of [-1, 1]) C(neck, s * 0.5, 0.3, -0.6, s * 0.3, 0.05, 0.55, 0.32, 0.22);
+    E(head, 0, 0.05, 0.05, 0.62, 0.46, 0.78); E(head, 0, -0.02, 0.75, 0.38, 0.27, 0.5); C(head, -0.48, 0.24, 0.42, 0, 0.33, 0.66, 0.14, 0.15); C(head, 0.48, 0.24, 0.42, 0, 0.33, 0.66, 0.14, 0.15); for (const s of [-1, 1]) { E(head, s * 0.46, -0.1, 0.3, 0.2, 0.24, 0.42); p.push({ b: head, cut: [s * 0.36, 0.14, 0.72, 0.12] }); }
+    C(jaw, -0.38, 0.02, -0.15, -0.12, -0.14, 0.95, 0.17, 0.13); C(jaw, 0.38, 0.02, -0.15, 0.12, -0.14, 0.95, 0.17, 0.13); E(jaw, 0, -0.16, 0.45, 0.3, 0.1, 0.5);
+    for (const f of fore) { E(f.up, 0.05 * f.s, -0.15, 0, 0.68, 0.8, 0.72); C(f.up, 0, 0, 0, 0, -2, 0, 0.5, 0.36); E(f.up, 0, -0.95, -0.28, 0.36, 0.75, 0.34); E(f.up, 0, -0.9, 0.24, 0.38, 0.65, 0.34); E(f.el, 0, 0, -0.08, 0.42, 0.36, 0.44); C(f.el, 0, 0, 0, 0, -1.55, 0.05, 0.4, 0.33); E(f.el, 0.1 * f.s, -0.55, 0.05, 0.5, 0.72, 0.5); E(f.el, 0, -1.62, 0.12, 0.52, 0.34, 0.52);
+      for (let i = -1; i <= 1; i++) { C(f.el, i * 0.3, -1.6, 0.35, i * 0.42, -1.78, 0.75, 0.2, 0.17); C(f.el, i * 0.42, -1.78, 0.75, i * 0.42, -1.98, 0.6, 0.17, 0.13); } }
+    for (const l of hind) { E(l.th, 0, -0.35, 0, 0.6, 0.8, 0.75); C(l.th, 0, 0, 0, 0, -1.2, 0, 0.5, 0.36); C(l.kn, 0, 0, 0, 0, -1.05, 0, 0.38, 0.3); E(l.kn, 0, -0.35, -0.2, 0.36, 0.5, 0.36); E(l.kn, 0, -1.2, 0.25, 0.42, 0.2, 0.58); for (let i = -1; i <= 1; i++) C(l.kn, i * 0.24, -1.2, 0.6, i * 0.32, -1.27, 0.95, 0.15, 0.1); }
+    const crust = (x, y, z) => { const n = f3(x * 1.5 + 9, y * 1.5, z * 1.5), r = 1 - Math.abs(f3(x * 2.6, y * 2.6 + 5, z * 2.6) - 0.5) * 6; return (n - 0.5) * 0.3 - Math.max(0, r) * 0.055 + (f3(x * 6, y * 6, z * 6) - 0.5) * 0.07; };
+    skinShade(hide, { scale: 0.85, bump: 5, deep: 0x14100f, thin: 0x801800, thinK: 0.2, crack: 0.5 }); hide.color.set(0x453a36); hide.roughness = 0.85; hide.sheen = 0;
+    growSkin(root, p, { h: 0.062, k: 0.22, disp: crust, material: hide });
+    // basalt scutes: broken stone, not beads. They overlap down the spine and shoulders like roof slates
+    const stone = rockMat(0x5a504a, 0x8a7a6c, { bumpScale: 3 }), saltS = rockMat(0xb8b0a6, 0xd0c8bc, { bumpScale: 3 }); const R = mulberry(515), st = [1, 2, 3, 4, 5].map((i) => rockGeo(60 + i, { detail: 4, sharp: 1, flat: 0.3 }));
+    const slab = (b, x, y, z, sx, sy, sz, rx, ry, rz, m = stone) => { const o = mk(st[(R() * 5) | 0], m, b, x, y, z); o.scale.set(sx, sy, sz); o.rotation.set(rx, ry, rz); return o; };
+    for (let i = 0; i < 8; i++) { const z = 1.75 - i * 0.55, y = 1.32 - Math.pow((i - 1.6) / 6.4, 2) * 1.15; plates.push(slab(body, (R() - 0.5) * 0.2, y, z, 0.62 - i * 0.03, 0.62 - Math.abs(i - 2) * 0.05, 0.42, -0.75, R() * 0.4 - 0.2, (R() - 0.5) * 0.2, i % 4 === 2 ? saltS : stone));
+      for (const s of [-1, 1]) slab(body, s * (0.85 + R() * 0.12), y - 0.25, z - 0.18, 0.5, 0.36, 0.45, -0.55, R(), -s * 0.55, R() < 0.2 ? saltS : stone); if (i < 6) for (const s of [-1, 1]) slab(body, s * (1.3 + R() * 0.08), y - 0.72, z - 0.05, 0.42, 0.28, 0.4, -0.3, R(), -s * 1.05); }
+    for (const f of fore) { for (let i = 0; i < 4; i++) slab(f.up, f.s * 0.52, 0.32 - i * 0.42, -0.1 + (i % 2) * 0.12, 0.42 - i * 0.04, 0.3, 0.44, 0.2, R(), -f.s * (0.75 + i * 0.22)); for (let i = 0; i < 4; i++) slab(f.el, f.s * 0.4, -0.12 - i * 0.38, -0.12, 0.34, 0.22, 0.32, -0.4, R(), -f.s * 1.35, i === 2 ? saltS : stone); f.fist = f.el; }
+    for (const l of hind) for (let i = 0; i < 2; i++) slab(l.th, l.s * 0.45, -0.1 - i * 0.45, -0.1, 0.4, 0.25, 0.42, 0, R(), -l.s * 1.1);
+    for (const [x, y, z, k, rz] of [[-0.42, 0.42, 0.05, 0.5, 0.5], [0.42, 0.42, 0.05, 0.42, -0.5], [-0.2, 0.52, -0.2, 0.62, 0.2], [0.24, 0.5, -0.25, 0.7, -0.22], [0, 0.42, 0.3, 0.34, 0]]) slab(head, x, y, z, 0.17, k, 0.2, -0.65, R(), rz);
+    const tooth = new THREE.ConeGeometry(0.05, 0.26, 6), ivory = new THREE.MeshStandardMaterial({ color: 0x8a7a64, roughness: 0.5 }); for (let i = 0; i < 9; i++) { const a = (i / 8 - 0.5) * 2.3; mk(tooth, ivory, head, Math.sin(a) * 0.33, -0.27, 0.72 + Math.cos(a) * 0.4).rotation.x = Math.PI; if (i % 2) mk(tooth, ivory, jaw, Math.sin(a) * 0.3, 0.1, 0.5 + Math.cos(a) * 0.42); }
+    for (const s of [-1, 1]) mk(new THREE.SphereGeometry(0.045, 12, 10), coreM, head, s * 0.33, 0.14, 0.66);
+    mouth.scale.set(0.7, 0.2, 0.9); chestCore.scale.set(0.85, 0.95, 0.5); chestCore.position.z = 1.78; }
   const ring = ringMark(scene);
   const rings = [ringMark(scene), ringMark(scene), ringMark(scene)];
   let ph = 0, chargeDir = 0, hitC = false;
@@ -477,7 +578,8 @@ export function guardian(scene, { home, yaw = 0, floorAt, bound, onPhase, onDeat
     jaw.rotation.x = 0.1 + rear * 0.5 + (e.state === 'alert' ? 0.4 + Math.sin(t * 10) * 0.1 : 0);
     const tell = e.state === 'attack' && m && e.mt < m.wind ? smooth(0, m.wind, e.mt) : 0;
     const p2 = e.phase === 2 ? 1 : 0;
-    rock.emissiveIntensity = (e.alive ? 0.6 + p2 * 0.9 + tell * 1.2 + Math.sin(t * 2) * 0.1 : Math.max(0, 0.6 - e.deathT * 0.25)) + e.flash * 3;
+    hide.userData.U.uCrack.value = (e.alive ? 0.45 + p2 * 0.9 + tell * 1.4 + Math.sin(t * 2) * 0.1 : Math.max(0, 0.45 - e.deathT * 0.2)) + e.flash * 3;
+    rock.emissiveIntensity = (e.alive ? 0.6 + p2 * 0.9 + tell * 1.2 + Math.sin(t * 2) * 0.1 : Math.max(0, 0.6 - e.deathT * 0.25)) * 0.12 + e.flash;
     coreM.emissiveIntensity = e.alive ? 1.6 + p2 * 1.4 + (e.weakHit(e.forward(tmp, 5).add(e.pos)) ? 4 : 0) + e.flash * 8 : Math.max(0, 2 - e.deathT);
     coreLight.intensity = e.alive ? 3.5 + p2 * 3.5 + tell * 8 : Math.max(0, 3.5 - e.deathT * 2);
     hide.emissiveIntensity = 0.3 + e.flash * 3;
