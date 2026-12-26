@@ -72,7 +72,7 @@ function noise64() { let s = 12345; const r = () => (s = (s * 1103515245 + 12345
 /* cfg: R (m) radius · layers [{t tile, s size m, a amplitude, o [u,v], m lowest share when faded, out: only outside elevation models, not: index of model it stays out of}]
         macro [{t file, s size m, c [x,z], k gain, fade}] · color: GLSL  vec3 ground(vec2 W, float h, vec2 slope, float stones, float mu, out float gloss, out vec3 glow) */
 export async function createTerrain(renderer, cfg, { sun, q = 1, globe = null, frame = null }) {
-  const R = cfg.R, L = cfg.layers, MC = cfg.macro || [], tiles = {}, names = [...new Set([...L.map((l) => l.t), ...MC.map((m) => m.t)])];
+  const R = cfg.R, org = cfg.org || [0, 0], L = cfg.layers.map((l) => ({ ...l, o: [l.o[0] + org[0] / l.s, l.o[1] + org[1] / l.s].map((v) => v - Math.floor(v)), n: [l.o[1] + org[0] / (l.s * 41), l.o[0] + org[1] / (l.s * 41)] })), MC = (cfg.macro || []).map((m) => ({ ...m, c: [m.c[0] - org[0], m.c[1] - org[1]] })), tiles = {}, names = [...new Set([...L.map((l) => l.t), ...MC.map((m) => m.t)])];
   await Promise.all(names.map(async (n) => (tiles[n] = await loadTile(n))));
   const bk = baker(renderer), blankM = new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat); blankM.needsUpdate = true;
   const sd = new V2(sun.x, sun.z).normalize(), T = {}, junk = [blankM];
@@ -84,7 +84,7 @@ export async function createTerrain(renderer, cfg, { sun, q = 1, globe = null, f
     T[n] = { M, ht, rt, W: t.W, H: t.H, sc, mac }; junk.push(ht, mt, rt); await new Promise((r) => setTimeout(r, 0));
   }
   bk.done();
-  const nz = noise64(), nT = new THREE.DataTexture(nz, NOI, NOI, THREE.RedFormat); nT.wrapS = nT.wrapT = THREE.RepeatWrapping; nT.magFilter = nT.minFilter = THREE.LinearFilter; nT.needsUpdate = true; junk.push(nT);
+  const nz = noise64(), nT = new THREE.DataTexture(nz, NOI, NOI, THREE.RedFormat); nT.wrapS = nT.wrapT = THREE.RepeatWrapping; nT.magFilter = THREE.LinearFilter; nT.minFilter = THREE.LinearMipmapLinearFilter; nT.generateMipmaps = true; nT.needsUpdate = true; junk.push(nT);
 
   // ---------------- the same surface, on the CPU ----------------
   function bil(m, u, v, wrap) { const x = u * m.W - 0.5, y = v * m.H - 0.5, xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi; let x0, x1, y0, y1; if (wrap) { const w = m.W - 1, h = m.H - 1; x0 = xi & w; x1 = (xi + 1) & w; y0 = yi & h; y1 = (yi + 1) & h; } else { x0 = Math.min(m.W - 1, Math.max(0, xi)); x1 = Math.min(m.W - 1, Math.max(0, xi + 1)); y0 = Math.min(m.H - 1, Math.max(0, yi)); y1 = Math.min(m.H - 1, Math.max(0, yi + 1)); }
@@ -96,7 +96,7 @@ export async function createTerrain(renderer, cfg, { sun, q = 1, globe = null, f
   function height(x, z, cell = 0.25) {
     let h = 0, inA = 0; const w = [];
     MC.forEach((m, i) => { w[i] = mw(m, x, z); if (w[i] > 0) { const t = T[m.t], v = lodS(t, (x - m.c[0]) / m.s + 0.5, (z - m.c[1]) / m.s + 0.5, Math.log2(cell / (m.s / t.W)), false) * (m.k || 1); h += (v - h) * w[i]; } inA = Math.max(inA, w[i]); });
-    for (const l of L) { if (l.v === 0) continue; const t = T[l.t], lod = Math.log2(cell / (l.s / t.W)); if (lod > 9) continue; let a = l.a * l.s; if (l.m < 1) a *= l.m + (1 - l.m) * ss(0.36, 0.62, nS(x / (l.s * 41) + l.o[1], z / (l.s * 41) + l.o[0])); if (l.out) a *= 1 - inA; if (l.not != null) a *= 1 - w[l.not]; if (a === 0) continue; h += a * lodS(t, x / l.s + l.o[0], z / l.s + l.o[1], lod, true); }
+    for (const l of L) { if (l.v === 0) continue; const t = T[l.t], lod = Math.log2(cell / (l.s / t.W)); if (lod > 9) continue; let a = l.a * l.s; if (l.m < 1) a *= l.m + (1 - l.m) * ss(0.36, 0.62, nS(x / (l.s * 41) + l.n[0], z / (l.s * 41) + l.n[1])); if (l.out) a *= 1 - inA; if (l.not != null) a *= 1 - w[l.not]; if (a === 0) continue; h += a * lodS(t, x / l.s + l.o[0], z / l.s + l.o[1], lod, true); }
     for (const d of cfg.dents || []) h += dent(d, x, z);
     if (cfg.shape) h = cfg.shape(x, z, h, ss);
     return h;
@@ -118,7 +118,7 @@ float sq(vec2 t){ return t.r * ${STEP}.0 + t.g; }
 ${cfg.shapeGL || ''}
 ${(cfg.dents || []).length ? `float dent(vec4 d, vec2 W){ float r = length(W - d.xy) / d.z; if (r > 3.0) return 0.0; float rim = d.w * 0.22; return r < 1.0 ? -d.w + (d.w + rim) * pow(max(r, 1e-4), 2.4) : rim * (pow(r, -3.0) - 0.037); } float dents(vec2 W){ return ${cfg.dents.map((d) => `dent(vec4(${d.map((v) => (/[.e]/.test(String(v)) ? v : v + '.0')).join(', ')}), W)`).join(' + ')}; }` : ''}
 ${(cfg.extraTex || []).map(([a, n]) => `#define ${a} uS${names.indexOf(n)}`).join('\n')}`;
-  const amp = (l, i) => `(${f1(l.a)}${l.m < 1 ? ` * mix(${f1(l.m)}, 1.0, smoothstep(0.36, 0.62, texture2D(uNz, W / ${f1(l.s * 41)} + vec2(${f1(l.o[1])}, ${f1(l.o[0])})).r))` : ''}${l.out ? ' * (1.0 - inA)' : ''}${l.not != null ? ` * (1.0 - w${l.not})` : ''})`;
+  const amp = (l, i) => `(${f1(l.a)}${l.m < 1 ? ` * mix(${f1(l.m)}, 1.0, smoothstep(0.36, 0.62, texture2D(uNz, W / ${f1(l.s * 41)} + vec2(${f1(l.n[0])}, ${f1(l.n[1])})).r))` : ''}${l.out ? ' * (1.0 - inA)' : ''}${l.not != null ? ` * (1.0 - w${l.not})` : ''})`;
   const macW = MC.map((m, i) => `float w${i} = mw(W, vec2(${f1(m.c[0])}, ${f1(m.c[1])}), ${f1(m.s)}, ${f1(m.fade || 0.12)}); inA = max(inA, w${i});`).join(' ');
   const VS = `${decl}
 uniform vec4 uLv, uIn; uniform float uHalf, uLast; varying vec2 vG; varying vec3 vP, vU; varying float vH;
@@ -129,7 +129,8 @@ void main(){ float c = uLv.z; vec2 g = position.xz, o = uLv.xy, p = o + g * c; f
   ${cfg.shapeGL ? 'h = shape(W, h);' : ''}
   vG = p; vH = h; if (uIn.w > 0.0) { vec2 q = abs(p - uIn.xy); if (max(q.x, q.y) < uIn.z - 0.5 * c) h -= c; }
   float r = length(p), th = r / uR, s = r > 0.0 ? sin(th) / r : 1.0 / uR, hc = sin(th * 0.5); vU = vec3(p.x * s, cos(th), p.y * s); vP = vec3(p.x * s * (uR + h), h * vU.y - 2.0 * uR * hc * hc - uC.y, p.y * s * (uR + h)); gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * vP, 1.0); }`;
-  const FS = (near) => `${decl} ${names.map((n, i) => `uniform sampler2D uS${i};`).join(' ')} uniform sampler2D uGlobe; uniform vec3 uBE, uBN, uBU; uniform vec4 uDust; varying vec2 vG; varying vec3 vP, vU; varying float vH;
+  const FS = (near) => `${decl}
+${names.map((n, i) => `uniform sampler2D uS${i};`).join(' ')} uniform sampler2D uGlobe; uniform vec3 uBE, uBN, uBU; uniform vec4 uDust; varying vec2 vG; varying vec3 vP, vU; varying float vH;
 ${LIGHT}
 float te; vec2 sd; float gMk = 0.0;
 float hor(float m, float g, float wd){ float T = te - g, w = mix(0.045, 0.34, wd); return 1.0 - smoothstep(T - w, T + w, m); }
@@ -140,11 +141,11 @@ void main(){ vec2 W = uC.xz + vG, s = vec2(0.0); float vis = 1.0, sky = 1.0, sto
   float px = min(length(dFdx(vG)), length(dFdy(vG))) + 1e-5; ${macW}
   ${MC.map((m, i) => `{ vec4 t = texture2D(uS${T[m.t].i}, (W - vec2(${f1(m.c[0])}, ${f1(m.c[1])})) / ${f1(m.s)} + 0.5); s = mix(s, t.xy * ${f1(m.k || 1)}, w${i}); gMk = mix(gMk, t.b, w${i}); ${cfg.diffuse ? `sky = mix(sky, t.a, w${i});` : `vis = min(vis, mix(1.0, hor(t.a * ${f1(m.k || 1)}, 0.0, clamp(log2(px / ${f1(m.s / T[m.t].W)}) / 5.0, 0.0, 1.0)), w${i}));`} }`).join('\n  ')}
   ${(cfg.dents || []).length ? 'if (px < 4.0) { vec2 e = vec2(max(0.05, px * 0.5), 0.0); s += vec2(dents(W + e.xy) - dents(W - e.xy), dents(W + e.yx) - dents(W - e.yx)) / (2.0 * e.x); }' : ''}
-  vec2 sG = s; ${cfg.pre || ''}
-  ${L.map((l, i) => (!near && l.s < 90) ? '' : `{ float a = ${amp(l, i)}${l.w ? ` * (${l.w})` : ''}, wd = clamp(log2(px / ${f1(l.s / T[l.t].W)}) / 6.0, 0.0, 1.0); vec4 t = texture2D(uS${T[l.t].i}, uUV[${i}] + vG / ${f1(l.s)}); ${cfg.diffuse ? `sky *= mix(1.0, t.a, a);` : `vis = min(vis, mix(1.0, hor(t.a * a, dot(s, sd), wd), smoothstep(0.0, 0.05, a)));`} s += t.xy * a; ${l.g ? 'sG = s;' : ''} ${l.k ? `stones = max(stones, t.b * ${f1(l.k)} * smoothstep(0.0, 0.3, a) * (1.0 - wd));` : ''} }`).join('\n  ')}
+  vec2 sG = s; float pH = vH; ${cfg.hpx ? `{ float hm = 0.0; ${MC.map((m, i) => `hm = mix(hm, sq(texture2D(uH${T[m.t].i}, (W - vec2(${f1(m.c[0])}, ${f1(m.c[1])})) / ${f1(m.s)} + 0.5).rg) * ${f1(m.k || 1)}, w${i});`).join(' ')} pH = mix(vH, ${cfg.shapeGL ? 'shape(W, hm)' : 'hm'}, smoothstep(0.25, 1.2, px)); }` : ''} ${cfg.pre || ''}
+  ${L.map((l, i) => `{ float a = ${amp(l, i)}${l.w ? ` * (${l.w})` : ''}, wd = ${!near && l.s < 90 ? '1.0' : `clamp(log2(px / ${f1(l.s / T[l.t].W)}) / 6.0, 0.0, 1.0)`}; vec4 t = ${!near && l.s < 90 ? `textureLod(uS${T[l.t].i}, vec2(0.5), 12.0)` : `texture2D(uS${T[l.t].i}, uUV[${i}] + vG / ${f1(l.s)})`}; ${cfg.diffuse ? `sky *= mix(1.0, t.a, a);` : `vis = min(vis, mix(1.0, hor(t.a * a, dot(s, sd), wd), smoothstep(0.0, 0.05, a)));`} s += t.xy * a; ${l.g ? 'sG = s;' : ''} ${l.k ? `stones = max(stones, t.b * ${f1(l.k)} * smoothstep(0.0, 0.3, a) * (1.0 - wd));` : ''} }`).join('\n  ')}
   ${cfg.normalGL || ''}
   vec3 N = normalize(U - X * s.x - Z * s.y), G = normalize(U - X * sG.x - Z * sG.y); float gloss = 0.0; vec3 glow = vec3(0.0);
-  vec3 alb = ground(W, vH, s, stones, dot(N, U), px, gloss, glow);
+  vec3 alb = ground(W, pH, s, stones, dot(N, U), px, gloss, glow);
   ${near ? 'vis *= smap(vP + uC, N);' : ''}
   vec3 c = lit(alb, N, G, U, Vd, vis, sky, gloss) + glow; ${cfg.post || ''}
   c = air(c, vP, uC.y); ${(cfg.fogGL || '').replace(/@/g, 'c')}

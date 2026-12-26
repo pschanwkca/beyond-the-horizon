@@ -49,14 +49,15 @@ const visorMap = (() => { let t = null; return () => {
   const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, '#0b1018'); gr.addColorStop(0.42, '#2c3440'); gr.addColorStop(0.5, '#d8a070'); gr.addColorStop(0.56, '#5a3626'); gr.addColorStop(1, '#120c0a');
   g.fillStyle = gr; g.fillRect(0, 0, 8, 128); t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }; })();
 
+// exhaust: bright and narrow at the bell, standing shocks down the core, soft at the edges (no hard outline)
 const flameMat = () => new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide,
   uniforms: { uT: { value: 0 }, uK: { value: 0 } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-  fragmentShader: `varying vec2 vUv; uniform float uT, uK;
-    void main(){ float y = 1.0 - vUv.y; float flick = 0.85 + 0.15 * sin(uT * 60.0 + y * 20.0);
-      float a = pow(y, 1.6) * uK * flick; vec3 c = mix(vec3(0.35, 0.55, 1.0), vec3(0.95, 0.97, 1.0), pow(y, 4.0));
-      gl_FragColor = vec4(c * a * 2.0, a); }`,
+  vertexShader: `varying float vY; varying vec3 vN, vV; void main(){ vY = -position.y; float b = 1.0 + 0.9 * sin(min(vY * 2.6, 1.0) * 1.5708) - 0.8 * vY * vY; vec3 p = vec3(position.x * b, position.y, position.z * b); vN = normalMatrix * vec3(position.x, 0.0, position.z); vec4 m = modelViewMatrix * vec4(p, 1.0); vV = -m.xyz; gl_Position = projectionMatrix * m; }`,
+  fragmentShader: `varying float vY; varying vec3 vN, vV; uniform float uT, uK;
+    void main(){ float f = abs(dot(normalize(vN), normalize(vV))), y = clamp(vY, 0.0, 1.0); float fl = 0.88 + 0.12 * sin(uT * 71.0 + y * 23.0) * sin(uT * 43.0);
+      float core = pow(f, 5.0), sh = 1.0 + 0.55 * exp(-y * 3.0) * cos(y * 46.0); float a = uK * fl * (core * sh * 1.5 * exp(-y * 2.6) + pow(f, 2.2) * 0.30 * pow(1.0 - y, 2.0));
+      vec3 c = mix(vec3(0.24, 0.42, 1.0), vec3(1.0, 0.93, 0.86), clamp(core * exp(-y * 3.2) * 1.3, 0.0, 1.0)); gl_FragColor = vec4(c * a * 1.7, a); }`,
 });
 
 export function createPlayer(scene, opts = {}) {
@@ -134,11 +135,11 @@ export function createPlayer(scene, opts = {}) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.057, 0.005, 8, 28), rjAccent); ring.rotation.x = Math.PI / 2; ring.position.set(0.22 * s, -0.385, -0.05); rj.add(ring);
     const fm = flameMat();
     // wide at the nozzle (y = 0), tapering to a point 1 unit below; scale.y sets the length
-    const fl = new THREE.Mesh(new THREE.ConeGeometry(0.12, 1, 14, 1, true).rotateX(Math.PI).translate(0, -0.5, 0), fm);
+    const fl = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.030, 1, 22, 12, true).translate(0, -0.5, 0), fm);
     fl.position.set(0.22 * s, -0.38, -0.05); rj.add(fl); flames.push(fl);
   }
   const rjStrip = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.025, 0.2), rjAccent); rjStrip.position.y = 0.2; rj.add(rjStrip); rjStrip.scale.set(1, 1, 0.1); rjStrip.material = rjDark;
-  const thrustLight = new THREE.PointLight(0x9fc4ff, 0, 30, 2); thrustLight.position.set(0, -1.2, -0.1); rj.add(thrustLight);
+  const thrustLight = new THREE.PointLight(0xb4ccff, 0, 30, 2); thrustLight.position.set(0, -1.75, -0.45); rj.add(thrustLight);
 
   // RJ-7 plasma shield: a magnetically held plasma bubble, brightest at the bow where it meets the air
   const shieldMat = new THREE.ShaderMaterial({
@@ -403,7 +404,7 @@ export function createPlayer(scene, opts = {}) {
     body.position.x = (st.hurtT > 0 ? Math.sin(t * 60) * 0.02 * st.hurtT : 0) + (st.mode === 'walk' && st.onGround ? sway : 0);
     // Rocket Jack flames
     for (const f of flames) { f.material.uniforms.uT.value = t; f.material.uniforms.uK.value = st.thrust; f.scale.set(1 + st.thrust * 0.4, 0.3 + st.thrust * 2.6, 1 + st.thrust * 0.4); }
-    thrustLight.intensity = st.thrust * 60;
+    thrustLight.intensity = st.thrust * 26;
     rjAccent.emissiveIntensity = 0.1 + st.thrust * 1.1;      // the nozzle rings only glow when it burns
     shieldMat.uniforms.uT.value = t; edgeMat.uniforms.uT.value = t;
     if (rig.pose) rig.pose(dt, t);                 // combat (or anything else) can take over the limbs after the base pose

@@ -474,6 +474,12 @@ body.touch .keys{display:none}
 }
 @keyframes fadeAway{to{opacity:0}}
 
+/* ---------- 揀一個世界落地 ---------- */
+#worlds{position:fixed;inset:0;z-index:7;background:#000;overflow:auto;overscroll-behavior:contain;padding:calc(var(--st) + 18px) 0 calc(var(--sb) + 24px)}#worlds.hidden{display:none}
+#worlds header{display:flex;justify-content:space-between;align-items:center;padding:0 calc(var(--sr) + 22px) 14px calc(var(--sl) + 22px)}#worlds h2{margin:0;font-size:22px;font-weight:500}#worlds header button{min-width:44px;min-height:44px;font-size:15px;text-align:right}
+#wGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,46vw),1fr));gap:3px}#wGrid button{position:relative;display:block;aspect-ratio:16/10;overflow:hidden;text-align:left;background:#0b0c0e}#wGrid img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .8s cubic-bezier(.2,.7,.2,1)}
+#wGrid button::after{content:'';position:absolute;inset:45% 0 0;background:linear-gradient(transparent,rgba(0,0,0,.72))}#wGrid span{position:absolute;left:14px;right:12px;bottom:11px;z-index:1;font-size:17px;font-weight:500;line-height:1.35}#wGrid small{display:block;font-size:12.5px;font-weight:400;color:#dedad3}#wGrid em{position:absolute;right:12px;top:10px;z-index:1;font-style:normal;font-size:12px;color:#ffd9a3;text-shadow:0 0 6px #000}
+@media (hover:hover){#wGrid button:hover img{transform:scale(1.04)}}#wGrid button:focus-visible{outline:2px solid #ffc27a;outline-offset:-3px}
 /* ---------- 星球地面 ---------- */
 body.onworld #scrim,body.onworld #clocks{display:none}
 #wd{position:fixed;inset:0;z-index:6;touch-action:none;text-shadow:0 0 10px rgba(0,0,0,.75),0 1px 2px rgba(0,0,0,.7);-webkit-user-select:none;user-select:none}
@@ -482,7 +488,7 @@ body.onworld #scrim,body.onworld #clocks{display:none}
 #wdObj{margin-top:9px;font-size:14px;line-height:1.6;max-width:min(300px,58vw);color:#ffd9a3}#wdObj:empty{display:none}
 #wdFly{position:absolute;left:calc(var(--sl) + 22px);bottom:calc(var(--sb) + 26px);display:grid;grid-template-columns:auto auto;gap:3px 14px;align-items:baseline;pointer-events:none;opacity:0;transition:opacity .5s}#wdFly.on{opacity:1}#wdFly span{font-size:12.5px;color:#d8d4cd}#wdFly b{font-size:18px;font-weight:500}#wdFly b.warn{color:#ff7a5c}
 .touch #wdFly{bottom:auto;top:calc(var(--st) + 118px)}
-#wdSay{position:absolute;left:50%;bottom:calc(var(--sb) + 84px);transform:translateX(-50%);width:min(620px,78vw);text-align:center;opacity:0;transition:opacity .45s;pointer-events:none}#wdSay.on{opacity:1}#wdSay::before{content:'';position:absolute;inset:-20px -40px;z-index:-1;background:radial-gradient(closest-side,rgba(0,0,0,.5),rgba(0,0,0,.28) 50%,transparent)}
+#wdSay{position:absolute;left:50%;bottom:calc(var(--sb) + 84px);transform:translateX(-50%);width:min(620px,78vw);text-align:center;opacity:0;transition:opacity .45s;pointer-events:none}#wdSay.on{opacity:1}#wdSay,#wdTop,#wdFly,#wdHint,#wdMk{text-shadow:0 0 2px rgba(0,0,0,.85),0 1px 5px rgba(0,0,0,.7),0 0 18px rgba(0,0,0,.55)}
 #wdSay span{display:block;font-size:13px;color:#ffc27a;margin-bottom:3px}#wdSay p{margin:0;font-size:clamp(16px,1.8vw,21px);font-weight:500;line-height:1.6;text-wrap:balance}
 .touch #wdSay{bottom:auto;top:calc(var(--st) + 24%)}
 #wdHint{position:absolute;left:50%;bottom:calc(var(--sb) + 30px);transform:translateX(-50%);font-size:13.5px;color:#edebe6;opacity:0;transition:opacity .4s;pointer-events:none;white-space:nowrap}#wdHint.on{opacity:1}.touch #wdHint{bottom:calc(var(--sb) + 208px);white-space:normal;width:78vw;text-align:center}
@@ -572,6 +578,7 @@ body.flyby #scrim,body.flyby #clocks{display:none}
   <nav id="menu" aria-label="主選單">
     <button id="bStart">開始旅程<span class="e">序章</span></button>
     <button id="bNew" class="hidden">由頭開始</button>
+    <button id="bLand">落地<span class="e">九個地方　由太空一路跌到地面</span></button>
     <button id="bSol">真實太陽系<span class="e">由地球出發　17 個世界</span></button>
     <button id="bFly">貼住視界飛<span class="e">銀河中心　試飛</span></button>
     <button id="bObserve">觀測黑洞</button>
@@ -776,6 +783,7 @@ body.flyby #scrim,body.flyby #clocks{display:none}
   <aside id="soSheet" class="sheet"><header><h2 id="soHead"></h2><button id="soX">閂埋</button></header><div id="soBody"></div></aside>
   <div id="soPause" class="hidden"><h2>暫停</h2><p id="soDate" class="num"></p><button id="soRate">真實時間</button><p>星球嘅大細、距離、位置同方向都係真嘅。飛船嘅速度就係虛構，冇嘢可以快過光。</p><button id="soResume">繼續</button><button id="soQuit">返回標題</button></div>
 </section>
+<section id="worlds" class="hidden" aria-label="揀一個世界落地"><header><h2>落去邊個世界</h2><button id="wClose">返回</button></header><div id="wGrid"></div></section>
 <section id="wd" class="hidden" aria-label="星球地面">
   <div id="wdHurt"></div><div id="wdSurf"></div><div id="wdMk"></div>
   <div id="wdTop"><b id="wdName"></b><span id="wdEnv" class="num"></span><div id="wdObj" aria-live="polite"></div></div>
@@ -1041,6 +1049,15 @@ async function solar(opt = {}){
 }
 $('bSol').addEventListener('click', () => solar());
 window.BTHsurvey = (p, k) => { booting = false; return survey(p, k); };
+const PLACES = [['moon', '月球', '哈德利月溪', '1.62'], ['mercury', '水星', '晨昏線', '3.70'], ['venus', '金星', '金星 13 號着陸點', '8.87'], ['io', '木衛一', '洛基熔岩湖', '1.80'], ['europa', '木衛二', '康納馬拉混亂區', '1.31'], ['enceladus', '土衛二', '虎紋裂縫', '0.11'], ['titan', '土衛六', '惠更斯號着陸點', '1.35'], ['kraken', '土衛六', '克拉肯海北岸', '1.35'], ['triton', '海衛一', '希利噴泉', '0.78']];
+function openWorlds(){
+  const pr = store.get('world', {}), key = { kraken: 'titan', titan: '' };
+  $('wGrid').innerHTML = PLACES.map(([id, n, p, g]) => `<button data-w="${id}"><img src="img/world/${id}.jpg" alt="" loading="lazy"><em>${(pr[key[id] ?? id] || {}).log ? '聽咗錄音' : ''}</em><span>${n}<small>${p}　重力 ${g}</small></span></button>`).join('');
+  $('wGrid').querySelectorAll('button').forEach(b => b.onclick = () => { $('worlds').classList.add('hidden'); world(b.dataset.w); });
+  $('worlds').classList.remove('hidden'); $('wGrid').querySelector('button').focus({ preventScroll: true });
+}
+$('bLand').addEventListener('click', openWorlds); $('wClose').addEventListener('click', () => $('worlds').classList.add('hidden'));
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('worlds').classList.contains('hidden')) $('worlds').classList.add('hidden'); });
 let wdMod = null;
 async function world(id, opt = {}){
   if (booting) return; booting = true;

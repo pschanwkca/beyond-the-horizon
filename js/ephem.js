@@ -24,6 +24,10 @@ export function moonPos(d, o) {                                  // the largest 
 export function satPos(b, B, d, o) { const [a, e, w, M, i, n, P] = b.sat, E = kepler(M + 360 / Math.abs(P) * d, e), x = a * (Math.cos(E) - e), y = a * Math.sqrt(1 - e * e) * Math.sin(E), W = w * D2R, N = n * D2R, I = i * D2R, cu = Math.cos(W) * x - Math.sin(W) * y, su = Math.sin(W) * x + Math.cos(W) * y;
   return o.set(0, 0, 0).addScaledVector(B.Q, Math.cos(N) * cu - Math.sin(N) * Math.cos(I) * su).addScaledVector(B.M, Math.sin(N) * cu + Math.cos(N) * Math.cos(I) * su).addScaledVector(B.P, Math.sin(I) * su); }
 
+// a locked moon spins about the normal of its own orbit (Triton goes round backwards; its north is still the northern side)
+const _u = V(), _w = V();
+export function lockPole(b, B, day, off) { satPos(b, B, day + 0.02 * Math.min(1, Math.abs(b.sat[6]) / 4), _u); _w.crossVectors(off, _u).normalize(); if (_w.y < 0) _w.negate(); return _w; }
+
 // the whole table of bodies at once, for scenes that only need directions
 export function makeEphem(data) {
   const bodies = data.bodies.map((b) => ({ ...b, p: V(), q: new THREE.Quaternion(), basis: b.pole ? poleBasis(...b.pole) : null })), by = Object.fromEntries(bodies.map((b) => [b.id, b])), t1 = V(), t2 = V(), m = new THREE.Matrix4();
@@ -31,7 +35,7 @@ export function makeEphem(data) {
   function at(day) {
     for (const b of bodies) { if (b.id === 'sun') { b.p.set(0, 0, 0); continue; } if (b.kep) planetPos(b.kep, day, b.p); }
     for (const b of bodies) if (b.parent) { if (b.id === 'moon') moonPos(day, b.p); else satPos(b, b.basis, day, b.p); b.off = (b.off || V()).copy(b.p); b.p.add(by[b.parent].p); }
-    for (const b of bodies) { if (b.id === 'sun') continue; const P = b.basis.P; if (b.W) { const w = ((b.W[0] + b.W[1] * day) % 360) * D2R; t1.copy(b.basis.Q).multiplyScalar(Math.cos(w)).addScaledVector(b.basis.M, Math.sin(w)); } else t1.copy(b.off).negate().addScaledVector(P, b.off.dot(P)).normalize(); t2.crossVectors(t1, P); b.q.setFromRotationMatrix(m.makeBasis(t1, P, t2)); }
+    for (const b of bodies) { if (b.id === 'sun') continue; const P = b.id === 'triton' ? lockPole(b, b.basis, day, b.off) : b.basis.P; if (b.W) { const w = ((b.W[0] + b.W[1] * day) % 360) * D2R; t1.copy(b.basis.Q).multiplyScalar(Math.cos(w)).addScaledVector(b.basis.M, Math.sin(w)); } else t1.copy(b.off).negate().addScaledVector(P, b.off.dot(P)).normalize(); t2.crossVectors(t1, P); b.q.setFromRotationMatrix(m.makeBasis(t1, P, t2)); }
     return by; }
   const surfDir = (b, lat, lon, o = V()) => o.set(Math.cos(lat * D2R) * Math.cos(lon * D2R), Math.sin(lat * D2R), -Math.cos(lat * D2R) * Math.sin(lon * D2R)).applyQuaternion(b.q);
   // axes of a place: x east, y up, z south, in world axes
