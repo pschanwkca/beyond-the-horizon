@@ -1,3 +1,4 @@
+import { createPost } from './post.js';
 // Beyond the Horizon · finale: Earth inside the Wanderer's tidal-disruption radius, then open space.
 // The planet stretches along the line to the black hole, the crust fails, and the debris spreads in a
 // stream: the near half falls toward the hole and feeds its glow, the far half is flung away.
@@ -17,6 +18,7 @@ const BREAK = 14;                     // the crust lets go
 const RATE_CINE = 1, RATE_FREE = 1 / 60;
 
 export function createFinale(renderer) {
+  const post = createPost(renderer); post.look({ bloom: 0.34, thr: 1.1, vig: 0.32, grain: 0.03, split: 0.5 });
   const far = new THREE.Scene(), near = new THREE.Scene();
   const camFar = new THREE.PerspectiveCamera(50, 1, 0.01, 5000);
   const camNear = new THREE.PerspectiveCamera(50, 1, 0.1, 9000);
@@ -264,10 +266,8 @@ export function createFinale(renderer) {
   function render(w, h) {
     camFar.aspect = camNear.aspect = w / h; camFar.updateProjectionMatrix(); camNear.updateProjectionMatrix();
     dustMat.uniforms.uScale.value = h / (2 * Math.tan(camFar.fov * Math.PI / 360));
-    renderer.autoClear = false; renderer.clear();
-    renderer.render(far, camFar);
-    if (hero.root.visible || freeOn) { renderer.clearDepth(); renderer.render(near, camNear); }
-    renderer.autoClear = true;
+    const t = performance.now() / 1000;
+    if (hero.root.visible || freeOn) post.render(near, camNear, w, h, t, { scene: far, cam: camFar }); else post.render(far, camFar, w, h, t);
   }
   return { begin, update, render, startFree, skipToFree, updateFree, threats, setCam, setFov, hero, near, camNear, camFar, motes, get free() { return freeOn; }, get pos() { return freePos; }, get T() { return T; } };
 }

@@ -1,3 +1,4 @@
+import { createPost } from './post.js';
 // Beyond the Horizon · RJ-7 free flight and the climb to space.
 // Physics in SI. The RJ-7's plasma shield (after NASA's "magnetoshell" idea: a magnetic field holds a
 // plasma bubble that takes the shock and the heat) lets the hero fly far faster than a bare suit could.
@@ -101,6 +102,7 @@ const trailShader = (instanced) => new THREE.ShaderMaterial({
 
 // ---------------- the Earth-scale scene ----------------
 export function createSkyScene(renderer) {
+  const post = createPost(renderer); post.look({ bloom: 0.26, thr: 1.25, vig: 0.32, grain: 0.03, split: 0.9, tint: [0.97, 0.97, 0.97] });
   const far = new THREE.Scene(), near = new THREE.Scene();
   const camFar = new THREE.PerspectiveCamera(62, 1, 0.02, 90000);
   const camNear = new THREE.PerspectiveCamera(62, 1, 0.1, 4000);
@@ -299,9 +301,7 @@ export function createSkyScene(renderer) {
   function setFov(f) { camFar.fov = camNear.fov = f; }
   function render(w, h) {
     camFar.aspect = camNear.aspect = w / h; camFar.updateProjectionMatrix(); camNear.updateProjectionMatrix();
-    renderer.autoClear = false; renderer.clear();
-    renderer.render(far, camFar); renderer.clearDepth(); renderer.render(near, camNear);
-    renderer.autoClear = true;
+    post.render(near, camNear, w, h, performance.now() / 1000, { scene: far, cam: camFar });
   }
   return { update, render, hero, camNear, camFar, rocks, spawnRock, clearRocks, threats, setFov, state, view, sky };
 }

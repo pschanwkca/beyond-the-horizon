@@ -36,9 +36,14 @@ void main(){
   float smoke = smoothstep(0.35, 0.8, sm * 0.7 + sm2 * 0.4) * air;
   vec3 smokeC = mix(vec3(0.115, 0.108, 0.115), vec3(0.62, 0.36, 0.21), exp(-max(el, 0.0) * 3.0)) * (0.75 + 0.5 * sm2);
   col = mix(col, smokeC, smoke * smoothstep(-0.03, 0.15, el) * 0.85);
-  vec3 sp = d * 260.0; vec3 sc = floor(sp); float sh = h13(sc);
-  float stars = step(0.9972, sh) * (0.4 + 0.6 * h13(sc + 2.7)) * mix(smoothstep(mix(-0.02, 0.15, air), mix(0.1, 0.6, air), el), 1.0, uSpace) * (1.0 - smoke);
-  col += vec3(stars) * mix(1.4, 0.6, air);
+  // round stars in three sizes of cell, few bright and many faint, each with the colour of its own heat
+  vec3 st = vec3(0.0); float px = length(fwidth(d));
+  for (int l = 0; l < 3; l++) { float N = l == 0 ? 40.0 : (l == 1 ? 95.0 : 170.0); vec3 p = d * N, c = floor(p), o = vec3(h13(c), h13(c + 5.1), h13(c + 9.7)) * 0.6 + 0.2; float q = length(p - c - o) / N, m = pow(h13(c + 2.7), l == 0 ? 46.0 : 60.0), rad = max(px * (0.62 + 0.7 * m), 1e-5);
+    st += mix(vec3(1.0, 0.78, 0.58), vec3(0.70, 0.84, 1.0), h13(c + 13.3)) * exp(-q * q / (rad * rad)) * m * (l == 0 ? 3.4 : (l == 1 ? 1.2 : 0.6)); }
+  float stars = mix(smoothstep(mix(-0.02, 0.15, air), mix(0.1, 0.6, air), el), 1.0, uSpace) * (1.0 - smoke);
+  col += st * stars * mix(1.5, 0.35, air);
+  // the galaxy's light, only when there is no air in the way: rose and teal gas along one band, cut by dust
+  if (uSpace > 0.01) { float lt = dot(d, normalize(vec3(0.52, 0.70, -0.49))), bd = exp(-lt * lt * 7.0), n1 = fbm3(d * 2.6 + 4.0), n2 = fbm3(d * 6.5 + n1 * 1.5); float du = smoothstep(0.45, 0.66, fbm3(d * 4.1 + 11.0)); col += (vec3(0.16, 0.045, 0.05) * smoothstep(0.42, 0.75, n1) * n2 + vec3(0.012, 0.085, 0.10) * smoothstep(0.40, 0.72, n2) * (1.0 - n1) + vec3(0.012, 0.014, 0.017)) * bd * mix(1.0, 0.25, du) * 1.1 * uSpace + vec3(0.0010, 0.0026, 0.0034) * uSpace; }
   // Mars: a steady red-orange point (bright: it is at opposition)
   float ma = acos(clamp(dot(d, uMars), -1.0, 1.0));
   col += vec3(1.0, 0.5, 0.28) * (exp(-ma / 0.0016) * 2.2 + exp(-ma / 0.01) * 0.12) * mix(0.4, 1.0, uSpace) * (1.0 - smoke);
@@ -58,7 +63,7 @@ void main(){
   float rE = mix(0.040, 0.062, uProg);               // drawn ~15-20x its real size so it looms over the horizon
   float acc = smoothstep(0.35, 0.9, uProg);
   vec4 bh = wanderer(d, uBH, rE);                    // the same traced hole as the title. Its light is blue-white; twelve degrees up through smoke, only the warm end gets here
-  col = col * mix(1.0, bh.a, 0.96) + bh.rgb * mix(vec3(1.0), vec3(1.18, 0.70, 0.36), air) * (0.95 + 0.45 * acc) * veil + mix(vec3(0.62, 0.75, 1.0) * 0.45, vec3(1.0, 0.56, 0.28), air) * exp(-a / 0.16) * 0.16 * (0.3 + acc) * veil;
+  col = col * mix(1.0, bh.a, 0.96) + bh.rgb * mix(vec3(1.0), vec3(1.02, 0.80, 0.58), air) * (0.95 + 0.45 * acc) * veil + mix(vec3(1.0, 0.72, 0.5) * 0.4, vec3(1.0, 0.56, 0.28), air) * exp(-a / 0.16) * 0.16 * (0.3 + acc) * veil;
   // the Moon and its tidal stream
   vec3 n = normalize(cross(uMoon, uBH));
   vec3 bp = normalize(uBH - uMoon * dot(uBH, uMoon));

@@ -71,7 +71,12 @@ float flow(vec3 p, float r, float phi, float tau, float seed, float dist){
   float strand = textureLod(uN, vec3(r * 0.62 - seed, u * 3.0 + bands * 0.10, p.y * 0.9), lf).b;
   vec2 q = vec2(cos(a), sin(a)) * r;
   float puff   = textureLod(uN, vec3(q * 0.21, p.y * 0.8 + seed) + strand * 0.03, lf).g;
-  float d = bands * 0.46 + strand * 0.34 + puff * 0.34;
+  // threads: gas combed out along its orbit, hundreds of turns of shear deep. They wander a little, so they fray and cross
+  float rw = r + (bands - 0.5) * 0.9 + (puff - 0.5) * 0.35, k1 = 1.0 + smoothstep(4.0, 11.0, r) * 1.5;
+  float th1 = textureLod(uN, vec3(rw * 1.05 + seed, u * 1.0 + rw * 0.05, p.y * 1.6), lf + 0.3).b;
+  float th2 = textureLod(uN, vec3(rw * 3.1 - seed, u * 2.0 + strand * 0.10, p.y * 3.4 + 0.3), lf + 1.0).b;
+  float fr = smoothstep(3.2, 7.5, r);
+  float d = bands * mix(0.40, 0.24, fr) + strand * 0.22 + puff * mix(0.12, 0.20, fr) + (th1 - 0.5) * mix(0.30, 0.62, fr) + (th2 - 0.5) * mix(0.26, 0.50, fr) + mix(0.23, 0.225, fr);
   // up close the clouds break into finer and finer wisps
   if (dist < 5.0){ vec4 n = textureLod(uN, vec3(q * 0.72 + strand * 0.05, p.y * 2.0), lf * 0.6); d += ((n.g - 0.5) * 0.26 + (n.b - 0.5) * 0.16) * (1.0 - dist / 5.0); }
   if (dist < 1.8) d += (textureLod(uN, vec3(q * 2.6 + bands * 0.1, p.y * 5.0), 0.0).g - 0.5) * 0.17 * (1.0 - dist / 1.8);
@@ -88,8 +93,8 @@ float density(vec3 p, float r, float dist){
   if (w > 0.02) d += w * flow(p, r, phi, (f1 + 0.45) * T, s1, dist);
   float mixGain = 1.0 / sqrt(w * w + (1.0 - w) * (1.0 - w));   // two averaged noises are flatter than one: restore the contrast
   d = 0.57 + (d - 0.57) * mixGain * 1.12;
-  float cut = 0.445 + 0.20 * h * h + 0.38 * smoothstep(9.0, ROUT, r) + 0.42 * smoothstep(RIN + 0.55, RIN - 0.1, r);
-  return smoothstep(cut, cut + 0.27, d) * smoothstep(1.0, 0.55, abs(h));
+  float cut = 0.36 + 0.20 * h * h + 0.10 * smoothstep(3.8, 7.0, r) + 0.24 * smoothstep(8.5, ROUT, r) + 0.42 * smoothstep(RIN + 0.55, RIN - 0.1, r);
+  return smoothstep(cut, cut + mix(0.27, 0.42, smoothstep(4.0, 9.0, r)), d) * smoothstep(1.0, 0.55, abs(h));
 }
 // what a hot body looks like to the eye (linear RGB of a Planck spectrum, brightness taken out): ember, amber, warm white, white, blue-white
 vec3 planck(float T){
@@ -100,12 +105,14 @@ vec3 planck(float T){
   c = mix(c, vec3(0.62, 0.75, 1.0), smoothstep(12.67, 13.3, x));                            // 10000 K
   return mix(c, vec3(0.40, 0.55, 1.0), smoothstep(13.3, 14.9, x));                          // 30000 K and up: it stops getting bluer
 }
-// gas this close in is far too hot for orange. Temperature falls as r^-3/4; g is the Doppler and gravity shift, which moves
-// it up on the side coming at you and down on the side going away. Film mode shows a cooler disc so its rings still read.
+// Temperature falls as a power of the radius; g is the Doppler and gravity shift, which moves it up on the side coming at
+// you and down on the side going away. Film mode is a cool, starved disc (7000 K at the inner edge, embers at the rim), the
+// kind a ship could survive beside. Science mode is the true heat of gas this deep: past white, into blue.
 vec3 heat(float r, float g){
-  float T = mix(17500.0, 36000.0, uSci) * pow(2.9 / max(r, 2.6), mix(0.52, 0.75, uSci));
-  float e = 0.80 + 3.0 * exp(-(r - 2.6) * 1.35) + 1.05 * exp(-(r - 2.6) * 0.30);
-  return planck(T * mix(pow(g / 0.72, 0.6), g / 0.8, uSci)) * e;
+  float T = mix(7400.0, 36000.0, uSci) * pow(2.8 / max(r, 2.6), mix(0.66, 0.75, uSci));
+  float film = 0.62 + 9.5 * exp(-(r - 2.6) * 1.25) + 2.0 * exp(-(r - 2.6) * 0.30);
+  float true1 = 0.80 + 5.0 * exp(-(r - 2.6) * 1.2) + 1.2 * exp(-(r - 2.6) * 0.30);
+  return planck(T * mix(pow(g / 0.72, 0.45), g / 0.8, uSci)) * mix(vec3(1.08, 0.83, 0.70) * film, vec3(true1), uSci);
 }
 
 vec4 planetHit(vec3 p){
@@ -126,10 +133,10 @@ void main(){
   vec3 dir = normalize(uFw + s.x * uTan.x * uRt + s.y * uTan.y * uUp);
   float R = length(uCam); vec3 rh = uCam / R;
   float lapse = sqrt(max(1.0 - 1.0 / R, 1e-4)), cr = dot(dir, rh);
-  vec3 pos = uCam, vel = cr * rh + (dir - cr * rh) / lapse;      // what a hovering observer sees, turned into a light path
+  vec3 pos = uCam, vel = cr * rh * lapse + (dir - cr * rh);      // what a hovering observer sees, turned into a light path
   vec3 hv = cross(pos, vel); float h2 = dot(hv, hv);
   float jit = ign(gl_FragCoord.xy + 5.588238 * uFrame);
-  vec3 col = vec3(0.0), fc = vec3(0.0); float tr = 1.0, ft = 1.0, path = 0.0, wd = 0.0, wsum = 0.0; bool fdone = false;
+  vec3 col = vec3(0.0), fc = vec3(0.0); float tr = 1.0, trv = 1.0, ft = 1.0, path = 0.0, wd = 0.0, wsum = 0.0; bool fdone = false;
 
   for (int i = 0; i < 420; i++){
     if (i >= uSteps) break;
@@ -150,12 +157,12 @@ void main(){
       if (abs(p.y) < discH(pr) && pr > RIN - 0.15 && pr < ROUT){
         float d = density(p, pr, path);
         if (d > 0.003){
-          float dn = 0.035 + 1.05 * d * sqrt(d);                    // thin gas is dark smoke, thick gas glows
+          float dn = 0.02 + mix(0.30 * d + 1.05 * d * d * d, 1.9 * d * d * d + 0.10 * d, smoothstep(3.6, 7.5, pr));                    // thin gas is dark smoke, thick gas glows
           // the side turning toward us is brighter and whiter: gently in film mode, by the full law in science mode
           vec3 orb = vec3(-p.z, 0.0, p.x) / pr; float beta = sqrt(0.5 / max(pr - 1.0, 0.6));
           float g = sqrt(1.0 - 1.0 / pr) * sqrt(max(1.0 - beta * beta, 0.02)) / (1.0 + beta * dot(orb, normalize(vel)));
           vec3 e = heat(pr, g) * dn * mix(pow(g / 0.72, 0.6), pow(g / 0.8, 3.4), uSci);
-          float a = 1.0 - exp(-d * ds * (2.6 / H));
+          float a = 1.0 - exp(-d * ds * (mix(2.8, 0.85, smoothstep(3.4, 8.0, pr)) / H));      // the rim is thin enough to see through
           vec3 add = tr * a * e; col += add; wd += tr * a * path; wsum += tr * a; tr *= 1.0 - a;
           if (!fdone && path < uFrontD){ fc = col; ft = tr; } else fdone = true;
         }
@@ -181,11 +188,16 @@ void main(){
         if (body){ col += tr * planetHit(pos + sd * tHit).rgb; tr = 0.0; break; }
       }
     }
+    if (nr > 1.9 && dot(np, vel) < 0.0) trv = tr;          // what still gets past the gas in front
     path += ds; pos = np; vel = nv;
     if (nr < 1.02){ tr = 0.0; break; }
     if (nr > 46.0 && dot(pos, vel) > 0.0) break;
     if (tr < 0.012){ tr = 0.0; break; }
   }
+  // light that circled the hole once or more before leaving piles up at one impact parameter, 3*sqrt(3)/2: a hair-thin ring.
+  // Higher turns are far below a pixel, so their sum is added here at the width of the beam instead of sampled
+  { float b = sqrt(h2) / lapse, bc = 2.598076, pw = R * uTan.y * 2.0 / uRes.y, w = max(0.010, pw * 0.75), x = (b - bc - 0.012) / w;
+    if (dot(dir, rh) < 0.0) col += trv * mix(vec3(1.0, 0.86, 0.68) * 3.4, vec3(0.62, 0.76, 1.0) * 3.0, uSci) * exp(-x * x) * min(1.0, 0.016 / w) * 1.6; }
   oCol = vec4(min(col, vec3(60.0)), tr);
   oFront = vec4(fc, ft);
   oDir = vec4(normalize(vel) - dir, wsum > 0.02 ? wd / wsum : 200.0);
@@ -223,13 +235,15 @@ vec3 deepSky(vec3 d, float px){
     float m = pow(h31(c + 11.7), l == 0 ? 16.0 : 17.0), rad = px * (0.68 + 0.8 * m * (l == 0 ? 1.0 : 0.3));
     col += mix(vec3(1.0, 0.80, 0.62), vec3(0.70, 0.83, 1.0), h31(c + 3.3)) * exp(-q * q / (rad * rad)) * m * (l == 0 ? 4.0 : (l == 1 ? 1.1 : 0.5));
   }
-  // nebula: rust and blue clouds along a wide band, cut by dust
-  vec3 w = d + (texture(uN, d * 0.27).rgb - 0.5) * 0.42;
-  float a = texture(uN, w * 0.33 + 0.17).a, b = texture(uN, w * 0.62 + 0.4).r, f = texture(uN, w * 1.7).b;
-  float lat = dot(d, normalize(vec3(0.42, 0.75, -0.51))), band = exp(-lat * lat * 5.0);
-  float rust = smoothstep(0.52, 1.0, a * 0.6 + b * 0.5) * (0.35 + 0.8 * f), blue = smoothstep(0.60, 1.05, texture(uN, w * 0.41 + 0.71).a * 0.65 + b * 0.45) * (0.3 + 0.9 * f);
-  col += (vec3(0.20, 0.085, 0.066) * rust + vec3(0.035, 0.12, 0.27) * blue) * (0.04 + 0.9 * band) * 0.55;
-  col += vec3(0.020, 0.018, 0.026) * band * (0.4 + b) + vec3(0.0016, 0.0020, 0.0036);
+  // nebula: hydrogen rose and oxygen teal, torn by dust, along one wide band; elsewhere space stays nearly black, a breath of teal
+  vec3 w = d + (texture(uN, d * 0.27).rgb - 0.5) * 0.46;
+  float a = texture(uN, w * 0.33 + 0.17).a, b = texture(uN, w * 0.62 + 0.4).r, f = texture(uN, w * 1.7).b, f2 = texture(uN, w * 3.9 + f * 0.1).b;
+  float lat = dot(d, normalize(vec3(0.42, 0.75, -0.51))), band = exp(-lat * lat * 5.0), fine = 0.25 + 0.75 * f * (0.55 + 0.9 * f2);
+  float rose = smoothstep(0.50, 0.98, a * 0.62 + b * 0.48) * fine, teal = smoothstep(0.55, 1.0, texture(uN, w * 0.41 + 0.71).a * 0.65 + b * 0.45) * fine;
+  float dust = smoothstep(0.42, 0.72, texture(uN, w * 0.9 + 0.23).g * 0.7 + f2 * 0.3);
+  col *= mix(1.0, 0.35, dust * band);
+  col += (vec3(0.40, 0.095, 0.105) * rose + vec3(0.30, 0.20, 0.17) * rose * rose * 1.6 + vec3(0.020, 0.36, 0.42) * teal) * (0.03 + 0.97 * band) * mix(1.0, 0.22, dust) * 0.27;
+  col += vec3(0.012, 0.016, 0.020) * band * (0.4 + b) + vec3(0.0012, 0.0036, 0.0046);
   return col;
 }`;
 
@@ -255,17 +269,24 @@ void main(){ vec3 a = vec3(0.0); float w = 0.0;
 const UPS = `precision highp float; out vec4 o; in vec2 vUv; uniform sampler2D uT, uB; uniform vec2 uE; uniform float uK;
 void main(){ vec3 a = vec3(0.0); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) a += texture(uT, vUv + vec2(x, y) * uE).rgb * (x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0);
   o = vec4(texture(uB, vUv).rgb + a / 16.0 * uK, 1.0); }`;
-const FINAL = `precision highp float; out vec4 o; in vec2 vUv; uniform sampler2D uT, uB; uniform float uExpo, uBloom, uRush, uTime, uFade; uniform vec2 uFocus, uFull;
+const FINAL = `precision highp float; out vec4 o; in vec2 vUv; uniform sampler2D uT, uB, uW; uniform float uExpo, uBloom, uRush, uTime, uFade; uniform vec2 uFocus, uFull;
 vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main(){
   vec2 q = vUv - uFocus; float asp = uFull.x / uFull.y, e = smoothstep(0.12, 0.75, length(q * vec2(asp, 1.0)));
   vec3 c = vec3(0.0); float n = h(gl_FragCoord.xy + uTime);
-  if (uRush > 0.004){ for (int i = 0; i < 9; i++) c += texture(uT, vUv - q * uRush * e * (float(i) + n) / 9.0).rgb; c /= 9.0; } else c = texture(uT, vUv).rgb;
-  c += texture(uB, vUv).rgb * uBloom; c *= uExpo;
+  if (uRush > 0.004){ for (int i = 0; i < 9; i++) c += texture(uT, vUv - q * uRush * e * (float(i) + n) / 9.0).rgb; c /= 9.0; } else {
+    // the light paths are traced small and drawn large: put back the edge contrast that loses, held inside the local range so nothing rings
+    vec2 px = 1.6 / uFull; c = texture(uT, vUv).rgb; vec3 n1 = texture(uT, vUv + vec2(0.0, px.y)).rgb, s1 = texture(uT, vUv - vec2(0.0, px.y)).rgb, e1 = texture(uT, vUv + vec2(px.x, 0.0)).rgb, w1 = texture(uT, vUv - vec2(px.x, 0.0)).rgb;
+    vec3 lo = min(c, min(min(n1, s1), min(e1, w1))), hi = max(c, max(max(n1, s1), max(e1, w1))); c = clamp(c + (c - (n1 + s1 + e1 + w1) * 0.25) * 1.1, lo, hi); }
+  // glare: a tight glow, then the widest one as a cool veil over everything, the shadow included, the way a real lens fails
+  vec3 wide = texture(uW, vUv).rgb; c += texture(uB, vUv).rgb * vec3(1.08, 0.95, 0.84) * uBloom * 0.85 + mix(wide, vec3(dot(wide, vec3(0.333))) * vec3(0.74, 0.94, 1.22), 0.9) * uBloom * 0.95;
+  // the iris: metered from the widest glow. Far off it opens and the thin gas shines; close in it stops down and the threads come back
+  float m = 0.0; for (int i = 0; i < 9; i++) m += dot(texture(uW, vec2(float(i % 3), float(i / 3)) * 0.36 + 0.14).rgb, vec3(0.2126, 0.7152, 0.0722)); m /= 9.0;
+  c *= uExpo * clamp(1.75 / (0.70 + m * 0.50 + m * m * 0.22), 0.07, 1.75);
   vec2 v = vUv - 0.5; c *= 1.0 - 0.34 * smoothstep(0.12, 0.62, dot(v, v) * 1.5);
   // film response: bright gas goes to cream and white instead of flat orange
-  float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = mix(c, vec3(l), smoothstep(2.0, 14.0, l) * 0.35);
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = mix(c, vec3(l) * vec3(1.04, 1.0, 0.93), smoothstep(2.0, 16.0, l) * 0.4);
   c = pow(aces(c * 0.82), vec3(1.0 / 2.2)) + (n - 0.5) * 0.016;
   o = vec4(c * uFade, 1.0); }`;
 
@@ -284,7 +305,7 @@ export class Gargantua {
     this.mR = mk(RESOLVE, { ...v, ...this.prev, uCur: T(), uHist: T(), uAux: T(), uRes: V2(), uKeep: F(0.88) });
     this.mC = mk(COMPOSE, { ...v, uN: this.uN, uTr: T(), uFront: T(), uAux: T(), uObj: T(), uFull: V2(), uObjOn: F() });
     this.mD = mk(DOWN, { uT: T(), uE: V2(), uFirst: F() }); this.mU = mk(UPS, { uT: T(), uB: T(), uE: V2(), uK: F(1) });
-    this.mF = mk(FINAL, { uT: T(), uB: T(), uExpo: F(1), uBloom: F(0.55), uRush: F(), uTime: F(), uFade: F(1), uFocus: { value: new THREE.Vector2(0.5, 0.5) }, uFull: V2() });
+    this.mF = mk(FINAL, { uT: T(), uB: T(), uW: T(), uExpo: F(1), uBloom: F(0.55), uRush: F(), uTime: F(), uFade: F(1), uFocus: { value: new THREE.Vector2(0.5, 0.5) }, uFull: V2() });
   }
   pass(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.sc, this.oc); }
   sizeTrace(w, h) {
@@ -332,7 +353,7 @@ export class Gargantua {
     for (let i = 0; i < n; i++) { d.uT.value = src.texture; d.uE.value.set(1 / src.width, 1 / src.height); d.uFirst.value = i ? 0 : 1; this.pass(this.mD, this.bl[i]); src = this.bl[i]; }
     const u = this.mU.uniforms; let up = this.bl[n - 1];
     for (let i = n - 2; i >= 0; i--) { u.uT.value = up.texture; u.uB.value = this.bl[i].texture; u.uE.value.set(1 / up.width, 1 / up.height); u.uK.value = 0.9; this.pass(this.mU, this.bu[i]); up = this.bu[i]; }
-    const f = this.mF.uniforms; f.uT.value = this.full.texture; f.uB.value = up.texture; f.uExpo.value = o.expo ?? 1; f.uBloom.value = o.bloom ?? 0.12; f.uRush.value = o.rush || 0; f.uFade.value = o.fade ?? 1; f.uTime.value = (o.time || 0) % 10; f.uFull.value.set(W, H);
+    const f = this.mF.uniforms; f.uT.value = this.full.texture; f.uB.value = up.texture; f.uW.value = this.bu[n - 3].texture; f.uExpo.value = o.expo ?? 1; f.uBloom.value = o.bloom ?? 0.17; f.uRush.value = o.rush || 0; f.uFade.value = o.fade ?? 1; f.uTime.value = (o.time || 0) % 10; f.uFull.value.set(W, H);
     if (o.focus) f.uFocus.value.set(o.focus[0], o.focus[1]);
     this.pass(this.mF, null); r.autoClear = ac;
   }
