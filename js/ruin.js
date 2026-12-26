@@ -5,12 +5,13 @@
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry } from './util.js';
+import { noiseTex } from './ground.js';
 import { safeBump, rockGeo, rockMat, rockAlbedo, rockBump } from './rock.js';
 
 // ---------- the bites: x, y, z, radius. Positive radius: everything above is gone too. Negative: a hole in the wall. ----------
 export const BITES = [
-  [22, 25, -21, 9], [34, 25, -20, 7], [59, 23, -21, 6], [89, 31, -21, 14], [68, 22, -18, -6.5], [106, 23, -20, 10], [141, 33, -20, 12], [120, 15, -18, -5],
-  [14, 22, 21, 9], [59, 31, 22, 12], [32, 34, 21, 6], [75, 15, 18, -7], [91, 24, 23, 10], [112, 20, 21, 11], [139, 37, 21, 13], [152, 20, 18, -6.5],
+  [22, 24, -21, 9], [34, 25, -20, 7], [59, 23, -21, 6], [89, 29, -21, 13], [68, 14, -18, -5.5], [106, 21, -20, 9], [141, 25, -20, 11], [120, 14, -18, -4.5],
+  [14, 22, 21, 9], [59, 24, 22, 11], [32, 22, 21, 6], [75, 13, 18, -5.5], [91, 19, 23, 9], [112, 19, 21, 10], [139, 21, 21, 11], [152, 14, 18, -5],
 ];
 const N = BITES.length;
 export const RUIN_GLSL = `
@@ -156,25 +157,25 @@ export function ashy(mat, k = 0.6, col = [0.17, 0.162, 0.153]) {
 export function roadMaterial(crackTex) {
   const L = new THREE.TextureLoader(), T = (f, s) => { const t = L.load(new URL('../tex/' + f, import.meta.url).href); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; if (s) t.colorSpace = THREE.SRGBColorSpace; return t; };
   const m = new THREE.MeshStandardMaterial({ map: T('asph_c.jpg', true), roughness: 1, metalness: 0 });
-  const U = { uAR: { value: T('asph_r.jpg') }, uCr: { value: crackTex } };
+  const U = { uAR: { value: T('asph_r.jpg') }, uCr: { value: crackTex }, uNT: { value: noiseTex() } };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = 'varying vec3 vGW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vGW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = `varying vec3 vGW; uniform sampler2D uAR, uCr; float gWet, gAsh;
-      float gn(vec2 p){ return texture2D(uAR, p).r; }\n` + sh.fragmentShader
+    sh.fragmentShader = `varying vec3 vGW; uniform sampler2D uAR, uCr, uNT; float gWet, gAsh;
+      float gn(vec2 p){ return texture2D(uAR, p).r; } float gs(vec2 p){ return 0.30 + 0.62 * texture2D(uNT, p).r; }\n` + sh.fragmentShader
       .replace('#include <map_fragment>', `
-        vec2 gp = vGW.xz; vec3 a1 = texture2D(map, gp * 0.31).rgb, a2 = texture2D(map, gp.yx * 0.083 + 0.37).rgb;
+        vec2 gp = vGW.xz; vec3 a1 = texture2D(map, gp * 0.31).rgb, a2 = texture2D(map, gp.yx * 0.083 + 0.37, 3.6).rgb;
         float big = smoothstep(0.3, 0.75, gn(gp * 0.011) * 0.6 + gn(gp.yx * 0.027 + 0.2) * 0.5);
         vec3 al = a1 * (0.45 + 1.1 * a2.g / 0.35) * 0.62;
         vec3 cr = texture2D(uCr, gp / 13.0).rgb; al *= mix(0.55, 1.0, smoothstep(0.004, 0.022, cr.g));
         float edge = smoothstep(9.5, 14.0, abs(gp.y)) * step(gp.x, 162.0);
-        float dr = gn(gp * vec2(0.019, 0.047)) * 0.7 + gn(gp * vec2(0.09, 0.21) + 0.5) * 0.45;
+        float dr = gs(gp * vec2(0.019, 0.047)) * 0.7 + gs(gp * vec2(0.09, 0.21) + 0.5) * 0.45;
         gAsh = clamp(smoothstep(0.74, 1.12, dr + edge * 0.30) * 0.8 + 0.05, 0.0, 0.8);
-        gWet = smoothstep(0.60, 0.70, gn(gp * 0.0171 + 0.61) * 0.75 + gn(gp * 0.061) * 0.3 - gAsh * 0.25) * (1.0 - edge) * 0.9;
+        gWet = smoothstep(0.60, 0.70, gs(gp * 0.0171 + 0.61) * 0.75 + gs(gp * 0.061) * 0.3 - gAsh * 0.25) * (1.0 - edge) * 0.9;
         al = mix(al, vec3(0.135, 0.127, 0.12) * (0.55 + 0.75 * a1.g / 0.3), gAsh);
         diffuseColor.rgb *= al * mix(1.0, 0.42, gWet) * (0.8 + 0.35 * big);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(0.62 + 0.35 * gn(vGW.xz * 0.31), 0.97, gAsh), 0.22, gWet);')
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular = min(reflectedLight.directSpecular * 0.3, vec3(0.55));')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular = min(reflectedLight.directSpecular * 0.24, vec3(0.42));')
       .replace('#include <normal_fragment_maps>', `
         { float hw = (1.0 - gWet) * clamp(1.6 - length(vViewPosition) * 0.035, 0.0, 1.0);
           float e = 0.012; vec2 q = vGW.xz * 0.31; float h0 = texture2D(map, q).g, hx = texture2D(map, q + vec2(e * 0.31, 0.0)).g, hz = texture2D(map, q + vec2(0.0, e * 0.31)).g;
@@ -191,15 +192,16 @@ export function buildInteriors(root, blocks) {
   // the masonry has a thickness: sheets of rubble core just behind each face, seen only in the broken edge
   const cores = [];
   for (const b of blocks) for (let k = 1; k <= 5; k++) {
-    const o = k * 0.085, W = b.x1 - b.x0 - 2 * o, H = b.floors * 3.6, sg = b.side === 'N' ? -1 : 1, y = b.from + H / 2 + 0.3, zm = b.zFace + sg * b.depth / 2;
+    const o = k * 0.085, W = b.x1 - b.x0 - 2 * o, H = b.top ? b.top - b.from - 0.3 : b.floors * 3.6, sg = b.side === 'N' ? -1 : 1, y = b.from + H / 2 + 0.3, zm = b.zFace + sg * b.depth / 2;
     const f = new THREE.PlaneGeometry(W, H + 0.6); f.rotateY(b.side === 'N' ? 0 : Math.PI); f.translate((b.x0 + b.x1) / 2, y, b.zFace + sg * o); cores.push(f);
     for (const e of [-1, 1]) { const g = new THREE.PlaneGeometry(b.depth - 2 * o, H + 0.6); g.rotateY(e * Math.PI / 2); g.translate(e < 0 ? b.x0 + o : b.x1 - o, y, zm); cores.push(g); }
   }
   for (const b of blocks) {
     const W = b.x1 - b.x0, xm = (b.x0 + b.x1) / 2, sg = b.side === 'N' ? -1 : 1, zm = b.zFace + sg * b.depth / 2;
-    for (let f = 0; f <= b.floors; f++) for (const dy of [-0.13, -0.04, 0.05, 0.14, 0.21]) sheet(slabs, W - 0.5, b.depth - 0.5, xm, b.from + f * 3.6 + dy, zm);
-    for (let x = b.x0 + 5 + R() * 2; x < b.x1 - 3; x += 5 + R() * 3) G(walls, 0.18, b.floors * 3.6, b.depth - 0.7, x, b.from + b.floors * 1.8, zm);
-    G(walls, W - 0.7, b.floors * 3.6, 0.18, xm, b.from + b.floors * 1.8, b.zFace + sg * 6.5);
+    const lv = b.levels || Array.from({ length: b.floors + 1 }, (_, f) => b.from + f * 3.6), H = b.top ? b.top - b.from : b.floors * 3.6;
+    lv.forEach((y, f) => { for (const dy of b.levels && !f ? [0] : [-0.13, -0.04, 0.05, 0.14, 0.21]) sheet(slabs, W - 0.5, b.depth - 0.5, xm, y + dy, zm); });
+    for (let x = b.x0 + 5 + R() * 2; x < b.x1 - 3; x += 5 + R() * 3) G(walls, 0.18, H, b.depth - (b.levels ? 2.6 : 0.7), x, b.from + H / 2, zm + (b.levels ? sg * 0.95 : 0));
+    G(walls, W - 0.7, H, 0.18, xm, b.from + H / 2, b.zFace + sg * 6.5);
   }
   const sm = new THREE.MeshStandardMaterial({ color: 0xb0aaa0, map: rockAlbedo(), roughness: 0.95 });
   const wm = new THREE.MeshStandardMaterial({ color: 0xc2ae92, roughness: 0.95 });
@@ -236,6 +238,10 @@ export function buildRubble(root, heaps, { clear, scatter = 420 }) {
   for (let i = 0; i < scatter; i++) { const x = rr(-22, 158), z = (R() < 0.6 ? (R() < 0.5 ? -1 : 1) * (17.5 - Math.pow(R(), 2) * 12) : rr(-17, 17)); if (clear(x, z)) continue; const k = 0.07 + Math.pow(R(), 4) * 0.75; put(lists[(R() * 3) | 0], x, k * 0.1, z, k, 0.35); }
   const mm = new THREE.Mesh(mergeGeometries(mounds), conc); mm.receiveShadow = mm.castShadow = true; root.add(mm);
   lists.forEach((l, i) => { const im = new THREE.InstancedMesh(geos[i], conc, l.length); l.forEach((x, j) => im.setMatrixAt(j, x)); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; root.add(im); });
+  { const n = 1500, bg = new THREE.BoxGeometry(0.215, 0.068, 0.10), bm = new THREE.MeshStandardMaterial({ color: 0xffffff, map: rockAlbedo(), bumpMap: rockBump(), bumpScale: 1.5, roughness: 0.95 }), im = new THREE.InstancedMesh(bg, bm, n), col = new THREE.Color(); let i = 0;
+    while (i < n) { const [hx, hz, r, h] = heaps[(R() * heaps.length) | 0], a = rr(0, 6.3), d = r * (0.35 + Math.pow(R(), 1.6) * 1.25), x = hx + Math.cos(a) * d, z = hz + Math.sin(a) * d; const dd = d / r, f = Math.max(0, 1 - dd * dd * 0.72), y = Math.max(0, h * f * f * 0.86 - 0.05); if (clear(x, z)) { i++; continue; } e.set(R() < 0.6 ? rr(-0.15, 0.15) : rr(-1.4, 1.4), rr(0, 6.3), rr(-0.3, 0.3)); const k = R() < 0.25 ? 0.55 : 1;
+      im.setMatrixAt(i, m4.compose(p.set(x, y + 0.04 + (Math.abs(z) > 14 && Math.abs(z) < 18.6 && x < 160 ? 0.14 : 0), z), q.setFromEuler(e), s.set(k, 1, 1))); const v = rr(0.6, 1.15), red = R() < 0.62; im.setColorAt(i, red ? col.setRGB(0.52 * v, 0.24 * v, 0.17 * v) : col.setRGB(0.52 * v, 0.48 * v, 0.42 * v)); i++; }
+    im.castShadow = im.receiveShadow = true; im.frustumCulled = false; root.add(im); }
   const curve = new THREE.CatmullRomCurve3([[0, 0, 0], [0.05, 0.5, 0.02], [0.25, 0.95, -0.05], [0.6, 1.2, 0.08]].map((v) => new THREE.Vector3(...v)));
   const bi = new THREE.InstancedMesh(new THREE.TubeGeometry(curve, 8, 0.012, 4), new THREE.MeshStandardMaterial({ color: 0x5a3322, roughness: 0.85, metalness: 0.4 }), bars.length); bars.forEach((x, j) => bi.setMatrixAt(j, x)); bi.castShadow = true; bi.frustumCulled = false; root.add(bi);
 }
@@ -273,6 +279,22 @@ export async function loadCars() {
   return (carGeo = out);
 }
 export const haveCars = () => !!carGeo;
+// what a street does to paint: shut lines, road dirt thrown up behind the wheels, dried drips, chips along the sills
+function carPaint() {
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.38, metalness: 0.5 });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uCN = { value: noiseTex() };
+    sh.vertexShader = 'varying vec3 vCP, vCN; varying float vCI;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCP = position; vCN = normal; vCI = fract(dot(instanceMatrix[3].xyz, vec3(0.37, 0.11, 0.73)));');
+    sh.fragmentShader = 'varying vec3 vCP, vCN; varying float vCI; uniform sampler2D uCN; float carD;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { vec2 q = vec2(vCP.x + vCI * 7.0, vCP.y); float a = texture2D(uCN, q * 0.9).r, b = texture2D(uCN, q * vec2(2.6, 0.22) + 0.3).g, c = texture2D(uCN, vCP.xz * 1.7 + vCI).r, side = smoothstep(0.35, 0.7, abs(vCN.z));
+        float seam = 0.0, w = fwidth(vCP.x) + 0.003; float x1 = vCP.x - 0.86 - 0.16 * smoothstep(0.85, 0.35, vCP.y), x2 = vCP.x + 0.42 + 0.20 * smoothstep(0.80, 0.4, vCP.y); float band = step(0.30, vCP.y) * step(vCP.y, 0.95);
+        seam = max(smoothstep(w * 1.6, w * 0.6, abs(x1)), smoothstep(w * 1.6, w * 0.6, abs(x2))) * band * side; seam = max(seam, smoothstep(w * 1.6, w * 0.6, abs(vCP.y - 0.30)) * side * step(-0.62, vCP.x) * step(vCP.x, 1.02));
+        diffuseColor.rgb *= 1.0 - 0.85 * seam; float low = smoothstep(0.85, 0.22, vCP.y + (a - 0.5) * 0.5); carD = clamp(low * 0.75 + smoothstep(0.55, 0.85, b) * 0.35 * side + smoothstep(0.45, 0.8, c) * 0.35 * (1.0 - side), 0.0, 0.9);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.105, 0.088, 0.070) * (0.7 + 0.6 * a), carD); }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.92, carD);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor *= 1.0 - carD;');
+  };
+  m.customProgramCacheKey = () => 'carpaint'; return m;
+}
 export function createCars(root) {
   const L = { live: [], burnt: [], lit: [], col: [], }, S = (o) => new THREE.MeshStandardMaterial(o);
   return {
@@ -281,7 +303,7 @@ export function createCars(root) {
       const mk = (g, mat, l, cols, sh = true) => { if (!l.length) return; const im = new THREE.InstancedMesh(g, mat, l.length); l.forEach((m, i) => { im.setMatrixAt(i, m); if (cols) im.setColorAt(i, cols[i]); }); im.castShadow = sh; im.receiveShadow = true; im.frustumCulled = false; root.add(im); };
       const rust = S({ color: 0x6b4a38, map: rockAlbedo(), roughness: 0.95, metalness: 0.15 }), char = S({ color: 0x15120f, roughness: 1 });
       const tri = rockMat(0x5a3f30, 0x77716a, { bumpScale: 0.6 });
-      mk(carGeo.paint, ashy(S({ color: 0xffffff, roughness: 0.34, metalness: 0.45 }), 0.5), L.live, L.col);
+      mk(carGeo.paint, ashy(carPaint(), 0.62), L.live, L.col);
       mk(carGeo.glass, ashy(S({ color: 0x0b0f13, roughness: 0.05, metalness: 0.5 }), 0.55), L.live, null, false);
       mk(carGeo.dark, S({ color: 0x141414, roughness: 0.8 }), L.live, null, false); mk(carGeo.rim, S({ color: 0x3f4144, roughness: 0.5, metalness: 0.7 }), L.live, null, false);
       mk(carGeo.head, S({ color: 0x8a8d90, roughness: 0.2 }), L.live, null, false); mk(carGeo.tail, S({ color: 0x3a0a08, roughness: 0.3 }), L.live, null, false);

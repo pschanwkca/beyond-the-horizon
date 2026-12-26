@@ -4,16 +4,39 @@ A physics-based, half sci-fi space exploration game that runs in the browser (Th
 
 **Play:** https://pschanwkca.github.io/beyond-the-horizon/
 
-## What's in it (v0.18)
+## What's in it (v0.20)
 
-- **The real Solar System:** take off from whichever launch site has daylight right now and fly to 17 worlds at true size and distance, placed by JPL orbital elements for today's date. Real maps, real sky (18,850 Hipparcos stars), eclipses, ring shadows, 51 files to unlock with sources, and Mars can be landed on.
-- **Down to Earth:** from orbit, fly low over Lower Manhattan (773 real buildings), San Francisco (real terrain, Golden Gate Bridge) and Mount Fuji (real terrain), each at three stages of the end. The last sea level, +70 m, is the USGS figure for all ice melted.
-- **Prologue:** a ruined masonry street under meteor fire, the spacesuit shop, the NASA lab and the RJ-7 rocket pack. Free flight from the street, over the burning coast and up through layered cloud to 100 km, then Earth is drawn out into a stream toward the hole.
-- **Voyage:** the Morning Star's bridge, a weightless flip at the midpoint, orbit insertion and Mars in the floor window.
-- **Mars:** a seamless descent from orbit to Lyra's station, then on foot through Jezero crater and a lava tube. Souls-like fights against three creatures that talk, and the first Builders' shard with its star-map record.
-- **Along the horizon:** a flight through the disc of the hole at the galaxy's centre. Five beacons, and two clocks that drift apart by the real formula.
+**The story**
 
-Desktop: WASD, mouse, Space, Shift, E. Phones in landscape get on-screen controls.
+1. **Prologue, Earth, 3385.** A ruined masonry street under meteor fire, the spacesuit shop, the NASA lab, the RJ-7 rocket pack. Free flight over the burning coast and up through the clouds to 100 km, then Earth is drawn out into a stream toward the hole.
+2. **Chapter 1, Mars.** The Morning Star's bridge, a weightless flip at the midpoint, orbit, a seamless descent to Lyra's station, then on foot through Jezero crater and a lava tube. What lives there is met, not hunted: stand still, let it look at you, knock the rhythm back.
+3. **Chapter 2, eight relay masts.** Lyra left one on each of eight worlds. Fall from space to the ground on every one of them, walk, listen, find out who is answering.
+4. **Epilogue, home.** The Earth that is gone, one morning, from first light to sunrise.
+
+**The worlds.** Each is one unbroken fall from orbit to your boots, on real relief where spacecraft have measured it, under the sky that is really there on that date, with its own gravity, air, sound and way of walking:
+
+| World | Place | What is different |
+|---|---|---|
+| Moon | Hadley Rille, Apollo 15 | 0.17 g, long bounding steps, no air: the sky is silent |
+| Mercury | the terminator, where MESSENGER came down | a Sun three times wider, black sky at noon, the edge of day at walking pace |
+| Venus | Phoebe, Venera 13 | 92 bar, 462 °C, you sink through clear orange gloom |
+| Io | Loki Patera | a lava lake, sulphur frost, Jupiter filling the sky |
+| Europa | Conamara chaos, then the ocean under it | ice blocks, a shaft, and dark water |
+| Enceladus | Damascus Sulcus | 0.01 g: a jump lasts most of a minute beside the jets |
+| Titan | Huygens' river bed, then Kraken Mare | thick air: you fall slowly, and there is a sea |
+| Triton | the Hili plume, south cap | nitrogen geysers under a small blue Neptune |
+| Mars | Victoria crater, Opportunity | 0.38 g, dust-coloured sky, blue light round a low Sun |
+
+**Also**
+
+- **First person** everywhere (key B, or the button under the clocks): inside the helmet, with breath, scratches and sunlight on the glass.
+- **People move the way people move:** walk, jog, run, swim, talk and getting up are recorded human motion, with each foot placed on the real ground under it. In low gravity the stride turns into a lope.
+- **An original score and sound set**, all grown from one knock on a door. No samples from anywhere.
+- **The real Solar System:** take off from whichever launch site has daylight right now and fly to 17 worlds at true size and distance, placed by JPL orbital elements for today's date. 51 files to unlock, with sources.
+- **Down to Earth:** fly low over Lower Manhattan (773 real buildings), San Francisco and Mount Fuji, each at three stages of the end.
+- **Along the horizon:** a flight through the disc of the hole at the galaxy's centre, with two clocks that drift apart by the real formula.
+
+Desktop: WASD, mouse, Space, Shift, E, B for first person. Phones get on-screen controls; landscape is best.
 
 ## Running it locally
 
@@ -34,8 +57,15 @@ Three.js r160 loads from jsDelivr through the import map in `index.html`.
 | `js/city.js`, `js/classic.js`, `js/nasa.js` | Earth street, shop, launch site |
 | `js/flight.js`, `js/meteors.js`, `js/finale.js` | Ascent, meteors, Earth's destruction |
 | `js/ship.js`, `js/voyage.js` | The Morning Star and the trip to Mars |
-| `js/mars.js`, `js/explore.js`, `js/cave.js` | Mars landing, exploration, the lava tube |
-| `js/combat.js`, `js/creatures.js` | Souls-like combat and the three creatures |
+| `js/mars.js`, `js/explore.js`, `js/cave.js` | Chapter 1: landing, the station, Jezero, the lava tube |
+| `js/creatures.js`, `js/combat.js` | What lives on Mars: how it decides whether you are a friend, and what happens if you strike first |
+| `js/world/` | The eight worlds and home. `world.js` runs a visit, `terrain.js` is the ground, `sites.js` the places and their numbers, `play.js` what happens there, `home.js` the epilogue |
+| `js/motion.js`, `mdl/motion.bin` | Recorded human motion on the hero's skeleton, low-gravity stride, feet on real ground |
+| `js/eye.js` | First person and the helmet glass |
+| `js/music.js`, `snd/` | Score, sounds, the ship AI's voice |
+| `data/tiles/` | Height maps and seamless ground tiles |
+| `kit/` | The parts of this that other games can use, and how |
+| `docs/HANDOFF.md` | Everything needed to carry on with the project somewhere else |
 | `js/gargantua.js`, `js/flyby.js` | The traced black hole (every scene uses it) and the horizon flight |
 | `js/player.js` | The hero: model, suit, animation, movement |
 | `js/rock.js`, `js/env.js`, `js/earth.js`, `js/doomsky.js` | Shared rock, lighting, Earth and sky |

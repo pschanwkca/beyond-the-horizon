@@ -8,7 +8,8 @@
 // bounce and cool, a scorched crater with a molten centre, and the rock itself, embedded and glowing as it cools.
 import * as THREE from 'three';
 import { audio } from './audio.js';
-import { rockGeo, rockCracks } from './rock.js';
+import { rockGeo, rockCracks, rockAlbedo, rockBump } from './rock.js';
+import { mulberry } from './util.js';
 import { makeSmoke } from './fx.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -36,7 +37,7 @@ const trailMat = new THREE.ShaderMaterial({
 
 // a stone heated on the face it's falling toward: white at the stagnation point, orange round it, dark behind
 function headMat() {
-  const m = new THREE.MeshStandardMaterial({ color: 0x2a231e, roughness: 0.94, fog: false, flatShading: true, emissive: 0xff5a14, emissiveMap: rockCracks(), emissiveIntensity: 1.6, bumpMap: rockCracks(), bumpScale: -1.5 });
+  const m = new THREE.MeshStandardMaterial({ color: 0x4a4038, map: rockAlbedo(), roughness: 0.94, fog: false, emissive: 0xff4a10, emissiveMap: rockCracks(), emissiveIntensity: 1.3, bumpMap: rockBump(), bumpScale: 3 });
   const uDir = { value: new THREE.Vector3(0, 1, 0) }, uHeat = { value: 1 };
   m.userData = { uDir, uHeat };
   m.onBeforeCompile = (sh) => {
@@ -56,43 +57,41 @@ export function createMeteors(scene, { sparks, fires, smoke, floorAt }) {
   trailSmoke.material.uniforms.uLit.value.set(0x6a4232);
   const live = [];
   const trailGeo = new THREE.CylinderGeometry(1, 0.12, 1, 14, 1, true).translate(0, -0.5, 0);   // head at the top, tail behind
-  const heads = [rockGeo(11, { detail: 2, sharp: 0.9 }), rockGeo(23, { detail: 2, flat: 0.5 }), rockGeo(37, { detail: 2, sharp: 0.4 })];
-  const fragGeo = rockGeo(51, { detail: 0, sharp: 1 });
+  const heads = [rockGeo(11, { detail: 4, sharp: 0.9 }), rockGeo(23, { detail: 4, flat: 0.5 }), rockGeo(37, { detail: 4, sharp: 0.4 })];
+  const fragGeo = rockGeo(51, { detail: 1, sharp: 1 });
 
   // ---------- textures: soft glow, telegraph, crater ----------
   const tex = (S, draw) => { const c = document.createElement('canvas'); c.width = c.height = S; draw(c.getContext('2d'), S); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
   const glowTex = tex(64, (g, S) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,236,200,1)'); gr.addColorStop(0.22, 'rgba(255,150,70,.6)'); gr.addColorStop(1, 'rgba(255,80,20,0)'); g.fillStyle = gr; g.fillRect(0, 0, S, S); });
   // a fresh crater in asphalt reads by its ejecta: a black, glassy pit, a rim of pale pulverised rock and road dust, rays of debris
-  const craterTex = tex(512, (g, S) => {
-    const c = S / 2, r = Math.random;
-    let gr = g.createRadialGradient(c, c, 0, c, c, c);
-    gr.addColorStop(0, 'rgba(4,3,2,1)'); gr.addColorStop(0.3, 'rgba(10,8,6,0.97)'); gr.addColorStop(0.4, 'rgba(60,52,44,0.9)');
-    gr.addColorStop(0.5, 'rgba(158,144,126,0.9)'); gr.addColorStop(0.6, 'rgba(128,116,102,0.6)'); gr.addColorStop(0.8, 'rgba(110,100,88,0.18)'); gr.addColorStop(1, 'rgba(100,90,80,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, S, S);
-    for (let i = 0; i < 40; i++) {                                                              // ejecta rays
-      const a = r() * 6.28, L = c * (0.55 + r() * 0.45), w = 3 + r() * 9;
-      const lg = g.createLinearGradient(c + Math.cos(a) * c * 0.45, c + Math.sin(a) * c * 0.45, c + Math.cos(a) * L, c + Math.sin(a) * L);
-      lg.addColorStop(0, 'rgba(165,150,130,0.55)'); lg.addColorStop(1, 'rgba(165,150,130,0)');
-      g.strokeStyle = lg; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(c + Math.cos(a) * c * 0.45, c + Math.sin(a) * c * 0.45); g.lineTo(c + Math.cos(a) * L, c + Math.sin(a) * L); g.stroke();
+  // both pictures come out of one field: noise, and fractures that run outward from the hit, forking and dying away
+  const scar = (() => {
+    const S = 384, rr = mulberry(777), P = 64, L = new Float32Array(P * P).map(() => rr()), vn = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), f = x - xi, h = y - yi, u = f * f * (3 - 2 * f), v = h * h * (3 - 2 * h), q = (a, b) => L[((b % P) + P) % P * P + ((a % P) + P) % P]; return (q(xi, yi) * (1 - u) + q(xi + 1, yi) * u) * (1 - v) + (q(xi, yi + 1) * (1 - u) + q(xi + 1, yi + 1) * u) * v; }, fb = (x, y) => vn(x, y) * 0.5 + vn(x * 2.1 + 5, y * 2.1) * 0.27 + vn(x * 4.3, y * 4.3 + 9) * 0.15 + vn(x * 9.1 + 3, y * 9.1) * 0.08;
+    const jit = Array.from({ length: 31 * 24 }, () => [rr(), rr()]), crack = (x, y, d, a) => { const wx = x + (fb(x * 3, y * 3) - 0.5) * 0.30, wy = y + (fb(x * 3 + 20, y * 3) - 0.5) * 0.30, dd = Math.hypot(wx, wy), aa = Math.atan2(wy, wx), M = 19, u = (aa / 6.2831853 + 0.5) * M, v = Math.log(dd + 0.02) * 2.6 + 12, iu = Math.floor(u), iv = Math.floor(v); let d1 = 9, d2 = 9; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const k = jit[(((iv + j) % 24 + 24) % 24) * 31 + ((iu + i) % M + M) % M], dx = iu + i + k[0] - u, dy = (iv + j + k[1] - v) * 1.6, q = Math.hypot(dx, dy); if (q < d1) { d2 = d1; d1 = q; } else if (q < d2) d2 = q; } return d2 - d1; };
+    const A = new Uint8ClampedArray(S * S * 4), B = new Uint8ClampedArray(S * S * 4);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const X = (x + 0.5) / S * 2 - 1, Y = (y + 0.5) / S * 2 - 1, d = Math.hypot(X, Y), a = Math.atan2(Y, X), n = fb(X * 6 + 30, Y * 6 + 30), n2 = fb(X * 22, Y * 22), i = (y * S + x) * 4;
+      const ray = fb(Math.cos(a) * 5 + 40, Math.sin(a) * 5 + 40), r1 = d + (n - 0.5) * 0.16, pit = Math.max(0, Math.min(1, (0.36 - r1) / 0.08)), rim = Math.exp(-(((r1 - 0.46) / 0.10) ** 2)), ej = Math.max(0, 1 - (d - 0.42) / (0.18 + 0.75 * Math.max(0, ray - 0.32))) * (d > 0.4 ? 1 : 0) * (0.45 + 0.75 * n2), e = crack(X, Y, d, a), cw = (0.050 * Math.max(0, 1 - d * 1.05) + 0.004) * (0.5 + n), cr = Math.max(0, 1 - e / (cw * 6)) * (d < 0.98 ? 1 : 0);
+      const pale = Math.min(1, rim * 0.8 + ej * 0.55), dark = Math.max(pit, cr * 0.95), g = (pit > 0.5 ? 7 : 0) + (66 + 70 * n2) * pale; const k = 1 - dark * 0.93; A[i] = g * k * 1.02 + 6; A[i + 1] = g * k * 0.93 + 5; A[i + 2] = g * k * 0.82 + 4; A[i + 3] = 255 * Math.min(1, Math.max(pit, pale * 0.9, cr * 0.9)) * Math.min(1, (1 - d) * 7);
+      const ho = Math.max(0, 1 - d / 0.95), gl = Math.min(1, Math.max(0, 1 - e / (cw * 10 + 0.05)) ** 2 * ho * 1.6 + Math.max(0, 1 - d / 0.42) ** 1.5 * (0.35 + 0.9 * n)); B[i] = 255 * Math.min(1, gl * 1.5); B[i + 1] = 255 * Math.min(1, gl * gl * 0.75); B[i + 2] = 255 * Math.min(1, gl * gl * gl * 0.30); B[i + 3] = 255 * Math.min(1, gl * 1.4);
     }
-    g.strokeStyle = 'rgba(0,0,0,0.85)'; g.lineCap = 'round';                                     // fractures through the road
-    for (let i = 0; i < 16; i++) { let a = r() * 6.28, d = c * 0.32; g.lineWidth = 1 + r() * 2.5; g.beginPath(); g.moveTo(c + Math.cos(a) * d, c + Math.sin(a) * d); for (let k = 0; k < 8; k++) { a += (r() - 0.5) * 0.3; d += c * (0.05 + r() * 0.05); g.lineTo(c + Math.cos(a) * d, c + Math.sin(a) * d); } g.stroke(); }
-    for (let i = 0; i < 220; i++) { const a = r() * 6.28, d = c * (0.35 + r() * 0.6); g.fillStyle = r() < 0.6 ? `rgba(20,16,12,${0.5 + r() * 0.4})` : `rgba(190,176,158,${0.4 + r() * 0.4})`; g.fillRect(c + Math.cos(a) * d, c + Math.sin(a) * d, 2 + r() * 5, 2 + r() * 4); }
-  });
+    return [A, B].map((d) => tex(S, (g) => g.putImageData(new ImageData(d, S, S), 0, 0)));
+  })();
+  const craterTex = scar[0], moltenTex = scar[1];
   // broken slabs of road heaved up round the rim
   // irregular: a few big plates heaved steeply, smaller ones flipped further out, gaps where the road just cracked
+  // each is a piece of road: broken outline, a skin of asphalt on top, pale broken aggregate at the edges
+  const plate = (w, l, h) => { const r = Math.random, n = 6 + (r() * 4 | 0), sh = new THREE.Shape(); for (let i = 0; i < n; i++) { const a = (i + r() * 0.6) / n * 6.2831853, k = 0.78 + r() * 0.34, x = Math.cos(a) * w * 0.5 * k, y = Math.sin(a) * l * 0.5 * k; i ? sh.lineTo(x, y) : sh.moveTo(x, y); } sh.closePath();
+    const g = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false, steps: 1 }).toNonIndexed(); g.rotateX(-Math.PI / 2); const p = g.attributes.position, nn = g.attributes.normal, uv = g.attributes.uv, c = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) { const top = nn.getY(i) > 0.5, j = Math.sin(p.getX(i) * 91.7 + p.getZ(i) * 53.3) * 0.5; p.setY(i, p.getY(i) + j * h * 0.22); p.setX(i, p.getX(i) + (p.getY(i) < h * 0.4 ? j * 0.05 : 0)); uv.setXY(i, (p.getX(i) + (top ? 0 : p.getY(i))) * 0.62, (p.getZ(i) + (top ? 0 : p.getY(i))) * 0.62); const k = top ? 0.42 : 1.15; c.set([k, k * 0.97, k * 0.92], i * 3); }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; };
   const slabGeo = () => { const parts = [], r = Math.random; let a = r() * 6.28;
-    while (a < 6.28 * 1.8) { a += 0.35 + r() * 0.9; if (r() < 0.2) continue;
-      const big = r() < 0.45, d = big ? 1.4 + r() * 0.4 : 2.0 + r() * 1.4, w = big ? 0.9 + r() * 0.9 : 0.25 + r() * 0.5, l = big ? 0.7 + r() * 0.6 : 0.2 + r() * 0.4;
-      const g = new THREE.BoxGeometry(w, big ? 0.16 : 0.1, l).toNonIndexed(); g.rotateZ((r() - 0.5) * 0.4); g.rotateX(-(big ? 0.4 + r() * 0.7 : r() * 1.4)); g.rotateY(-a + Math.PI / 2 + (r() - 0.5) * 0.6);
-      g.translate(Math.cos(a) * d, big ? 0.15 + r() * 0.15 : 0.06, Math.sin(a) * d); parts.push(g); }
+    while (a < 6.28 * 1.9) { a += 0.28 + r() * 0.7; if (r() < 0.15) continue;
+      const big = r() < 0.4, d = big ? 1.35 + r() * 0.45 : 1.9 + r() * 1.8, w = big ? 0.9 + r() * 0.9 : 0.2 + r() * 0.5, l = big ? 0.7 + r() * 0.6 : 0.16 + r() * 0.4;
+      const g = plate(w, l, big ? 0.13 + r() * 0.06 : 0.05 + r() * 0.06); g.rotateZ((r() - 0.5) * 0.4); g.rotateX(-(big ? 0.35 + r() * 0.6 : r() * 0.9)); g.rotateY(-a + Math.PI / 2 + (r() - 0.5) * 0.6);
+      g.translate(Math.cos(a) * d, big ? 0.10 + r() * 0.12 : 0.02, Math.sin(a) * d); g.computeVertexNormals(); parts.push(g); }
     return mergeGeometries(parts); };
-  const slabMat = new THREE.MeshStandardMaterial({ color: 0x4a4440, roughness: 0.95, flatShading: true });
-  const moltenTex = tex(256, (g, S) => {
-    const c = S / 2, r = Math.random, gr = g.createRadialGradient(c, c, 0, c, c, c); gr.addColorStop(0, 'rgba(255,200,120,1)'); gr.addColorStop(0.3, 'rgba(255,90,20,0.8)'); gr.addColorStop(1, 'rgba(120,20,0,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, S, S); g.strokeStyle = 'rgba(255,110,30,0.9)'; g.lineWidth = 2;
-    for (let i = 0; i < 14; i++) { let a = r() * 6.28, d = c * 0.15; g.beginPath(); g.moveTo(c + Math.cos(a) * d, c + Math.sin(a) * d); for (let k = 0; k < 6; k++) { a += (r() - 0.5) * 0.5; d += c * 0.12; g.lineTo(c + Math.cos(a) * d, c + Math.sin(a) * d); } g.stroke(); }
-  });
+  const slabMat = new THREE.MeshStandardMaterial({ color: 0x8a837a, map: rockAlbedo(), bumpMap: rockBump(), bumpScale: 1.6, roughness: 0.95, vertexColors: true });
   // the warning is the thing itself: the light of the fireball on the road, wide and faint while it is high, tight and fierce as it arrives.
   // It multiplies what is already there, so asphalt stays asphalt.
   const poolMat = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, polygonOffset: true, polygonOffsetFactor: -2,
@@ -115,9 +114,9 @@ export function createMeteors(scene, { sparks, fires, smoke, floorAt }) {
 
   // ---------- thrown fragments: one pool, instanced, heat carried in the instance colour ----------
   const FN = 120;
-  const fragMat = new THREE.MeshStandardMaterial({ color: 0x2e2620, roughness: 0.9, flatShading: true });
+  const fragMat = new THREE.MeshStandardMaterial({ color: 0x4a4038, map: rockAlbedo(), bumpMap: rockBump(), bumpScale: 2.5, roughness: 0.92 });
   fragMat.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance += vec3(1.0, 0.36, 0.08) * vColor.r * vColor.r * 3.5;\n#endif');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance += vec3(1.0, 0.30, 0.06) * vColor.r * vColor.r * 3.2 * (0.15 + 1.5 * texture2D(bumpMap, vBumpMapUv * 0.7).r);\n#endif');
   };
   const frags = new THREE.InstancedMesh(fragGeo, fragMat, FN); frags.castShadow = true; frags.frustumCulled = false; group.add(frags);
   const F = Array.from({ length: FN }, () => ({ on: false, p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Euler(), w: new THREE.Vector3(), s: 0.2, heat: 0, rest: false, t: 0 }));

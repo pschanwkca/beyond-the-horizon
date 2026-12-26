@@ -113,12 +113,17 @@ export function pebbleField(parent, heightAt, { cell = 16, reach = 3, per = 70, 
 
 // fused crust with fine fractures, white where hot: an emissive map for anything glowing from inside its cracks
 let _crack = null;
+// glowing fractures: the edges between cells of a warped mosaic, wide where they opened and closed where they did not
 export function rockCracks() {
   if (_crack) return _crack;
-  const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), r = mulberry(404);
-  g.fillStyle = '#000'; g.fillRect(0, 0, S, S); g.lineCap = 'round'; g.lineJoin = 'round';
-  const crack = (x, y, a, n, w, d) => { g.beginPath(); g.moveTo(x, y); for (let k = 0; k < n; k++) { a += (r() - 0.5) * 0.8; x += Math.cos(a) * 6; y += Math.sin(a) * 6; g.lineTo(x, y); if (d < 2 && r() < 0.14) crack(x, y, a + (r() < 0.5 ? 1 : -1) * (0.6 + r()), n / 2 | 0, w * 0.6, d + 1); } g.lineWidth = w; g.stroke(); };
-  g.shadowColor = '#fff'; g.shadowBlur = 6; g.strokeStyle = '#fff';
-  for (let i = 0; i < 12; i++) crack(r() * S, r() * S, r() * 6.28, 14 + r() * 16, 1.2 + r() * 1.6, 0);
-  _crack = new THREE.CanvasTexture(c); _crack.wrapS = _crack.wrapT = THREE.RepeatWrapping; return _crack;
+  const S = 256, N = 7, r = mulberry(404), px = [], py = []; for (let i = 0; i < N * N; i++) { px.push(r()); py.push(r()); }
+  const w = new Float32Array(S * S), tw = (x, y, k, p) => Math.sin((x * k + p) * 6.2831853) * Math.cos((y * k + p * 1.7) * 6.2831853);
+  const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), im = g.createImageData(S, S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const u = x / S, v = y / S, qx = (u + 0.030 * tw(u, v, 2, 0.3) + 0.014 * tw(u, v, 5, 0.7) + 0.006 * tw(u, v, 13, 0.1)) * N, qy = (v + 0.030 * tw(v, u, 2, 0.9) + 0.014 * tw(v, u, 5, 0.2) + 0.006 * tw(v, u, 13, 0.6)) * N, ix = Math.floor(qx), iy = Math.floor(qy); let d1 = 9, d2 = 9;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const a = ((iy + j) % N + N) % N * N + ((ix + i) % N + N) % N, dx = ix + i + px[a] - qx, dy = iy + j + py[a] - qy, d = Math.sqrt(dx * dx + dy * dy); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+    const open = 0.35 + 0.65 * (0.5 + 0.5 * tw(u, v, 3, 0.45)), e = d2 - d1; w[y * S + x] = Math.min(1, Math.max(0, 1 - e / (0.10 * open + 0.012)) ** 2 * open + Math.max(0, 1 - e / 0.45) ** 3 * 0.10 * open);
+  }
+  for (let i = 0; i < S * S; i++) { const k = w[i] * 255; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = k; im.data[i * 4 + 3] = 255; }
+  g.putImageData(im, 0, 0); _crack = new THREE.CanvasTexture(c); _crack.wrapS = _crack.wrapT = THREE.RepeatWrapping; _crack.anisotropy = 4; return _crack;
 }

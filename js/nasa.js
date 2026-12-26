@@ -301,7 +301,7 @@ export function buildNasa(root, { col, fireSpots, smokeSpots, updaters, signTex,
   });
   const rjSpot = new THREE.SpotLight(0xfff0dd, 220, 16, 0.38, 0.5, 2); rjSpot.position.set(216, 11, 2); rjSpot.target.position.set(216, 1, 0); rjSpot.castShadow = false; root.add(rjSpot, rjSpot.target);
   const beaconM = new THREE.MeshBasicMaterial({ color: 0xff2a1a });
-  const beacons = [[lx0 + 0.6, 7.8, -6], [lx0 + 0.6, 7.8, 6]].map(([x, y, z]) => { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.22, 12), beaconM); b.position.set(x, y, z); root.add(b); return b; });
+  const beacons = [[lx0 + 0.6, 7.8, -6], [lx0 + 0.6, 7.8, 6]].map(([x, y, z]) => { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.22, 12), beaconM); b.userData.live = true; b.position.set(x, y, z); root.add(b); return b; });
   const labRed = new THREE.PointLight(0xff3020, 30, 26, 2); labRed.position.set(206, 9, -11); root.add(labRed);
   updaters.push((dt, t) => { const k = Math.max(0, Math.sin(t * 4)); labRed.intensity = 10 + 30 * k; beacons.forEach((b) => (b.visible = k > 0.2)); });
   // dust hanging in the light that comes down through the hole
@@ -319,7 +319,7 @@ export function buildNasa(root, { col, fireSpots, smokeSpots, updaters, signTex,
     }
     for (const y of [30, 48, 62]) parts.push(new THREE.BoxGeometry(14, 0.8, 1.6).translate(-W / 2 - 7, y, 0).toNonIndexed());   // service arms
     const tower = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ color: 0x6a2a20, roughness: 0.6, metalness: 0.5 })); tower.position.set(300, 0, -78); root.add(tower);
-    const bk = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2010, fog: false })); bk.position.set(300, H + 1, -78); root.add(bk);
+    const bk = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2010, fog: false })); bk.position.set(300, H + 1, -78); bk.userData.live = true; root.add(bk);
     updaters.push((dt, t) => { bk.visible = (t % 1.6) < 0.25; }); }
   { const g = new THREE.Group(); g.position.set(250, 3.6, 30); g.rotation.set(0, 0, Math.PI / 2 - 0.12); root.add(g);
     const body = new THREE.MeshStandardMaterial({ color: 0xdedad2, roughness: 0.5, metalness: 0.15 }), band = new THREE.MeshStandardMaterial({ color: 0x1a1a1c, roughness: 0.6 });

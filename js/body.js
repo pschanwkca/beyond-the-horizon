@@ -2,6 +2,7 @@
 // anatomy (both free to use, see CREDITS.md). Both are skinned to the joints player.js already animates, so every pose
 // in the game drives them. tools/build_bodies.py makes the packs.
 import * as THREE from 'three';
+import { lifeSupport } from './plss.js';
 
 const url = (p) => new URL('../' + p, import.meta.url).href;
 let packs = null, T = null;
@@ -95,10 +96,13 @@ export function dress(rig, who = 'vega') {
   const s = { suit: add('suit', M.suit), hood: add('hood', M.suit), pack: add('pack', M.suit), boots: add('boots', M.suit), gold: add('gold', M.gold), bubble: add('bubble', M.bubble) };
   const f = { head: add(who + '_head', M.P[who].skin), hair: add(who + '_hair', M.P[who].hair), eyes: add(who + '_eyes', M.eye) }; f.hair.castShadow = false; f.eyes.castShadow = false;
   const c = { coat: add('vega_coat', M.coat), shirt: add('vega_shirt', M.shirt), jeans: add('vega_jeans', M.jeans), hands: add('vega_hands', M.hand) };
+  // the soft hatch cover stays as the collar of a hard pack: pressed flat, so the shell can sit over it
+  if (s.pack && !s.pack.geometry.userData.flat) { const p = s.pack.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i); if (z < -0.041) p.setZ(i, -0.041 + (z + 0.041) * 0.60); } p.needsUpdate = true; s.pack.geometry.userData.flat = true; }
+  const plss = lifeSupport(); rig.hips.add(plss);
   const st = { suit: false, helmet: false, up: false, pack: true };
   const show = () => {
     const S = st.suit && st.helmet, H = S;        // aboard, helmet off means suit off: he goes back to his own clothes
-    s.suit.visible = S; s.hood.visible = H; s.pack.visible = S && st.pack && st.helmet; s.boots.visible = true; s.boots.material = S ? (s.suit.material) : M.leather; s.bubble.visible = H; s.gold.visible = H && !st.up; s.bubble.material = st.up ? M.clear : M.bubble; s.bubble.castShadow = false; s.bubble.renderOrder = st.up ? 3 : 0;
+    s.suit.visible = S; s.hood.visible = H; s.pack.visible = S && st.pack && st.helmet; plss.visible = s.pack.visible; s.boots.visible = true; s.boots.material = S ? (s.suit.material) : M.leather; s.bubble.visible = H; s.gold.visible = H && !st.up; s.bubble.material = st.up ? M.clear : M.bubble; s.bubble.castShadow = false; s.bubble.renderOrder = st.up ? 3 : 0;
     const F = !S || !H || st.up; f.head.visible = f.hair.visible = f.eyes.visible = F; rig.headJ.position.set(0, S ? -0.012 : 0, S ? 0.05 : 0);
     for (const k in c) c[k].visible = !S; };
   show();

@@ -270,6 +270,12 @@ export function createClassicStreet(root, { cols, fireSpots, smokeSpots, shadow 
     if (cols) cols(x - 2.2, 0, z - 0.85, x + 2.3, 2.6, z + 0.85);
   }
 
+  // a lit poster case on a cast foot
+  function poster(x, z) {
+    const pt = posterTex(), pm = new THREE.MeshStandardMaterial({ map: pt, emissive: 0xffffff, emissiveMap: pt, emissiveIntensity: 0.55, roughness: 0.25 }), fr = new THREE.MeshStandardMaterial({ color: 0x2b2d30, roughness: 0.55, metalness: 0.6 }), B = (w, h, d, px, py, pz, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x + px, py, z + pz); o.castShadow = o.receiveShadow = true; root.add(o); };
+    B(0.20, 1.92, 1.28, 0, 1.52, 0, [pm, pm, fr, fr, fr, fr]); B(0.28, 0.10, 1.48, 0, 2.53, 0, fr); B(0.28, 0.12, 1.48, 0, 0.51, 0, fr); B(0.28, 2.0, 0.09, 0, 1.52, 0.69, fr); B(0.28, 2.0, 0.09, 0, 1.52, -0.69, fr); B(0.16, 0.5, 0.34, 0, 0.28, 0, fr); B(0.5, 0.05, 0.8, 0, 0.185, 0, fr);
+    if (cols) cols(x - 0.2, 0, z - 0.75, x + 0.2, 2.6, z + 0.75);
+  }
   function finish() {
     const mk = (geo, mat, list, castS = true) => { if (!list.length) return; const im = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((mm, i) => im.setMatrixAt(i, mm)); im.castShadow = castS && shadow; im.customDepthMaterial = cutDepth; im.receiveShadow = shadow; root.add(im); meshes.push(im); };
     for (const k in inst.win) mk(winGeo, winMats[k], inst.win[k], false);
@@ -279,7 +285,7 @@ export function createClassicStreet(root, { cols, fireSpots, smokeSpots, shadow 
     for (const [mat, list] of stat) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.castShadow = m.receiveShadow = shadow; m.customDepthMaterial = cutDepth; root.add(m); meshes.push(m); }
     stat.clear(); buildInteriors(root, blocks);
   }
-  return { block, bladeSign, flags, busShelter, finish, P, GROUND, STOREY };
+  return { block, bladeSign, flags, busShelter, poster, finish, P, GROUND, STOREY };
 }
 
 // painted masonry for the distant towers: same palette, windows with their recess shadow drawn in

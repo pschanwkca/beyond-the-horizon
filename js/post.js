@@ -46,6 +46,7 @@ export function createPost(renderer) {
   return {
     bloom, grade,
     render(scene, cam, W, H, t, behind = null) {
+      if (window.__bthSkip) return;            // tests step the clock without paying for the picture
       const pr = renderer.getPixelRatio();
       if (W !== w || H !== h || pr !== q) { w = W; h = H; q = pr; composer.setPixelRatio(pr); composer.setSize(W, H); bloom.resolution.set(W * pr / 2, H * pr / 2); }
       under.enabled = !!behind; rp.clear = !behind; rp.clearDepth = !!behind; if (behind) { under.scene = behind.scene; under.camera = behind.cam; } rp.scene = scene; rp.camera = cam; grade.uniforms.uT.value = t % 100;

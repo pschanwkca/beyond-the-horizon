@@ -4,6 +4,7 @@
 // planet apart → watch it happen → in open space, fly to the ark ship 晨星號 and dock → she turns for Mars.
 import { loadBodies } from './body.js';
 import { loadCars } from './ruin.js';
+import { loadParis } from './paris.js';
 import { createPost } from './post.js';
 import * as THREE from 'three';
 import { clamp, lerp, smooth, damp, dampAngle } from './util.js';
@@ -23,7 +24,7 @@ import { updateWanderer } from './gargantua.js';
 import { createShip } from './ship.js';
 import { createVoyage } from './voyage.js';
 import { createMars, groundH } from './mars.js';
-await Promise.all([loadBodies().catch((e) => console.warn('bodies', e)), loadCars().catch((e) => console.warn('cars', e))]);   // if they cannot load, the simple figures stand in
+await Promise.all([loadBodies().catch((e) => console.warn('bodies', e)), loadCars().catch((e) => console.warn('cars', e)), loadParis().catch((e) => console.warn('street', e))]);   // if they cannot load, the simple figures stand in
 // // suits, faces and clothes, before anything that wears them is built
 
 const $ = (id) => document.getElementById(id);

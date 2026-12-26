@@ -7,7 +7,9 @@ import * as THREE from 'three';
 import { mulberry, canvasTex, GLSL_NOISE, fbm } from './util.js';
 import { safeBump, rockGeo, rockMat } from './rock.js';
 import { createClassicStreet, masonryFacade } from './classic.js';
-import { roadMaterial, ashy, tornTower, cutAttr, buildRubble, buildTrees, createCars, haveCars, createLift } from './ruin.js';
+import { haveParis, createParis, parisTex } from './paris.js';
+import { mergeStatic } from './merge.js';
+import { roadMaterial, ashy, tornTower, cutAttr, buildRubble, buildTrees, createCars, haveCars, createLift, buildInteriors, ruinDepth } from './ruin.js';
 import { buildNasa } from './nasa.js';
 import { createPlayer } from './player.js';
 import { bakeSkinned } from './body.js';
@@ -163,6 +165,29 @@ function boxUV(geo, sx, sy, sz, tile) {
   return geo;
 }
 
+// what people left on the pavements when they ran
+function dressStreet(PS, { col, R, rr, planters }) {
+  // kerbs and planters, stone by stone, none of them quite straight any more
+  for (const sg of [-1, 1]) for (let x = -30; x < 160;) { const l = rr(0.9, 1.35); if (x < 95 || x > 99.5) PS.block(x + l / 2, 0.095 + rr(-0.012, 0.012), sg * 14.1, l - 0.015, 0.2, 0.32, { yaw: rr(-0.012, 0.012), rx: rr(-0.03, 0.03) }); x += l; }
+  for (const x0 of planters) { for (const z of [-0.87, 0.87]) for (let x = x0; x < x0 + 7.9;) { const l = Math.min(rr(0.8, 1.3), x0 + 8 - x), k = R() < 0.08; PS.block(x + l / 2, k ? 0.2 : 0.27 + rr(-0.012, 0.012), z + (k ? Math.sign(z) * 0.24 : rr(-0.012, 0.012)), l - 0.012, 0.56, 0.26, { yaw: k ? rr(-0.3, 0.3) : rr(-0.015, 0.015), rx: k ? Math.sign(z) * 0.5 : rr(-0.02, 0.02) }); x += l; }
+    for (const x of [x0 + 0.13, x0 + 7.87]) for (const z of [-0.37, 0.37]) PS.block(x, 0.27, z, 0.73, 0.55, 0.25, { yaw: Math.PI / 2 + rr(-0.02, 0.02) }); }
+  for (const [x, z] of [[14, -5.2], [39, 8.4], [57, -9.2], [73.5, 5.6], [88.5, -3.4], [108, 10.4], [147, 2.8], [-6, -8.6]]) PS.flat(x, 0.012, z, 0.62, 11, R() * 6, [0.9, 0.9, 0.9], [0.17, 0.17, 0.80, 0.80]);
+  const Y = 0.16, P = PS.prop, solid = (x, z, r, h) => col(x - r, 0, z - r, x + r, h, z + r);
+  for (const x of [22.6, 20.2, 17.8, 34.6, 37, 90.4, 88, 105.6, 108, 124.4, 122, 137.6, 140]) P('bollard', x, Y, -14.75, { yaw: R() * 6, s: 1.25 });
+  for (const x of [18.6, 16.2, 13.8, 31.6, 34, 90.4, 88, 105.6, 122.4, 120, 137.6, 140]) P('bollard', x, Y, 14.75, { yaw: R() * 6, s: 1.25 });
+  // bins: some still standing, some rolled into the road
+  const bin = (x, z, yaw, o = {}) => { P(R() < 0.5 ? 'bin' : 'bin2', x, o.down ? 0.42 + (Math.abs(z) > 14 ? Y : 0) : Y, z, { yaw, rx: o.down ? 1.5 : 0, s: 0.98 }); if (!o.down) solid(x, z, 0.45, 1.3); };
+  bin(-3.6, -17.5, 0.2); bin(-4.9, -17.4, -0.3); bin(-2.2, -15.6, 1.1, { down: 1 }); bin(12.6, 17.3, 3.2); bin(13.9, 17.4, 2.9); bin(37.8, -16.9, 0.3); bin(64.2, 17.2, 3.0); bin(66.4, 13.2, 0.8, { down: 1 }); bin(84.4, -17.3, 0.1); bin(85.8, -17.2, -0.2); bin(82.6, -12.7, 2.2, { down: 1 }); bin(109.5, 17.1, 3.3); bin(123.4, -17.2, 0.1); bin(145.5, 17.2, 3.1); bin(146.9, 17.3, 2.8);
+  // cafe terraces, left in the middle of breakfast
+  const cafe = (x, z, sg, n) => { for (let k = 0; k < n; k++) { const tx = x + k * 2.5 + rr(-0.3, 0.3), tz = z + sg * rr(-0.2, 0.2), over = R() < 0.4; if (over) P('table', tx, Y + 0.56, tz, { yaw: R() * 6, rx: 1.5 }); else { P('table', tx, Y, tz, { yaw: R() * 6 }); solid(tx, tz, 0.5, 0.95); }
+      for (let j = 0; j < 3; j++) { const a = R() * 6.28, d = rr(0.85, 1.25), cx = tx + Math.cos(a) * d, cz = tz + Math.sin(a) * d * 0.8, f = R(); if (f < 0.45) P('chair', cx, Y + 0.38, cz, { yaw: R() * 6, rx: f < 0.2 ? 1.55 : -1.5 }); else P('chair', cx, Y, cz, { yaw: Math.atan2(tx - cx, tz - cz) + rr(-0.6, 0.6) }); } } };
+  cafe(-27, -16.5, -1, 4); cafe(-3.6, 16.7, 1, 4); cafe(106.2, -16.6, -1, 4); cafe(11.4, -16.8, -1, 2);
+  for (const [x, z, yaw, rx] of [[-28.4, -15, 0, 0], [-25.6, -14.9, 0.1, 0], [-22.6, -15.2, 0.5, 0], [-19.4, -13.4, 1.2, 1.45], [-3.8, 15.1, 0, 0], [-1.2, 15, 0.05, 0], [2.2, 13.2, 0.8, -1.45], [105.8, -15.1, 0, 0], [108.7, -15.1, -0.1, 0], [112.6, -13.2, 0.7, 1.45]]) { P('barrier', x, rx ? 0.42 : Y, z, { yaw, rx }); if (!rx) col(x - 1.0, 0, z - 0.2, x + 1.0, 1.1, z + 0.2); }
+  for (const [x, z, t] of [[-6.6, -17.6], [2.6, -17.6], [-19.4, 17.6], [-14.2, 17.4, 1], [144.4, 17.6], [150.2, 17.6], [43.2, 17.4], [48.9, 17.3, 1]]) { P('pot', x, t ? Y + 0.3 : Y, z, { yaw: R() * 6, rx: t ? 1.4 : 0, s: 1.35 }); if (!t) solid(x, z, 0.4, 0.62); }
+  for (const [x, z] of [[-10.9, -18.2], [24.6, 17.9], [61.2, 18.1], [79.6, -18.1], [102.6, -17.8], [135.4, 17.9]]) { P('ebox', x, Y, z, { yaw: R() * 0.3, s: 1.25 }); solid(x, z, 0.2, 1.4); }
+  for (const [x, z, rz, yaw] of [[26.2, -14.7, 0, 1.57], [32.2, 14.7, 0.32, -1.57], [102.4, 14.8, 0, 1.57], [134.6, -14.7, -0.5, 1.57], [94.2, -14.9, 0.12, -1.57]]) P('sign', x, Y, z, { yaw, rz, s: 1.05 });
+}
+
 export function buildCity(scene) {
   const root = new THREE.Group(); scene.add(root);
   const colliders = [], pits = [], updaters = [], fireSpots = [], smokeSpots = [];
@@ -185,9 +210,9 @@ export function buildCity(scene) {
   const roadT = roadTex();
   const road = roadMaterial(roadT);
   const paveT = paverTex();
-  const walk = new THREE.MeshStandardMaterial({ map: paveT, bumpMap: paveT, bumpScale: 1.4, roughness: 0.92 }); walk.onBeforeCompile = safeBump; ashy(walk, 0.55); ashy(concrete, 0.6); ashy(concreteL, 0.65);
+  const PX = parisTex(), PR = !!PX, walk = PR ? new THREE.MeshStandardMaterial({ color: 0xd8d2c8, map: PX.pave, normalMap: PX.pave_n, roughness: 0.9 }) : new THREE.MeshStandardMaterial({ map: paveT, bumpMap: paveT, bumpScale: 1.4, roughness: 0.92 }); if (!PR) walk.onBeforeCompile = safeBump; ashy(walk, 0.55); ashy(concrete, 0.6); ashy(concreteL, 0.65);
   const curbM = new THREE.MeshStandardMaterial({ color: 0x7c776e, roughness: 0.85 });
-  const soilM = new THREE.MeshStandardMaterial({ color: 0x241a14, roughness: 1, map: roadT });
+  const soilM = PR ? new THREE.MeshStandardMaterial({ color: 0xc8bfb4, roughness: 1, map: PX.leaf, normalMap: PX.leaf_n }) : new THREE.MeshStandardMaterial({ color: 0x241a14, roughness: 1, map: roadT });
   const glassDark = new THREE.MeshStandardMaterial({ color: 0x0c1014, roughness: 0.15, metalness: 0.8 });
 
   const box = (x0, y0, z0, x1, y1, z1, mat, solid = true, tile = 0) => {
@@ -217,13 +242,14 @@ export function buildCity(scene) {
   const zebra = new THREE.MeshStandardMaterial({ map: zebraT, transparent: true, opacity: 0.8, depthWrite: false, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -1 });
   for (const x of [28, 132]) for (let z = -13; z <= 13; z += 2.2) { const s = new THREE.Mesh(new THREE.PlaneGeometry(4, 1.1), zebra); s.rotation.x = -Math.PI / 2; s.position.set(x, 0.012, z); root.add(s); }
   // sidewalks
-  box(-30, 0, -18.6, 160, 0.16, -14, walk, false, 6); box(-30, 0, 14, 160, 0.16, 18.6, walk, false, 6);
-  box(-30, 0, -14.25, 160, 0.18, -13.95, curbM, false); box(-30, 0, 13.95, 160, 0.18, 14.25, curbM, false);
+  box(-30, 0, -18.6, 160, 0.16, -14, walk, false, PR ? 2.7 : 6); box(-30, 0, 14, 160, 0.16, 18.6, walk, false, PR ? 2.7 : 6);
+  if (!PR) { box(-30, 0, -14.25, 160, 0.18, -13.95, curbM, false); box(-30, 0, 13.95, 160, 0.18, 14.25, curbM, false); }
   // median with planters (low: hop over, or use the gaps)
-  const treeSpots = [];
+  const treeSpots = [], planters = [];
   for (let x = -14; x < 150; x += 14) {
     if (x > 84 && x < 106) continue;
-    box(x, 0, -1, x + 8, 0.55, 1, concreteL, true); box(x + 0.15, 0.5, -0.85, x + 7.85, 0.58, 0.85, soilM, false);
+    if (PR) { col(x, 0, -1, x + 8, 0.55, 1); planters.push(x); box(x + 0.25, 0.1, -0.78, x + 7.75, 0.46, 0.78, soilM, false, 1.6); }
+    else { box(x, 0, -1, x + 8, 0.55, 1, concreteL, true); box(x + 0.15, 0.5, -0.85, x + 7.85, 0.58, 0.85, soilM, false); }
     treeSpots.push([x + 4, 0.5, 0]);
   }
 
@@ -272,21 +298,44 @@ export function buildCity(scene) {
   // two crossings and where the fissure runs, so the black hole still hangs at the far end of the canyon
   const CL = createClassicStreet(root, { cols: (a, b, c, d, e2, f) => col(a, b, c, d, e2, f), fireSpots, smokeSpots });
   const NZ = -18.6, SZ = 18.6;
-  CL.block({ x0: -30, x1: 24, zFace: NZ, side: 'N', floors: 6, pal: 'lime', sides: 'e' });
-  CL.bladeSign(9, NZ, 1, 7, '獵戶戲院', 'ORION');
+  let lampSpots = null;
+  if (!PR) CL.block({ x0: -30, x1: 24, zFace: NZ, side: 'N', floors: 6, pal: 'lime', sides: 'e' });
+  if (!PR) CL.bladeSign(9, NZ, 1, 7, '獵戶戲院', 'ORION');
   CL.block({ x0: 33, x1: 39.6, zFace: NZ, side: 'N', floors: 5, pal: 'buff', sides: 'w', depth: 18 });
   CL.block({ x0: 39.6, x1: 58.4, zFace: -18.25, side: 'N', floors: 4, pal: 'red', base: false, from: 5.2, sides: false, depth: 18 });
-  CL.block({ x0: 58.4, x1: 92, zFace: NZ, side: 'N', floors: 8, pal: 'sand', sides: 'e', burning: true, shopKinds: ['glass', 'glass', 'broken', 'glass'] });
-  CL.flags(72, NZ, 1, 6.2);
-  CL.block({ x0: 104, x1: 126, zFace: NZ, side: 'N', floors: 6, pal: 'buff', sides: true });
-  CL.block({ x0: 136, x1: 158, zFace: NZ, side: 'N', floors: 9, pal: 'lime', sides: true });
-  CL.block({ x0: -30, x1: 20, zFace: SZ, side: 'S', floors: 5, pal: 'red', sides: 'e' });
-  CL.block({ x0: 30, x1: 62, zFace: SZ, side: 'S', floors: 8, pal: 'lime', sides: 'w' });
-  CL.block({ x0: 62, x1: 92, zFace: SZ, side: 'S', floors: 6, pal: 'buff', sides: 'e', burning: true });
-  CL.block({ x0: 104, x1: 124, zFace: SZ, side: 'S', floors: 5, pal: 'red', sides: true, burning: true });
-  CL.block({ x0: 136, x1: 158, zFace: SZ, side: 'S', floors: 10, pal: 'sand', sides: true });
-  CL.busShelter(8, 16.6, 1);
+  if (!PR) {
+    CL.block({ x0: 58.4, x1: 92, zFace: NZ, side: 'N', floors: 8, pal: 'sand', sides: 'e', burning: true, shopKinds: ['glass', 'glass', 'broken', 'glass'] });
+    CL.flags(72, NZ, 1, 6.2);
+    CL.block({ x0: 104, x1: 126, zFace: NZ, side: 'N', floors: 6, pal: 'buff', sides: true });
+    CL.block({ x0: 136, x1: 158, zFace: NZ, side: 'N', floors: 9, pal: 'lime', sides: true });
+    CL.block({ x0: -30, x1: 20, zFace: SZ, side: 'S', floors: 5, pal: 'red', sides: 'e' });
+    CL.block({ x0: 30, x1: 62, zFace: SZ, side: 'S', floors: 8, pal: 'lime', sides: 'w' });
+    CL.block({ x0: 62, x1: 92, zFace: SZ, side: 'S', floors: 6, pal: 'buff', sides: 'e', burning: true });
+    CL.block({ x0: 104, x1: 124, zFace: SZ, side: 'S', floors: 5, pal: 'red', sides: true, burning: true });
+    CL.block({ x0: 136, x1: 158, zFace: SZ, side: 'S', floors: 10, pal: 'sand', sides: true });
+  }
+  if (PR) CL.poster(8, 16.9); else CL.busShelter(8, 16.6, 1);
   CL.finish();
+  // the fronts themselves: real buildings, each used more than once but never twice in one glance
+  const blocks = [], bodies = [], PS = PR ? createParis(root, { cols: (a, b, c, d, e2, f) => col(a, b, c, d, e2, f), blocks, bodies }) : null;
+  if (PS) {
+    const H = (n, x0, x1, side, o = {}) => PS.house(n, { x0, x1, zFace: side === 'N' ? NZ : SZ, side, ...o });
+    H('shops', -30, -14.4, 'N', { tint: [0.92, 0.88, 0.82] }); H('hotel', -14.4, 10.3, 'N', { tint: [1, 0.97, 0.92] }); H('tall', 10.3, 24, 'N', { body: 'bs2', eave: 0.71 });
+    H('house', 58.4, 76.6, 'N', { tint: [0.98, 0.94, 0.88] }); H('tall', 76.6, 92, 'N', { mirror: true, tint: [0.94, 0.90, 0.84], body: 'bs2', eave: 0.71 });
+    H('shops', 104, 117, 'N', { mirror: true, tint: [0.98, 0.95, 0.90] }); H('brick', 117, 126, 'N', { hk: 1.25, body: 'bs3' }); H('tall', 136, 148.4, 'N', { tint: [0.98, 0.95, 0.9], body: 'bs2', eave: 0.71 }); H('white', 148.4, 158, 'N', { hk: 1.2, body: 'bl2', tint: [0.88, 0.85, 0.80] });
+    H('hotel', -30, -5, 'S', { mirror: true, tint: [0.93, 0.90, 0.85] }); H('shops', -5, 8, 'S', { mirror: true }); H('tall', 8, 20, 'S', { tint: [0.95, 0.92, 0.88], body: 'bs2', eave: 0.71 });
+    H('palace', 30, 62, 'S', { eave: 0.97, tint: [0.96, 0.92, 0.85] }); H('house', 62, 80, 'S', { mirror: true, tint: [0.90, 0.88, 0.85] }); H('white', 80, 92, 'S', { body: 'bl2', tint: [0.90, 0.86, 0.80] });
+    H('tall', 104, 116, 'S', { mirror: true, body: 'bs2', eave: 0.71 }); H('white', 116, 124, 'S', { hk: 1.25, mirror: true, body: 'bl2', tint: [0.92, 0.88, 0.82] }); H('hotel', 136, 158, 'S', { tint: [0.97, 0.93, 0.87] });
+    dressStreet(PS, { col, R, rr, planters }); lampSpots = [];
+    for (let x = -16; x < 160; x += 13) { const s = Math.round((x + 16) / 13) % 2 ? 1 : -1, bent = R() < 0.28, on = !bent && R() < 0.62; PS.prop('lamp', x, 0.14, s * 15.0, { yaw: s > 0 ? Math.PI / 2 : -Math.PI / 2, s: 1.18, rz: bent ? rr(-0.55, 0.55) : 0, rx: bent ? rr(-0.3, 0.3) : 0, lit: on }); lampSpots.push({ x, z: s * 15.0, on }); col(x - 0.18, 0, s * 15 - 0.18, x + 0.18, 5, s * 15 + 0.18); }
+    for (const b of bodies) {      // the rest of each block, behind the front: party walls and a roof, seen from the side streets and from the air
+      const sg = b.side === 'N' ? 1 : -1, d = b.depth - 6.4, W = b.x1 - b.x0, g = boxUV(new THREE.BoxGeometry(W, b.top, d), W, b.top, d, 2.6), n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.set(b.tint, i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+      const m = new THREE.Mesh(g, [b.mat, b.mat, PS.M.rmet, PS.M.rmet, b.mat, b.mat]); m.position.set((b.x0 + b.x1) / 2, b.top / 2, b.zFace - sg * (6.4 + d / 2)); m.castShadow = m.receiveShadow = true; m.customDepthMaterial = ruinDepth(); root.add(m);
+    }
+    buildInteriors(root, blocks); PS.finish();
+    for (const [x, y, z, k] of [[64, 8.6, NZ + 0.5, 2.4], [81.5, 13.2, NZ + 0.4, 2.2], [70.2, 7.6, SZ - 0.5, 2.4], [86, 11.5, SZ - 0.4, 2.0], [108.5, 9.6, SZ - 0.4, 2.6]]) fireSpots.push([new THREE.Vector3(x, y, z), k]);
+    for (const [x, y, z] of [[68, 21, -24], [86, 24, -25], [72, 20, 25], [110, 17, 25]]) smokeSpots.push([new THREE.Vector3(x, y, z), 1.6, 16]);
+  }
   // corridor walls (invisible), with the shop doorway left open; concrete barriers make the edge read
   wall(-30, -19, 45, -18); wall(53, -19, 160, -18); wall(-30, 18, 160, 19);
   wall(-26, -18, -24, 18);
@@ -299,7 +348,7 @@ export function buildCity(scene) {
     for (let i = 0; i < 5; i++) { const s = rr(0.8, 2.2); const b = box(x + rr(-6, 6) - s, 0, z + rr(-4, 4) - s, x + rr(-6, 6) + s, s * rr(0.6, 1.4), z + rr(-4, 4) + s, i % 2 ? burnt : concreteL, false); b.rotation.set(rr(-0.3, 0.3), rr(0, 3), rr(-0.3, 0.3)); }
   });
   // west end: rubble wall + a burning tanker
-  for (let i = 0; i < 12; i++) { const z = -18 + i * 3; const b = box(-30 - rr(0, 3), 0, z, -24 + rr(-1, 1), rr(3, 7), z + 3, i % 3 ? concrete : burnt, false); b.rotation.y = rr(-0.3, 0.3); }
+  if (!PR) for (let i = 0; i < 12; i++) { const z = -18 + i * 3; const b = box(-30 - rr(0, 3), 0, z, -24 + rr(-1, 1), rr(3, 7), z + 3, i % 3 ? concrete : burnt, false); b.rotation.y = rr(-0.3, 0.3); }
   fireSpots.push([new THREE.Vector3(-22, 1, -6), 4], [new THREE.Vector3(-22, 1, 8), 3]);
   smokeSpots.push([new THREE.Vector3(-22, 2, 0), 3, 14]);
 
@@ -348,7 +397,7 @@ export function buildCity(scene) {
   const tyreM = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.92 }), rimM = new THREE.MeshStandardMaterial({ color: 0x9a9c9e, roughness: 0.35, metalness: 0.85 });
   const carGlass = new THREE.MeshStandardMaterial({ color: 0x0a0d10, roughness: 0.04, metalness: 0.2 });
   const headM = new THREE.MeshStandardMaterial({ color: 0xdedad0, emissive: 0xfff2d8, emissiveIntensity: 0, roughness: 0.2 });
-  const carCols = [0x6b1f1a, 0x2a3f58, 0x77777a, 0x18191c, 0x8c8a84, 0x35423a, 0xa5a6a8, 0xc9c7c2];
+  const carCols = [0x4a1512, 0x1c2c40, 0x4c4d50, 0x131416, 0x5a5751, 0x222c26, 0x6a6b6d, 0x38302a];
   // per car: the painted shell (body, roof, a door hanging open) is one merged mesh and the glass another;
   // tyres, rims and lamps are instanced across the whole jam
   const carI = { tyre: [], rim: [], rimB: [], head: [], headLit: [], tail: [], tailLit: [] };
@@ -401,7 +450,8 @@ export function buildCity(scene) {
   const lampMat = new THREE.MeshStandardMaterial({ color: 0x2a2c30, metalness: 0.6, roughness: 0.5 });
   const lampHead = new THREE.MeshBasicMaterial({ color: 0xffd9a0 });
   const flick = [];
-  for (let x = -16; x < 160; x += 26) for (const s of [-1, 1]) {
+  if (lampSpots) for (const { x, z, on } of lampSpots) { if (on && flick.length < 5) { const l = new THREE.PointLight(0xffc890, 26, 20, 2); l.position.set(x, 4.9, z - Math.sign(z) * 0.5); root.add(l); flick.push({ l, seed: x + z }); } }
+  else for (let x = -16; x < 160; x += 26) for (const s of [-1, 1]) {
     const g = new THREE.Group(); g.position.set(x + (s > 0 ? 13 : 0), 0, s * 16.4); root.add(g);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 8, 6), lampMat); pole.position.y = 4; g.add(pole);
     const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 2.4), lampMat); arm.position.set(0, 8, -s * 1.1); g.add(arm);
@@ -409,12 +459,13 @@ export function buildCity(scene) {
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.12, 0.9), R() < 0.55 ? lampHead : burnt); head.position.set(0, 7.95, -s * 2.1); g.add(head);
     if (head.material === lampHead && !bent && flick.length < 5) { const l = new THREE.PointLight(0xffc890, 40, 24, 2); l.position.set(0, 7.6, -s * 2.1); g.add(l); flick.push({ l, seed: x + s }); }
   }
-  updaters.push((dt, t) => { for (const f of flick) { const n = Math.sin(t * 17 + f.seed) * Math.sin(t * 5.3 + f.seed * 3); f.l.intensity = n > 0.7 ? 3 : 40; } });
+  updaters.push((dt, t) => { for (const f of flick) { const n = Math.sin(t * 17 + f.seed) * Math.sin(t * 5.3 + f.seed * 3); f.l.intensity = n > 0.7 ? 3 : lampSpots ? 26 : 40; } });
   // debris scattered (instanced, decoration only)
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s3 = new THREE.Vector3(), p3 = new THREE.Vector3();
   // each mound lies under the bite it fell from; the ones off the pavement close the side streets
   const heaps = [[19, -16.8, 4.2, 1.9], [35.5, -17.6, 2.6, 1.2], [88, -15.8, 6, 2.7], [69, -17.4, 3, 1.2], [106.5, -16.4, 4.4, 2], [141, -16.2, 5, 2.3], [14, 17, 4, 1.8], [59, 16, 5.2, 2.4], [75, 17.2, 3, 1.3], [91, 16.6, 4.4, 1.9],
     [112, 16.2, 5, 2.3], [139, 16, 5.4, 2.5], [152, 17.4, 3, 1.2], [28.5, -25, 7, 4.4], [25, 25, 7, 4.2], [97, -29, 7, 3.6], [98, 29, 7, 3.8], [131, -25, 7.5, 4.8], [130, 25, 7.5, 4.6]];
+  if (PR) heaps.push([-32, -11, 9, 6.2], [-34, 1, 10, 5.2], [-32, 12, 9, 6.6], [-26.5, -4, 4, 1.6], [-26.5, 7, 3.4, 1.3]);
   buildRubble(root, heaps, { clear: (x, z) => (x > FX0 - 1.5 && x < FX1 + 1.5) || (x > 44 && x < 54 && z < -13) });
   for (const [x, z, r, h] of heaps) if (Math.abs(z) < 18) col(x - r * 0.55, 0, z - r * 0.5, x + r * 0.55, h * 0.62, z + r * 0.5);
   const lift = createLift(root, BH_DIR, liftFrom); updaters.push((dt, t) => lift(t, Math.min(1, t / 160)));
@@ -428,8 +479,9 @@ export function buildCity(scene) {
   const bbCanvas = document.createElement('canvas'); bbCanvas.width = 1024; bbCanvas.height = 512;
   const bbTex = new THREE.CanvasTexture(bbCanvas); bbTex.colorSpace = THREE.SRGBColorSpace;
   const bb = new THREE.Mesh(new THREE.PlaneGeometry(14, 7), new THREE.MeshBasicMaterial({ map: bbTex, toneMapped: false }));
-  bb.position.set(42, 13.5, SZ - 0.32); bb.rotation.y = Math.PI; root.add(bb);
-  box(34.6, 9.7, SZ - 0.3, 49.4, 17.3, SZ - 0.05, metal, false);       // the screen's steel frame, bolted to the facade
+  const bbZ = PR ? 1.55 : 0.32; bb.position.set(42, 13.5, SZ - bbZ); bb.rotation.y = Math.PI; root.add(bb);
+  box(34.6, 9.7, SZ - bbZ + 0.02, 49.4, 17.3, SZ - bbZ + 0.27, metal, false);       // the screen's steel frame, bolted to the facade
+  if (PR) for (const x of [35.4, 42, 48.6]) for (const y of [10.4, 16.6]) box(x - 0.06, y - 0.06, SZ - bbZ + 0.2, x + 0.06, y + 0.06, SZ + 0.1, metal, false);
   let bbLast = -1;
   function paintBillboard(secs) {
     const s = Math.max(0, Math.ceil(secs)); if (s === bbLast) return; bbLast = s;
@@ -453,7 +505,12 @@ export function buildCity(scene) {
   tiles.map.repeat.set(3, 3);
   // shell
   box(sx0, 0, sz0, sx0 + 0.5, SH, sz1, white, true); box(sx1 - 0.5, 0, sz0, sx1, SH, sz1, white, true); box(sx0, 0, sz0, sx1, SH, sz0 + 0.5, white, true);
-  box(sx0, 0, sz1 - 0.5, 45, SH, sz1, white, true); box(53, 0, sz1 - 0.5, sx1, SH, sz1, white, true);
+  if (!PR) { box(sx0, 0, sz1 - 0.5, 45, SH, sz1, white, true); box(53, 0, sz1 - 0.5, sx1, SH, sz1, white, true); }
+  else {      // two display windows: a stone sill, slim dark frames, and the lit shop behind the glass
+    col(sx0, 0, sz1 - 0.5, 45, SH, sz1); col(53, 0, sz1 - 0.5, sx1, SH, sz1); const fm = new THREE.MeshStandardMaterial({ color: 0x1d2023, roughness: 0.45, metalness: 0.7 }), st = new THREE.MeshStandardMaterial({ color: 0xc8c2b8, map: PX.con3, normalMap: PX.con3_n, roughness: 0.85 });
+    for (const [a, b] of [[sx0, 45], [53, sx1]]) { box(a, 0, sz1 - 0.42, b, 0.42, sz1 + 0.02, st, false, 2.4); box(a, 0.42, sz1 - 0.44, b, 0.47, sz1 + 0.08, st, false, 2.4); box(a, 3.5, sz1 - 0.3, b, SH, sz1, white, false); for (let k = 0; k <= 3; k++) { const x = a + 0.05 + (b - a - 0.1) * k / 3; box(x - 0.035, 0.47, sz1 - 0.12, x + 0.035, 3.5, sz1 + 0.04, fm, false); } box(a, 0.47, sz1 - 0.1, b, 0.53, sz1 + 0.03, fm, false); box(a, 2.86, sz1 - 0.1, b, 2.91, sz1 + 0.03, fm, false); }
+    for (const x of [sx0 - 0.45, sx1 - 0.35]) box(x, 0, sz1 - 0.2, x + 0.8, SH, sz1 + 0.12, st, false, 2.4);
+  }
   box(45, 3.6, sz1 - 0.5, 53, SH, sz1, white, false);
   box(sx0, SH - 0.12, sz0, sx1, SH, sz1, white, false);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(sx1 - sx0 - 1, sz1 - sz0 - 1), tiles); floor.rotation.x = -Math.PI / 2; floor.position.set((sx0 + sx1) / 2, 0.02, (sz0 + sz1) / 2); root.add(floor);
@@ -538,7 +595,7 @@ export function buildCity(scene) {
   const launches = [{ t0: 6, x: 520, z: 420 }, { t0: 32, x: 640, z: -380 }].map((L) => {
     const trailG = new THREE.BufferGeometry(); const N = 90; const tp = new Float32Array(N * 3).fill(-999); trailG.setAttribute('position', new THREE.BufferAttribute(tp, 3));
     const trail = new THREE.Points(trailG, new THREE.PointsMaterial({ color: 0xcfc4b8, size: 9, transparent: true, opacity: 0.55, depthWrite: false, fog: false })); trail.frustumCulled = false; root.add(trail);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(4, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff2d8, fog: false })); head.visible = false; root.add(head);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(4, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff2d8, fog: false })); head.visible = false; head.userData.live = true; root.add(head);
     return { ...L, trail, tp, N, head, k: 0 };
   });
 
@@ -585,6 +642,7 @@ export function buildCity(scene) {
     return 400;
   }
   const inShop = (x, z) => x > sx0 && x < sx1 && z > sz0 && z < sz1 - 0.2;
+  const packed = mergeStatic(root, (x, z) => (Math.abs(z) < 60 && x > -40 && x < 240 ? Math.floor((x + 40) / 56) : 9)); if (window.__bthInfo) console.log('merged', packed);
 
   return {
     root, colliders, pits, spots, floorAt, ceilingAt, inShop, fireSpots, smokeSpots, rocketProp, suits, sky, skyMat, hemi, glow, shadowFollow, indoor,
