@@ -12,6 +12,8 @@ import { rockField, pebbleField, safeBump } from './rock.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { makeEnv } from './env.js';
+import { buildBase } from './base.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const G_MARS = 3.71, RHO0 = 0.020, HS = 11100, R_KM = 3389.5;
 export const vmaxMars = (h) => Math.min(3400, 150 * Math.exp(Math.max(0, h) / 3800));
@@ -182,111 +184,10 @@ export function createMars(renderer, ctx) {
   const pebbles = pebbleField(ms, groundH, { per: 95, skip: (x, z) => Math.hypot(x - PAD.x, z - PAD.z) < 15.5 || Math.hypot(x, z) < 18.5 || Math.hypot(x - 34, z + 10) < 12.5 });
 
   // ---------------- Lyra's relay station ----------------
-  const st = new THREE.Group(); ms.add(st);
-  // station hull: panelled, rivet lines, red dust banked against the lower half and blown into every seam
-  const hullT = canvasTex(512, 512, (g, w, h) => { const R = mulberry(61);
-    g.fillStyle = '#ddd8ce'; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 18; i++) { g.fillStyle = `rgba(0,0,0,${0.02 + R() * 0.05})`; g.fillRect((R() * 4 | 0) * 128, (R() * 4 | 0) * 128, 128, 128 * (1 + (R() * 2 | 0))); }
-    g.strokeStyle = 'rgba(60,50,40,0.45)'; g.lineWidth = 2; for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(i * 128, 0); g.lineTo(i * 128, h); g.stroke(); g.beginPath(); g.moveTo(0, i * 128); g.lineTo(w, i * 128); g.stroke(); }
-    g.fillStyle = 'rgba(60,50,40,0.5)'; for (let i = 0; i <= 4; i++) for (let k = 4; k < w; k += 16) { g.fillRect(i * 128 - 5, k, 2, 2); g.fillRect(k, i * 128 - 5, 2, 2); }
-    const gr = g.createLinearGradient(0, h, 0, h * 0.35); gr.addColorStop(0, 'rgba(168,92,52,0.75)'); gr.addColorStop(1, 'rgba(168,92,52,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(160,86,48,${R() * 0.25})`; g.fillRect(R() * w, R() * h, 1 + R() * 3, 1 + R() * 2); }
-  }, { repeat: true });
-  const hull = new THREE.MeshStandardMaterial({ color: 0xffffff, map: hullT, bumpMap: hullT, bumpScale: 0.6, roughness: 0.6, metalness: 0.12 }); hull.onBeforeCompile = safeBump;
-  const darkM = new THREE.MeshStandardMaterial({ color: 0x2d2e33, roughness: 0.6, metalness: 0.5 });
-  const rust = new THREE.MeshStandardMaterial({ color: 0xb4572e, roughness: 0.6 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x9fb4c0, roughness: 0.12, metalness: 0.4, transparent: true, opacity: 0.5, depthWrite: false });
-  const warmGlow = new THREE.MeshBasicMaterial({ color: 0xffc27a });
-  const colliders = [];   // circles {x, z, r}
-  const put = (geo, mat, x, y, z, parent = st) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
-  function dome(x, z, r) {
-    put(new THREE.CylinderGeometry(r + 0.6, r + 0.9, 1.4, 48), hull, x, 0.7, z);
-    const d = put(new THREE.SphereGeometry(r, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), glass, x, 1.4, z); d.castShadow = false;
-    // the frame: real struts (thin tubes along every edge of a geodesic-ish grid), not hairlines
-    { const eg = new THREE.EdgesGeometry(new THREE.SphereGeometry(r + 0.06, 18, 7, 0, Math.PI * 2, 0, Math.PI / 2), 1), ep = eg.attributes.position, n = ep.count / 2;
-      const strut = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.07, 1, 6), new THREE.MeshStandardMaterial({ color: 0x8e8b86, roughness: 0.5, metalness: 0.6 }), n);
-      const a = new THREE.Vector3(), b = new THREE.Vector3(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3();
-      for (let i = 0; i < n; i++) { a.fromBufferAttribute(ep, i * 2); b.fromBufferAttribute(ep, i * 2 + 1); const L = a.distanceTo(b); q.setFromUnitVectors(up, b.clone().sub(a).normalize()); m4.compose(a.clone().add(b).multiplyScalar(0.5), q, sc.set(1, L, 1)); strut.setMatrixAt(i, m4); }
-      strut.position.set(x, 1.4, z); strut.castShadow = true; st.add(strut); }
-    // inside: a greenhouse, rows of planters under magenta grow lights, warm work lights
-    const l = new THREE.PointLight(0xffc68a, r * 12, r * 3, 2); l.position.set(x, r * 0.55, z); st.add(l);
-    const R = mulberry(Math.round(r * 7)), rows = Math.floor(r / 3.2), leafG = new THREE.IcosahedronGeometry(1, 1);
-    const leafM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 }), plM = new THREE.MeshStandardMaterial({ color: 0xd8d3c8, roughness: 0.6 });
-    const leaves = new THREE.InstancedMesh(leafG, leafM, rows * 2 * 60), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p3 = new THREE.Vector3(), c = new THREE.Color(); let li = 0;
-    for (let i = 0; i < rows; i++) {
-      const zz = (i - (rows - 1) / 2) * 3.2, half = Math.sqrt(Math.max(0, (r * 0.82) ** 2 - zz * zz)); if (half < 2) continue;
-      for (const side of [-0.55, 0.55]) {
-        const pl = put(new THREE.BoxGeometry(half * 2 - 1, 0.7, 1.0), plM, x, 1.75, z + zz + side * 1.2); pl.castShadow = false;
-        const lamp = new THREE.Mesh(new THREE.BoxGeometry(half * 2 - 1.4, 0.06, 0.25), new THREE.MeshBasicMaterial({ color: 0xff5cd2 })); lamp.position.set(x, 3.6, z + zz + side * 1.2); st.add(lamp);
-        for (let k = 0; k < 60 && li < leaves.count; k++) {
-          const s = 0.18 + R() * 0.22; p3.set(x + (R() - 0.5) * (half * 2 - 1.4), 2.1 + s * 0.5, z + zz + side * 1.2 + (R() - 0.5) * 0.7);
-          q.setFromEuler(new THREE.Euler(R(), R() * 6, R())); leaves.setMatrixAt(li, m4.compose(p3, q, sc.set(s, s * 0.7, s)));
-          leaves.setColorAt(li, c.setHSL(0.24 + R() * 0.1, 0.55, 0.22 + R() * 0.18)); li++;
-        }
-      }
-    }
-    leaves.count = li; st.add(leaves);
-    const grow = new THREE.PointLight(0xff6ad8, r * 4, r * 2, 2); grow.position.set(x, 3.2, z); st.add(grow);
-    colliders.push({ x, z, r: r + 0.9 });
-  }
-  dome(0, 0, 17); dome(34, -10, 11);
-  put(new THREE.CylinderGeometry(2.3, 2.3, 10, 20), hull, 19.85, 2.6, -5.84).rotation.set(0, 0.286, Math.PI / 2);   // the tube between the domes
-  // airlock on the main dome, facing the pad
-  // a pressurised lock: a rounded hull on a plinth, a framed hatch with a porthole, a status light, handrails, stencils
-  { const g = new THREE.Group(); g.position.set(DOOR.x - 2.6, 0, DOOR.z + 2.6); g.rotation.y = Math.PI / 4; st.add(g);
-    const P = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
-    P(new THREE.BoxGeometry(5.4, 0.5, 5.4), darkM, 0, 0.25, 0);
-    P(new THREE.CapsuleGeometry(2.25, 1.0, 8, 24), hull, 0, 2.6, 0, 0, 0, Math.PI / 2).scale.set(1, 1.05, 1.05);
-    P(new THREE.CylinderGeometry(2.3, 2.3, 0.18, 32), rust, 1.4, 2.6, 0, 0, 0, Math.PI / 2); P(new THREE.CylinderGeometry(2.3, 2.3, 0.18, 32), rust, -1.4, 2.6, 0, 0, 0, Math.PI / 2);
-    // hatch: frame, door, porthole, wheel
-    P(new THREE.BoxGeometry(2.0, 2.9, 0.3), darkM, 0, 1.95, 2.28);
-    P(new THREE.BoxGeometry(1.6, 2.5, 0.12), new THREE.MeshStandardMaterial({ color: 0x8a8f96, roughness: 0.45, metalness: 0.6 }), 0, 1.9, 2.46);
-    P(new THREE.TorusGeometry(0.26, 0.05, 8, 24), darkM, 0, 2.55, 2.53);
-    P(new THREE.CircleGeometry(0.24, 24), new THREE.MeshStandardMaterial({ color: 0x241c14, emissive: 0xffb070, emissiveIntensity: 0.7, roughness: 0.1 }), 0, 2.55, 2.525);
-    P(new THREE.TorusGeometry(0.2, 0.025, 6, 20), darkM, 0, 1.75, 2.54);
-    for (const x of [-1.15, 1.15]) P(new THREE.CylinderGeometry(0.035, 0.035, 1.4, 8), new THREE.MeshStandardMaterial({ color: 0xd8a830, roughness: 0.4, metalness: 0.6 }), x, 1.8, 2.5);
-    const lamp = P(new THREE.BoxGeometry(1.2, 0.12, 0.16), warmGlow, 0, 3.45, 2.4);
-    const stat = P(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshBasicMaterial({ color: 0x5aff8a }), 0.78, 3.25, 2.42);
-    const sten = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), new THREE.MeshStandardMaterial({ map: canvasTex(512, 128, (c, w, h) => { c.clearRect(0, 0, w, h); c.fillStyle = 'rgba(40,36,32,0.85)'; c.font = '600 54px "Noto Sans TC", system-ui'; c.textAlign = 'center'; c.fillText('氣閘 A · AIRLOCK', w / 2, 82); }), transparent: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2 }));
-    sten.position.set(0, 3.95, 2.31); g.add(sten);
-    void lamp; void stat; }
-  colliders.push({ x: DOOR.x - 2.6, z: DOOR.z + 2.6, r: 3.6 });
-  // modules
-  for (const [x, z, ry] of [[22, 22, 0.3], [28, 30, 0.3], [-26, -18, -0.5]]) { const m = put(new THREE.CapsuleGeometry(3, 10, 6, 16), hull, x, 3.2, z); m.rotation.set(0, ry, Math.PI / 2); put(new THREE.BoxGeometry(14, 0.3, 0.3), rust, x, 3.2 + 2.6, z).rotation.y = ry; colliders.push({ x, z, r: 6.5 }); }
-  // the relay: a lattice mast and a dish pointed at the sky — Lyra's job, humanity's line between worlds
-  const RX = 30, RZ = 8;
-  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; const leg = put(new THREE.CylinderGeometry(0.18, 0.25, 46, 6), darkM, RX + Math.cos(a) * 1.6, 23, RZ + Math.sin(a) * 1.6); leg.rotation.set(Math.sin(a) * 0.03, 0, -Math.cos(a) * 0.03); }
-  for (let y = 4; y < 46; y += 4) { const ring = put(new THREE.TorusGeometry(1.6 * (1 - y / 140), 0.08, 4, 4), darkM, RX, y, RZ); ring.rotation.set(Math.PI / 2, 0, Math.PI / 4); }
-  const dish = put(new THREE.SphereGeometry(7, 32, 12, 0, Math.PI * 2, 0, 0.55), new THREE.MeshStandardMaterial({ color: 0xe6e2da, roughness: 0.4, metalness: 0.3, side: THREE.DoubleSide }), RX, 47, RZ);
-  dish.rotation.set(-2.3, 0.4, 0);
-  put(new THREE.CylinderGeometry(0.12, 0.12, 6, 6), darkM, RX, 47, RZ).rotation.copy(dish.rotation);
-  const beacon = put(new THREE.SphereGeometry(0.5, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff3020 }), RX, 47.5, RZ); beacon.castShadow = false;
-  colliders.push({ x: RX, z: RZ, r: 2.6 });
-  // solar field
-  for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) { const p = put(new THREE.BoxGeometry(8, 0.15, 3.6), new THREE.MeshStandardMaterial({ color: 0x1b2a44, roughness: 0.25, metalness: 0.6 }), 52 + i * 10, 1.8, 30 + j * 6); p.rotation.x = -0.45; put(new THREE.CylinderGeometry(0.1, 0.1, 1.8, 6), darkM, 52 + i * 10, 0.9, 30 + j * 6); }
-  // landing pad with edge lights
-  const padM = new THREE.Mesh(new THREE.CylinderGeometry(14, 14.6, 0.5, 48), new THREE.MeshStandardMaterial({ color: 0x8b8682, roughness: 0.85 })); padM.position.set(PAD.x, 0.25, PAD.z); padM.receiveShadow = true; st.add(padM);
-  const ringM = new THREE.Mesh(new THREE.RingGeometry(8.6, 9.4, 64), new THREE.MeshBasicMaterial({ color: 0xffc27a })); ringM.rotation.x = -Math.PI / 2; ringM.position.set(PAD.x, 0.52, PAD.z); st.add(ringM);
-  const padLights = [];
-  for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8; const b = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffb060 })); b.position.set(PAD.x + Math.cos(a) * 13.8, 0.6, PAD.z + Math.sin(a) * 13.8); st.add(b); padLights.push(b); }
-  // a rover parked by the pad
-  { const rv = new THREE.Group(); rv.position.set(PAD.x + 22, 0, PAD.z - 6); rv.rotation.y = 0.7; st.add(rv);
-    const R2 = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = o.receiveShadow = true; rv.add(o); return o; };
-    // a pressurised cab on a long chassis: rounded cabin, window band, roof rack, mesh wheels on rocker arms
-    R2(new THREE.BoxGeometry(5.0, 0.35, 2.3), darkM, 0, 1.0, 0);
-    R2(new THREE.CapsuleGeometry(1.05, 2.6, 6, 18), hull, 0.3, 1.95, 0, 0, 0, Math.PI / 2).scale.set(1, 1, 1.05);
-    R2(new THREE.CylinderGeometry(1.07, 1.07, 2.0, 18, 1, true, -0.55, 1.1), new THREE.MeshStandardMaterial({ color: 0x1a2026, roughness: 0.05, metalness: 0.6 }), 0.5, 2.1, 0, 0, 0, Math.PI / 2);
-    R2(new THREE.BoxGeometry(2.4, 0.08, 1.6), darkM, -0.3, 3.05, 0);
-    for (const x of [-1.2, 0, 1.2]) R2(new THREE.BoxGeometry(0.06, 0.2, 1.6), darkM, -0.3 + x, 3.15, 0);
-    R2(new THREE.CylinderGeometry(0.05, 0.05, 1.6, 6), darkM, -1.6, 3.6, 0.6); R2(new THREE.SphereGeometry(0.35, 14, 6, 0, Math.PI * 2, 0, 0.9), new THREE.MeshStandardMaterial({ color: 0xe6e2da, roughness: 0.4, metalness: 0.3, side: THREE.DoubleSide }), -1.6, 4.3, 0.6, -0.6, 0, 0);
-    const meshT = canvasTex(128, 128, (c, w, h) => { c.fillStyle = '#3a3c40'; c.fillRect(0, 0, w, h); c.strokeStyle = '#8e9298'; c.lineWidth = 3; for (let i = -w; i < w * 2; i += 16) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + h, h); c.stroke(); c.beginPath(); c.moveTo(i, h); c.lineTo(i + h, 0); c.stroke(); } }, { repeat: true });
-    const tyreM = new THREE.MeshStandardMaterial({ color: 0xffffff, map: meshT, roughness: 0.6, metalness: 0.6 });
-    for (const sx of [-1.7, 0, 1.7]) for (const sz of [-1.45, 1.45]) {
-      R2(new THREE.CylinderGeometry(0.6, 0.6, 0.45, 20), tyreM, sx, 0.6, sz, Math.PI / 2);
-      R2(new THREE.CylinderGeometry(0.22, 0.22, 0.5, 12), darkM, sx, 0.6, sz, Math.PI / 2);
-      R2(new THREE.BoxGeometry(0.14, 0.5, 0.14), darkM, sx, 0.85, sz * 0.82, 0.3 * Math.sign(sz));
-    }
-    colliders.push({ x: rv.position.x, z: rv.position.z, r: 2.8 }); }
+  const { st, colliders, RX, RZ, beacon, padLights, berms } = buildBase(ms, { PAD, DOOR, groundH });
+  // the banked regolith wears the same ground material as the plain, so there is no seam where they meet
+  { const g = mergeGeometries(berms), n = g.attributes.position.count; g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3)); { const gc = ground.geometry.attributes.color, gp = ground.geometry.attributes.position; let r = 0, gg = 0, bb = 0, k = 0; for (let i = 0; i < gc.count; i++) if (Math.hypot(gp.getX(i), gp.getZ(i)) < 90) { r += gc.getX(i); gg += gc.getY(i); bb += gc.getZ(i); k++; } const c = g.attributes.color; if (k) for (let i = 0; i < n; i++) c.setXYZ(i, r / k, gg / k, bb / k); }
+    const uv = new Float32Array(n * 2), p = g.attributes.position; for (let i = 0; i < n; i++) { uv[i * 2] = p.getX(i) / 3.2; uv[i * 2 + 1] = p.getZ(i) / 3.2; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); const m = new THREE.Mesh(g, groundMat); m.castShadow = m.receiveShadow = true; ms.add(m); }
 
   // Perseverance, where it stopped in the 2030s: NASA's own model, thirteen centuries of dust on it
   let percy = null; const PERCY = { x: -34, z: 44 };
