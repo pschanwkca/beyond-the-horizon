@@ -332,8 +332,9 @@ export function createPlayer(scene, opts = {}) {
     // vertical: local gravity (weakening as the tides grow), floors, pits
     const floor = world ? world.floorAt(st.pos.x, st.pos.z, st.pos.y) : 0;
     if (st.onGround) {
-      if (floor < st.pos.y - 0.06) st.onGround = false;
-      else { st.pos.y = floor; st.vy = 0; }
+      const d = floor - st.pos.y;                                      // a kerb is a step, not a jump: up or down it in a stride
+      if (d < -0.34) st.onGround = false;
+      else { st.pos.y = Math.abs(d) < 0.06 ? floor : st.pos.y + clamp(d, -(2.2 + st.speed) * dt, (3 + st.speed * 1.4) * dt); st.vy = 0; }
     }
     if (!st.onGround) {
       st.vy -= st.g * dt; st.pos.y += st.vy * dt;

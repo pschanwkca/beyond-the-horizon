@@ -629,7 +629,7 @@ export function buildCity(scene) {
   // floor height under a point (stand on low rubble, cars, the pedestal; pits drop away)
   function floorAt(x, z, y, r = 0.3) {
     for (const p of pits) if (x > p.x0 + r * 0.5 && x < p.x1 - r * 0.5 && z > p.z0 && z < p.z1) return -60;
-    let f = 0;
+    const az = Math.abs(z); let f = x > -30 && x < 160 && az > 14 && az < 18.6 ? 0.165 : 0;      // up on the pavement
     for (const c of colliders) {
       if (!c.on || c.invisible || c.max[1] > y + 0.5) continue;
       if (x > c.min[0] - r * 0.4 && x < c.max[0] + r * 0.4 && z > c.min[2] - r * 0.4 && z < c.max[2] + r * 0.4) f = Math.max(f, c.max[1]);

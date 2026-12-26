@@ -343,9 +343,9 @@ body.explore.flying #chud{opacity:0}
 .poi i{position:absolute;left:-5px;top:-5px;width:10px;height:10px;border:1px solid currentColor;border-radius:50%}
 .poi b{position:absolute;left:14px;top:-10px;white-space:nowrap;font-weight:400;font-size:12px;letter-spacing:.1em}
 .poi span{position:absolute;left:14px;top:6px;font-size:11.5px;color:var(--star);white-space:nowrap}
-#scanRing{position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;border:1px solid var(--cosmos);opacity:0;z-index:3;pointer-events:none}
+#scanRing{position:absolute;left:50%;top:50%;width:20px;height:20px;transform:translate(-50%,-50%);border-radius:50%;border:1px solid var(--cosmos);opacity:0;z-index:3;pointer-events:none}
 #scanRing.go{animation:scan 1.4s ease-out}
-@keyframes scan{0%{opacity:.8;transform:scale(1)}100%{opacity:0;transform:scale(80)}}
+@keyframes scan{0%{opacity:.75;width:20px;height:20px}100%{opacity:0;width:200vh;height:200vh}}
 #scrimTop{position:absolute;left:0;right:0;top:0;height:150px;z-index:2;pointer-events:none;display:none;background:linear-gradient(rgba(0,0,0,.42),rgba(0,0,0,0))}
 #game:not(.cine) #scrimTop{display:block}
 /* HUD type keeps a soft dark halo so it reads over white walls, snow and fire alike */
@@ -366,7 +366,7 @@ body.touch.explore #bInteract{right:calc(var(--sr) + 214px);bottom:calc(var(--sb
 #kB{right:calc(var(--sr) + 40px);bottom:calc(var(--sb) + 126px);width:60px;height:60px}
 #tcFight .sm{width:46px;height:46px;font-size:11.5px;bottom:calc(var(--sb) + 200px)}
 #kJ{right:calc(var(--sr) + 30px)} #kL{right:calc(var(--sr) + 84px)} #kHeal{right:calc(var(--sr) + 138px)} #kS{right:calc(var(--sr) + 192px)} #kF{right:calc(var(--sr) + 246px)}
-@media (max-height:500px){#chud{left:calc(var(--sl) + 20px);top:calc(var(--st) + 14px);width:200px}body.suited.explore #obj{top:calc(var(--st) + 84px)}body.suited.explore.flying #obj{top:calc(var(--st) + 14px)}#tcFight .sm{bottom:calc(var(--sb) + 182px)}}
+@media (max-height:500px){#chud{left:calc(var(--sl) + 20px);top:calc(var(--st) + 14px);width:200px}body.suited.explore #obj{top:calc(var(--st) + 102px)}body.suited.explore.flying #obj{top:calc(var(--st) + 14px)}#tcFight .sm{bottom:calc(var(--sb) + 182px)}}
 /* the fight cluster wraps the attack button within one thumb's reach; flying and scanning sit up top, left of the clocks, clear of the edge markers */
 #tcFight #kA{right:calc(var(--sr) + 30px);bottom:calc(var(--sb) + 30px)}
 #tcFight #kH{right:calc(var(--sr) + 132px);bottom:calc(var(--sb) + 24px);width:58px;height:58px}
@@ -571,7 +571,40 @@ body.flyby #scrim,body.flyby #clocks{display:none}
 #fbEnd{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center}#fbEnd.on{display:flex}#fbEnd p{margin:0 0 10px;font-size:clamp(22px,3vw,36px);font-weight:500;opacity:0;animation:rise 2s 1.4s forwards}#fbEnd p+p{animation-delay:3.6s}
 #fbEnd div{display:flex;gap:34px;margin-top:34px;opacity:0;animation:rise 1.6s 5.6s forwards}#fbEnd button,#fbPause button{font-size:15px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.5)}
 #fbPause{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(0,0,0,.66)}#fbPause h2{margin:0;font-weight:400;font-size:24px;letter-spacing:.2em}#fbPause p{max-width:420px;margin:0 24px 10px;text-align:center;font-size:14px;line-height:1.8}
+#turnMe{position:fixed;inset:0;z-index:99;background:#000;display:grid;place-items:center;transition:opacity .6s}
+#turnMe.off{opacity:0;pointer-events:none}
+#turnMe>div{transform:rotate(-90deg);display:grid;justify-items:center;gap:34px}
+#turnMe b{font:400 17px/1.4 var(--ui);letter-spacing:.14em;color:var(--star)}
+#turnMe i{width:46px;height:86px;border:1.5px solid var(--star);border-radius:9px;position:relative;animation:turnMe 2.4s cubic-bezier(.6,0,.2,1) both}
+#turnMe i::after{content:'';position:absolute;left:50%;top:6px;width:12px;height:1.5px;margin-left:-6px;background:var(--star);border-radius:1px}
+@keyframes turnMe{0%,22%{transform:none}62%,100%{transform:rotate(-90deg)}}
 </style>
+<script>
+// On a phone the game is always sideways. If the screen itself stays upright (rotation lock, or an app that never turns its pages),
+// the page makes the quarter turn instead and the player just holds the phone on its side. The style sheet is swapped for one with
+// width and height exchanged, and innerWidth, innerHeight, clientX and clientY answer in the turned picture, so no other code has to know.
+(() => {
+  const de = document.documentElement, sheet = document.querySelector('style'), css = sheet.textContent, touch = matchMedia('(pointer:coarse)').matches;
+  const own = (o, k) => Object.getOwnPropertyDescriptor(o, k) || Object.getOwnPropertyDescriptor(Object.getPrototypeOf(o), k), gW = own(window, 'innerWidth').get, gH = own(window, 'innerHeight').get, W = () => gW.call(window), H = () => gH.call(window);
+  const X = { width: 'height', height: 'width', portrait: 'landscape', landscape: 'portrait' }, E = { left: 'top', right: 'bottom', top: 'right', bottom: 'left' };
+  const turned = css.replace(/@media[^{]+/g, (m) => m.replace(/width|height|portrait|landscape/g, (w) => X[w])).replace(/(\d*\.?\d+)v([wh])\b/g, 'calc($1*var(--u$2))').replace(/env\(safe-area-inset-(left|right|top|bottom)/g, (m, e) => 'env(safe-area-inset-' + E[e]);
+  let on = false, k = ''; const st = window.STAGE = { get turned() { return on; }, rect(el) { const r = el.getBoundingClientRect(); return on ? { left: r.top, top: W() - r.right, width: r.height, height: r.width } : r; } };
+  const def = (o, p, f) => Object.defineProperty(o, p, { configurable: true, get: f });
+  def(window, 'innerWidth', () => (on ? H() : W())); def(window, 'innerHeight', () => (on ? W() : H()));
+  for (const P of [window.MouseEvent, window.Touch]) if (P) { const x = own(P.prototype, 'clientX').get, y = own(P.prototype, 'clientY').get; def(P.prototype, 'clientX', function () { return on ? y.call(this) : x.call(this); }); def(P.prototype, 'clientY', function () { return on ? W() - x.call(this) : y.call(this); }); }
+  function fit() {
+    const w = W(), h = H(), t = touch && h > w, q = w + 'x' + h + t; if (q === k || !w || !h) return; k = q;
+    if (t !== on) { on = t; sheet.textContent = t ? turned : css; de.classList.toggle('turn', t); }
+    const b = document.body; de.style.setProperty('--uw', h / 100 + 'px'); de.style.setProperty('--uh', w / 100 + 'px'); if (!b) { k = ''; return; }
+    b.style.cssText = t ? `position:fixed;left:0;top:0;width:${h}px;height:${w}px;transform-origin:0 0;transform:translateX(${w}px) rotate(90deg)` : '';
+  }
+  fit(); addEventListener('resize', fit); addEventListener('orientationchange', () => setTimeout(fit, 60)); setInterval(fit, 700);
+  document.addEventListener('DOMContentLoaded', () => { fit(); if (!on) return;
+    const d = document.createElement('div'); d.id = 'turnMe'; d.innerHTML = '<div><i></i><b>將電話打橫</b></div>'; document.body.appendChild(d); const off = () => { d.classList.add('off'); setTimeout(() => d.remove(), 700); }; setTimeout(off, 3000); d.addEventListener('pointerdown', off); });
+  // where a browser can really turn the screen (Android), ask it to, on the first tap
+  if (touch) addEventListener('pointerup', () => { try { if (de.requestFullscreen && screen.orientation && screen.orientation.lock) de.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation.lock('landscape')).catch(() => {}); } catch (e) { /* it stays as it is */ } }, { once: true });
+})();
+</script>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
 </script>
@@ -976,7 +1009,7 @@ function placeKnob(){
 function setR(r){ S.Rtarget = Math.min(RMAX, Math.max(RMIN, r)); placeKnob(); }
 (function dial(){
   const tr = $('track'); let on = false;
-  const at = e => { const b = tr.getBoundingClientRect(); const p = 1 - Math.min(1, Math.max(0, (e.clientY - b.top) / b.height));
+  const at = e => { const b = STAGE.rect(tr); const p = 1 - Math.min(1, Math.max(0, (e.clientY - b.top) / b.height));
     setR(fromT(TMIN + p * (1 - TMIN))); };
   tr.addEventListener('pointerdown', e => { on = true; tr.setPointerCapture(e.pointerId); at(e); e.stopPropagation(); });
   tr.addEventListener('pointermove', e => { if (on) at(e); });

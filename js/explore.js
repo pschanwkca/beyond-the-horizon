@@ -230,9 +230,9 @@ export function createExplore(renderer, w) {
   }
   function exitCave() {
     fade(() => {
-      setPlace('surface'); startHop(new THREE.Vector3(P_SKY.x, groundH(P_SKY.x, P_SKY.z) + 3, P_SKY.z), 22);
       // out of the hole and down on the rim, on the side that faces the station, unless you take the controls
-      const toSt = _v.set(-P_SKY.x, 0, -P_SKY.z).normalize();
+      const toSt = new THREE.Vector3(-P_SKY.x, 0, -P_SKY.z).normalize(); M.camYaw = Math.atan2(-toSt.x, -toSt.z);
+      setPlace('surface'); startHop(new THREE.Vector3(P_SKY.x, groundH(P_SKY.x, P_SKY.z) + 3, P_SKY.z), 22);
       X.auto = { t: 0, to: new THREE.Vector3(P_SKY.x + toSt.x * 11, 0, P_SKY.z + toSt.z * 11) };
       objective();
     });
@@ -243,7 +243,7 @@ export function createExplore(renderer, w) {
   function startHop(from, up = 14) {
     X.phase = 'hop'; fl.reset(from); fl.vmaxFn = w.vmaxMars; fl.rhoFn = w.rhoMars; fl.vel.set(0, up, 0); ui.prompt(''); X.near = null;
     hero.rig.pose = null; hero.setCutter(false); hero.st.mode = 'fly'; hero.st.frozen = true;
-    G.fYaw = M.camYaw + Math.PI; G.fPitch = 0.2; G.lookIdle = 0; document.body.classList.add('flying');
+    G.fYaw = M.camYaw; G.fPitch = 0.2; G.lookIdle = 0; document.body.classList.add('flying');
     combat.C.lock = null; $('lockR').classList.remove('on');
   }
   function land(p) {
