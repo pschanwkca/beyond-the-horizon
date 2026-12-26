@@ -7,6 +7,7 @@ import { buildCraft } from './craft.js';
 import { makeEnv } from './env.js';
 import { rockBump, rockAlbedo } from './rock.js';
 import { audio } from './audio.js';
+import { music, voice, loadFx } from './music.js';
 import { GLSL_NOISE, clamp, lerp, smooth, damp, mulberry } from './util.js';
 
 const $ = (id) => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Yp = V(0, 1, 0);
@@ -38,7 +39,7 @@ const mixCol = (l, i, s) => { const a = Math.min(1, Math.floor(s)), k = s - a; r
 
 export async function startSurvey({ renderer, place = 'nyc', stage = 0, onExit, onSpace }) {
   const P = PLACES.find((p) => p.id === place), base = new URL('../data/earth/', import.meta.url), meta = (await (await fetch(new URL('meta.json', base))).json())[place];
-  const box = $('sol'), touch = matchMedia('(pointer: coarse)').matches; box.classList.toggle('touch', touch); box.classList.add('survey'); audio.start(window.__bthAC);
+  const box = $('sol'), touch = matchMedia('(pointer: coarse)').matches; box.classList.toggle('touch', touch); box.classList.add('survey'); audio.start(window.__bthAC); loadFx(); music.play('amber', { fade: 5, gain: 0.55 });
   // ---------------- terrain heights ----------------
   const bmp = await createImageBitmap(await (await fetch(new URL(place + '.png', base))).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), N = bmp.width, cv = document.createElement('canvas'); cv.width = cv.height = N; const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(bmp, 0, 0); const px = cx.getImageData(0, 0, N, N).data, H = new Float32Array(N * N), F = new Uint8Array(N * N), [h0, h1] = meta.range; for (let i = 0; i < N * N; i++) { H[i] = h0 + (px[i * 4] * 256 + px[i * 4 + 1]) / 65535 * (h1 - h0); F[i] = px[i * 4 + 2]; }
   const MW = meta.w, MH = meta.h, hAt = (x, z) => { const u = clamp((x / MW + 0.5) * N - 0.5, 0, N - 1.001), v = clamp((z / MH + 0.5) * N - 0.5, 0, N - 1.001), a = u | 0, b = v | 0, s = u - a, t = v - b, i = b * N + a; return (H[i] * (1 - s) + H[i + 1] * s) * (1 - t) + (H[i + N] * (1 - s) + H[i + N + 1] * s) * t; };
@@ -144,10 +145,10 @@ export async function startSurvey({ renderer, place = 'nyc', stage = 0, onExit, 
   const bd = (e) => { bB = true; e.preventDefault(); }, bu = () => (bB = false), vis = () => { if (document.hidden) pause(true); };
   addEventListener('keydown', kd, true); addEventListener('keyup', ku); box.addEventListener('pointerdown', pd); box.addEventListener('pointermove', pm); box.addEventListener('pointerup', pu); box.addEventListener('pointercancel', pu); $('soBoost').addEventListener('pointerdown', bd); addEventListener('pointerup', bu); addEventListener('pointercancel', bu); addEventListener('blur', bu); document.addEventListener('visibilitychange', vis);
   function pause(p) { st.paused = p; $('soPause').classList.toggle('hidden', !p); if (p) { audio.rumble(0); audio.wind(0); for (const k in keys) keys[k] = false; bB = false; } }
-  function stop(cb) { if (!run) return; run = false; removeEventListener('keydown', kd, true); removeEventListener('keyup', ku); box.removeEventListener('pointerdown', pd); box.removeEventListener('pointermove', pm); box.removeEventListener('pointerup', pu); box.removeEventListener('pointercancel', pu); $('soBoost').removeEventListener('pointerdown', bd); removeEventListener('pointerup', bu); removeEventListener('pointercancel', bu); removeEventListener('blur', bu); document.removeEventListener('visibilitychange', vis); audio.rumble(0); audio.wind(0);
+  function stop(cb) { if (!run) return; run = false; voice.hush(); music.stop(3); removeEventListener('keydown', kd, true); removeEventListener('keyup', ku); box.removeEventListener('pointerdown', pd); box.removeEventListener('pointermove', pm); box.removeEventListener('pointerup', pu); box.removeEventListener('pointercancel', pu); $('soBoost').removeEventListener('pointerdown', bd); removeEventListener('pointerup', bu); removeEventListener('pointercancel', bu); removeEventListener('blur', bu); document.removeEventListener('visibilitychange', vis); audio.rumble(0); audio.wind(0);
     scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); if (o.customDepthMaterial) o.customDepthMaterial.dispose(); }); nT.dispose(); envs.forEach((e) => e.dispose()); key.shadow.dispose(); renderer.toneMapping = tm0; renderer.toneMappingExposure = te0; renderer.shadowMap.enabled = sm0; sheet(''); $('soPause').classList.add('hidden'); $('soStage').classList.add('hidden'); $('soFade').style.opacity = 0; box.classList.remove('survey'); box.classList.add('hidden'); cb && cb(); }
   $('soMap').textContent = '去邊度';
-  function say(t, d = 7) { $('soTxt').textContent = t; $('soSay').classList.add('on'); st.sayT = d; }
+  function say(t, d = 7) { voice.say('六分儀', t); $('soTxt').textContent = t; $('soSay').classList.add('on'); st.sayT = d; }
   function setStage(i) { st.to = i; $('soStage').querySelectorAll('button').forEach((b, k) => b.setAttribute('aria-pressed', k === i)); say(P.line[i], 8); audio.tone([330, 247, 165][i], 0.8, 0.05); }
   $('soMenu').onclick = () => pause(true); $('soResume').onclick = () => pause(false); $('soQuit').onclick = () => stop(onExit); $('soMap').onclick = () => sheet(st.sheet === 'map' ? '' : 'map'); $('soDoc').onclick = () => sheet(st.sheet === 'doc' ? '' : 'doc'); $('soX').onclick = () => sheet(''); $('soLand').classList.add('hidden'); $('soNew').classList.remove('on'); $('soLab').textContent = '';
   $('soStage').classList.remove('hidden'); $('soStage').querySelectorAll('button').forEach((b, i) => (b.onclick = () => setStage(i)));

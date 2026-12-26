@@ -62,12 +62,6 @@ export function createMeteors(scene, { sparks, fires, smoke, floorAt }) {
   // ---------- textures: soft glow, telegraph, crater ----------
   const tex = (S, draw) => { const c = document.createElement('canvas'); c.width = c.height = S; draw(c.getContext('2d'), S); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
   const glowTex = tex(64, (g, S) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,236,200,1)'); gr.addColorStop(0.22, 'rgba(255,150,70,.6)'); gr.addColorStop(1, 'rgba(255,80,20,0)'); g.fillStyle = gr; g.fillRect(0, 0, S, S); });
-  const ringTex = tex(256, (g, S) => {
-    const c = S / 2, gr = g.createRadialGradient(c, c, c * 0.55, c, c, c); gr.addColorStop(0, 'rgba(255,58,30,0)'); gr.addColorStop(0.82, 'rgba(255,58,30,0.22)'); gr.addColorStop(0.93, 'rgba(255,90,50,0.95)'); gr.addColorStop(1, 'rgba(255,58,30,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, S, S); g.strokeStyle = 'rgba(255,120,80,0.8)'; g.lineWidth = 3;
-    for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; g.beginPath(); g.moveTo(c + Math.cos(a) * c * 0.8, c + Math.sin(a) * c * 0.8); g.lineTo(c + Math.cos(a) * c * 0.86, c + Math.sin(a) * c * 0.86); g.stroke(); }
-  });
-  const fillTex = tex(128, (g, S) => { const gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2); gr.addColorStop(0, 'rgba(255,70,30,0.15)'); gr.addColorStop(0.9, 'rgba(255,70,30,0.5)'); gr.addColorStop(1, 'rgba(255,70,30,0)'); g.fillStyle = gr; g.fillRect(0, 0, S, S); });
   // a fresh crater in asphalt reads by its ejecta: a black, glassy pit, a rim of pale pulverised rock and road dust, rays of debris
   const craterTex = tex(512, (g, S) => {
     const c = S / 2, r = Math.random;
@@ -99,8 +93,11 @@ export function createMeteors(scene, { sparks, fires, smoke, floorAt }) {
     g.fillStyle = gr; g.fillRect(0, 0, S, S); g.strokeStyle = 'rgba(255,110,30,0.9)'; g.lineWidth = 2;
     for (let i = 0; i < 14; i++) { let a = r() * 6.28, d = c * 0.15; g.beginPath(); g.moveTo(c + Math.cos(a) * d, c + Math.sin(a) * d); for (let k = 0; k < 6; k++) { a += (r() - 0.5) * 0.5; d += c * 0.12; g.lineTo(c + Math.cos(a) * d, c + Math.sin(a) * d); } g.stroke(); }
   });
-  const ringMat = new THREE.MeshBasicMaterial({ map: ringTex, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
-  const fillMat = new THREE.MeshBasicMaterial({ map: fillTex, transparent: true, opacity: 0.8, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
+  // the warning is the thing itself: the light of the fireball on the road, wide and faint while it is high, tight and fierce as it arrives.
+  // It multiplies what is already there, so asphalt stays asphalt.
+  const poolMat = () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, polygonOffset: true, polygonOffsetFactor: -2,
+    uniforms: { uH: { value: 200 }, uF: { value: 1 }, uO: { value: new THREE.Vector2() } }, vertexShader: 'varying vec2 vP; void main(){ vP = position.xz * 34.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying vec2 vP; uniform float uH, uF; uniform vec2 uO; void main(){ float r = length(vP - uO * uH * 0.05), w = 2.7 + 0.055 * uH, e = pow(1600.0 / (uH * uH + 60.0), 0.62); float a = e * exp(-(r * r) / (w * w)) + 0.30 * e * exp(-r / (w * 1.6)); a *= smoothstep(17.0, 11.0, length(vP)) * uF; gl_FragColor = vec4(vec3(1.0, 0.50, 0.17) * a * 7.0, 1.0); }' });
   const craterMat = new THREE.MeshStandardMaterial({ map: craterTex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3 });
   const glowMat = new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true });
   const planeG = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -173,9 +170,8 @@ export function createMeteors(scene, { sparks, fires, smoke, floorAt }) {
     group.add(m.head, m.trail);
     if (threat) {
       const y = floorAt ? Math.max(0, floorAt(target.x, target.z, 50)) : 0; m.target.y = y;
-      m.ring = new THREE.Mesh(planeG, ringMat); m.ring.scale.setScalar(9.6); m.ring.position.set(target.x, y + 0.06, target.z);
-      m.fill = new THREE.Mesh(planeG, fillMat.clone()); m.fill.position.set(target.x, y + 0.05, target.z);
-      group.add(m.ring, m.fill);
+      m.ring = new THREE.Mesh(planeG, poolMat()); m.ring.scale.setScalar(34); m.ring.position.set(target.x, y + 0.05, target.z); m.ring.renderOrder = 3; m.ring.material.uniforms.uO.value.set(dir.x, dir.z);
+      group.add(m.ring);
       audio.whistle(WARN, 0.07);
     }
     live.push(m);
@@ -245,7 +241,7 @@ export function createMeteors(scene, { sparks, fires, smoke, floorAt }) {
 
   function dropMeteor(m, i) {
     if (!m.kept) { group.remove(m.head); m.head.material.dispose(); group.remove(m.trail); m.trail.material.dispose(); }
-    if (m.ring) { group.remove(m.ring, m.fill); m.fill.material.dispose(); }
+    if (m.ring) { group.remove(m.ring); m.ring.material.dispose(); }
     live.splice(i, 1);
   }
 
@@ -293,7 +289,7 @@ export function createMeteors(scene, { sparks, fires, smoke, floorAt }) {
           const near = m.threat || m.air; m.puffT = near ? 0.035 : 0.09;
           trailSmoke.puff(m.head.position.clone().addScaledVector(m.dir, m.size * 1.2), near ? 1.4 + m.size * 0.6 : 4 + m.size * 2, 0.15, near ? 7 : 12);
         }
-        if (m.ring) { m.fill.scale.setScalar(Math.max(0.05, k) * 8.6); m.fill.material.opacity = 0.35 + 0.55 * k; ringMat.opacity = 0.65 + 0.35 * Math.abs(Math.sin(t * 10)); }
+        if (m.ring) { const u = m.ring.material.uniforms; u.uH.value = Math.max(1.5, m.head.position.y - m.target.y); u.uF.value = 0.86 + 0.09 * Math.sin(t * 31 + i) + 0.05 * Math.sin(t * 53); }
         if (k >= 1) { impact(m); dropMeteor(m, i); }
       }
       for (let i = scars.length - 1; i >= 0; i--) {

@@ -344,7 +344,7 @@ export function createMars(renderer, ctx) {
     cam.position.copy(fl.pos).add(_v.set(0, 1, 0)).add(camOff).add(sh);
     const cg = groundH(cam.position.x, cam.position.z) + 0.8; if (cam.position.y < cg) cam.position.y = cg;
     cam.up.set(0, 1, 0); cam.lookAt(_v.copy(fl.pos).add(_w.set(0, 1, 0)).add(sh));
-    cam.fov = G.fov; cam.updateProjectionMatrix();
+    cam.fov = G.fov; cam.updateProjectionMatrix(); ctx.eyes(cam, ms, hero, _v.copy(camOff).normalize(), dt, { ahead: 0.24, fov: 0 });
     waypoint(dPad, alt);
     if (M.t > 6 && beat('f1')) ui.say('萊拉', '你嘅訊號喺我頭頂。延遲……冇咗，得返幾微秒。', 4.2, lag());
     if (M.t > 14 && beat('f2')) ui.say('萊拉', '見唔見到座塔？天線向住天嗰個就係我。', 4, lag());
@@ -381,7 +381,7 @@ export function createMars(renderer, ctx) {
   const floor = { floorAt: (x, z) => (Math.hypot(x - PAD.x, z - PAD.z) < 14.3 ? 0.5 : Math.max(0, groundH(x, z))) };
   function walkTick(dt, t) {
     if (M.phase === 'walk') {
-      hero.update(dt, M.camYaw, [], t, floor);
+      hero.st.face = ctx.EYE.on && ctx.EYE.k > 0.4 ? M.camYaw + Math.PI : null; hero.update(dt, M.camYaw, [], t, floor);
       for (const c of colliders) { const dx = hero.st.pos.x - c.x, dz = hero.st.pos.z - c.z, d = Math.hypot(dx, dz), r = c.r + hero.st.radius; if (d < r && d > 1e-4) { hero.st.pos.x = c.x + dx / d * r; hero.st.pos.z = c.z + dz / d * r; } }
       hero.root.position.copy(hero.st.pos);
       // Lyra walks to you
@@ -410,7 +410,7 @@ export function createMars(renderer, ctx) {
     ray.set(Math.sin(M.camYaw) * Math.cos(M.camPitch), Math.sin(M.camPitch), Math.cos(M.camYaw) * Math.cos(M.camPitch));
     cam.position.copy(pivot).addScaledVector(ray, M.camDist);
     const g = floor.floorAt(cam.position.x, cam.position.z) + 0.4; if (cam.position.y < g) cam.position.y = g;
-    cam.up.set(0, 1, 0); cam.lookAt(pivot); cam.fov = 60; cam.updateProjectionMatrix();
+    cam.up.set(0, 1, 0); cam.lookAt(pivot); cam.fov = 60; cam.updateProjectionMatrix(); ctx.eyes(cam, ms, hero, ray, dt);
   }
 
   // ---- the reunion: about a minute, then the ground starts to move ----

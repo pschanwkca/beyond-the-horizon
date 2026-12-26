@@ -17,6 +17,8 @@ import { createPlayer } from './player.js';
 import { FreeFlight, createSkyScene, vmaxAt, RE, SPACE_H, LAUNCH } from './flight.js';
 import { createFinale, FIN_LEN } from './finale.js';
 import { BH_DIR, MARS_DIR } from './doomsky.js';
+import { createEye, makeVisor } from './eye.js';
+import { music, fx, voice, loadFx, opts as sndOpts } from './music.js';
 import { updateWanderer } from './gargantua.js';
 import { createShip } from './ship.js';
 import { createVoyage } from './voyage.js';
@@ -102,14 +104,14 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
     say(who, text, dur = 4.5, meta = '') { this.sayQ.push({ who, text, dur, meta }); },
     hint(t, dur = 6) { $('hint').textContent = t; $('hint').classList.add('on'); clearTimeout(this.hT); this.hT = setTimeout(() => $('hint').classList.remove('on'), dur * 1000); },
     prompt(t) { const p = $('prompt'); if (t) { p.innerHTML = t; p.classList.add('on'); } else p.classList.remove('on'); },
-    clear() { this.sayQ.length = 0; this.sayT = 0; },
+    clear() { this.sayQ.length = 0; this.sayT = 0; voice.hush(); },
   };
   function sayTick(dt) {
     ui.sayT -= dt;
     if (ui.sayT <= 0) {
       const n = ui.sayQ.shift(); const b = $('say');
-      if (n) { $('sayWho').textContent = n.who; $('sayDelay').textContent = n.meta; $('sayText').textContent = n.text; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); b.dataset.who = n.who; ui.sayT = n.dur; audio.ui(); }
-      else b.classList.remove('on');
+      if (n) { $('sayWho').textContent = n.who; $('sayDelay').textContent = n.meta; $('sayText').textContent = n.text; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); b.dataset.who = n.who; ui.sayT = n.dur; if (n.who === '萊拉') { fx.play('sq', { any: 2, vol: 0.09 }); music.duck(0.55); voice.hush(); } else if (n.who === '六分儀') { fx.play('q1', { vol: 0.045 }); setTimeout(() => voice.say(n.who, n.text), 240); } else { voice.hush(); audio.ui(); } }
+      else { if (b.classList.contains('on')) music.duck(1); b.classList.remove('on'); }
     }
   }
   const once = (k) => (G.msgs[k] ? false : (G.msgs[k] = 1, true));
@@ -188,7 +190,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
     if (radius && d < radius && Math.abs(player.st.pos.y - p.y) < 3) {
       if (player.damage(Math.round(38 * (1 - 0.5 * d / radius)), p, 12)) {
         G.lastHurt = G.t; flash(false); camShake(1); audio.tone(3400, 1.4, 0.035);           // thrown, ears ringing
-        if (once('firstHit')) ui.hint(T ? '受咗傷會行得慢。見到紅圈即刻走開，或者撳「翻滾」' : '受咗傷會行得慢。見到紅圈即刻走開，或者撳 Shift 翻滾', 7);
+        if (once('firstHit')) ui.hint(T ? '受咗傷會行得慢。腳下嘅路一着光就即刻走開，或者撳「翻滾」' : '受咗傷會行得慢。腳下嘅路一着光就即刻走開，或者撳 Shift 翻滾', 7);
       }
     }
   };
@@ -284,7 +286,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
     G.lastHurt = G.t; G.tumble = 1; flash(false); camShake(0.9); audio.boom(); audio.tone(3200, 0.9, 0.03);
     if (from) { const k = new THREE.Vector3().subVectors(fl.pos, from).setY(0); if (k.lengthSq() > 1e-4) fl.vel.addScaledVector(k.normalize(), Math.min(60, 20 + fl.speed * 0.1)); }
     fl.vel.multiplyScalar(0.7);
-    if (once('hitFly')) ui.hint('俾隕石撞中！見到紅圈標記，向旁邊閃', 4);
+    if (once('hitFly')) ui.hint('俾隕石撞中！面罩圈住嘅嗰嚿，向旁邊閃', 4);
     if (player.st.hp <= 0) fail('hp');
   }
 
@@ -301,7 +303,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
   }
   // ---------------- Mars: entry, the flight down, Lyra ----------------
   let MARS = null;
-  const getMars = () => MARS || (MARS = createMars(renderer, { ui, audio, G, fl, dir, camOff, flyControls, poseFlyer, store, saveCP: (cp) => saveCP(cp), flash, shake: camShake, onDone: chapterEnd }));
+  const getMars = () => MARS || (MARS = createMars(renderer, { ui, audio, G, fl, dir, camOff, flyControls, poseFlyer, store, saveCP: (cp) => saveCP(cp), flash, shake: camShake, onDone: chapterEnd, eyes, EYE }));
   function marsExit() { VOY.stop(); enterMars('entry'); }
   function enterMars(stage) {
     G.mode = 'mars'; ui.clear(); ui.obj(''); ui.prompt('');
@@ -320,7 +322,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
     player.st.hp = Math.max(0, player.st.hp - 18); player.st.inv = 0.8; player.st.hurtT = 0.4;
     G.lastHurt = G.t; G.tumble = 1; flash(false); camShake(0.8); audio.boom(); audio.hit();
     fl.vel.multiplyScalar(0.55);
-    if (once('hitSpace')) ui.say('六分儀', '小心碎片！見到紅圈就閃開。', 3.2);
+    if (once('hitSpace')) ui.say('六分儀', '小心碎片！面罩會圈住嚟緊嗰嚿，閃開。', 3.2);
     if (player.st.hp <= 0) fail('hp');
   }
   const spaceEvents = {
@@ -380,6 +382,10 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
     if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake * 0.4; camera.position.y += (Math.random() - 0.5) * shake * 0.4; }
     camera.lookAt(pv.x - rdir.x * lift * 4, pv.y + 0.1 - rdir.y * lift * 4, pv.z - rdir.z * lift * 4);
   }
+  // through his own eyes, in any of these scenes
+  const EYE = createEye(), visor = makeVisor(BH_DIR.clone().normalize(), { visorAmb: 0.05 }), vst = { vis: 1, t: 0 }, camDir = new THREE.Vector3();
+  function eyes(cam, sc, hero, r, dt, o = {}) { const on = EYE.take(cam, hero, r, dt, { fov: 74, ...o }); if (visor.mesh.parent !== sc) sc.add(visor.mesh); vst.t = G.t; vst.vis = o.vis ?? 0.7; visor.update(hero.st.hasSuit ? EYE.k : 0, cam, vst, dt); return on; }
+  function viewLabel() { $('gView').textContent = EYE.on ? '第三人稱' : '第一人稱'; $('gView2').textContent = EYE.on ? '轉第三人稱' : '轉第一人稱'; }
   function walkCamera(dt) {
     const sens = T ? 0.006 : 0.0045;
     G.camYaw -= input.look.dx * sens; G.camPitch = clamp(G.camPitch + input.look.dy * sens * 0.8, -0.8, 1.15);
@@ -402,6 +408,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
     // through his own eyes, his own body must not fill the frame as he sits up: show him only once the camera has backed off
     player.root.visible = !(wk > 0 && camera.position.distanceTo(pivot) < 2.2);
     camera.fov = 62; camera.updateProjectionMatrix();
+    eyes(camera, scene, player, ray, dt, { allow: !(G.cp === 'wake' && G.t < 8.6) && player.st.lying <= 0 && !player.st.thrown && !G.dead });
   }
 
   // ---------------- story on foot ----------------
@@ -420,7 +427,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
       if (G.t > 9) player.heal();
     }
     if (G.step === 'toShop') {
-      if (G.stepT > 5 && once('m1')) ui.hint(T ? '地上紅圈 = 隕石就嚟，即刻走開或者撳「翻滾」' : '地上紅圈 = 隕石就嚟，即刻走開或者 Shift 翻滾', 6);
+      if (G.stepT > 5 && once('m1')) ui.hint(T ? '腳下嘅路突然着光 = 隕石就嚟，即刻走開或者撳「翻滾」' : '腳下嘅路突然着光 = 隕石就嚟，即刻走開或者 Shift 翻滾', 6);
       if (city.inShop(p.x, p.z)) { G.step = 'shop'; ui.obj('拎一件太空衣'); ui.hint(T ? '行近任何一件太空衣，撳「互動」' : '行近任何一件太空衣，撳 E', 6); }
     }
     if (G.step === 'toNasa') {
@@ -455,7 +462,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
       const lead = 2.2, aim = chest.clone().addScaledVector(fl.vel, lead);
       if (Math.random() < 0.45) aim.add(new THREE.Vector3((Math.random() - 0.5) * 16, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 16));
       meteors.spawnAir(aim, lead, 1.6 + Math.random() * 0.8, G.fYaw);
-      if (once('rock1')) ui.say('六分儀', '隕石雨越嚟越密！見到紅圈標記就閃開。', 3.5);
+      if (once('rock1')) ui.say('六分儀', '隕石雨越嚟越密！面罩圈住嗰嚿就係向住你嚟，閃開。', 3.5);
     }
     for (const m of meteors.air) {
       const cur = m.head.position, prev = m._prev || cur;
@@ -694,7 +701,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
     const dt = Math.min((now - last) / 1000, window.__bthDtMax || 0.05); last = now;
     resize();
     if (G.paused) { if (consume('pause')) pause(false); endFrame(); return; }
-    G.t += dt;
+    G.t += dt; if (consume('view')) { EYE.toggle(); viewLabel(); }
     if (consume('pause') && G.mode !== 'finale') { pause(true); endFrame(); return; }
     sayTick(dt);
     G.fade = damp(G.fade, G.t > 1.4 ? 0 : 1, 1.4, dt); $('fade').style.opacity = G.fade;
@@ -710,7 +717,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
       if (consume('interact') && G.near) G.near.act();
       if (G.mode !== 'walk') { hud(); endFrame(); return; }
       player.st.g = 9.81 * gScaleAt(G.timeLeft);
-      player.update(dt, G.camYaw, city.colliders, G.t, city);
+      player.st.face = EYE.on && EYE.k > 0.4 ? G.camYaw + Math.PI : null; player.update(dt, G.camYaw, city.colliders, G.t, city);
       if (player.st.fell) {
         player.st.fell = false; player.damage(34); player.st.inv = 0; G.lastHurt = G.t; flash(false);
         const pit = city.pits[0]; player.place(pit.safe, Math.PI / 2); ui.hint('跌咗落裂縫。助跑再跳！', 4);
@@ -753,7 +760,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
       G.dust = smooth(330, CITY_DOWN, fl.h);
       pivot.set(fl.pos.x, fl.pos.y + 1, fl.pos.z); ray.copy(camOff).normalize();
       placeCamera(pivot, ray, camOff.length(), fl.h < 10.5);
-      camera.fov = G.fov; camera.updateProjectionMatrix();
+      camera.fov = G.fov; camera.updateProjectionMatrix(); eyes(camera, scene, player, ray, dt, { ahead: 0.24, allow: !G.dead });
       const air = meteors.air.map((m) => ({ p: m.head.position, tc: Math.max(0, m.lead - m.t) })).filter((x) => x.tc > 0 && x.tc < 2.6).sort((a, b) => a.tc - b.tc);
       markers(camera, air);
       audio.alarm(false, 0); audio.rumble(fl.thrust * 0.5); audio.wind(clamp(fl.speed / 120, 0.1, 1) * 0.6, 300 + fl.speed * 3); audio.breath(true, G.t * 1.6);
@@ -772,7 +779,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
       climbRocks(dt);
       poseFlyer(S.hero, dt);
       S.setFov(G.fov);
-      S.update(fl, dt, G.t, prog, camOff, rockEvents, { shake, skyProg });
+      S.update(fl, dt, G.t, prog, camOff, rockEvents, { shake, skyProg }); eyes(S.camNear, S.near, S.hero, camDir.copy(camOff).normalize(), dt, { ahead: 0.24, fov: 0, allow: !G.dead }); S.sync();
       const hk = fl.h / 1000;
       G.dust = 1 - smooth(0.47, 0.66, hk);
       markers(S.camNear, S.threats(fl, thr).sort((a, b) => a.tc - b.tc));
@@ -807,6 +814,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
         poseFlyer(FIN.hero, dt);
         FIN.setFov(G.fov);
         FIN.updateFree(fl, dt, G.t, camOff, G.dead ? null : spaceEvents);
+        eyes(FIN.camNear, FIN.near, FIN.hero, camDir.copy(camOff).normalize(), dt, { ahead: 0.24, fov: 0, allow: !G.dead && RV.phase !== 'auto' }); FIN.sync();
         if (shake > 0) FIN.camNear.position.add(out.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(shake * 0.3));
         placeShip(); ship.update(dt, G.t, renderer.getPixelRatio(), ship.root.scale.x);
         if (RV.phase === 'auto') marks.forEach((m) => (m.style.opacity = 0)); else markers(FIN.camNear, FIN.threats(thr).sort((a, b) => a.tc - b.tc));
@@ -828,12 +836,24 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
       dockScene(dt); ship.update(dt, G.t, renderer.getPixelRatio(), ship.root.scale.x);
       FIN.render(W, H);
     }
+    score(dt); if (G.mode === 'walk') steps(player, player.st.pos.x > 199 && Math.abs(player.st.pos.z) < 16 ? 'metal' : 'rock');
     hud();
     endFrame();
   }
 
-  function pause(on) { G.paused = on; $('pause').classList.toggle('hidden', !on); audio.mute(on); if (!on) last = performance.now(); }
-  $('pResume').onclick = () => pause(false);
+  let scT = 0;
+  function score(dt) {
+    scT -= dt; if (scT > 0) return; scT = 0.6; const m = G.mode;
+    if (m === 'walk') { if (G.step === 'wake' && G.t < 9) return; music.play('city', { fade: 5, gain: 0.5 }); }
+    else if (m === 'fly' || m === 'climb') { music.play(['fall_a', 'fall_b'], { fade: 3, gain: 0.75, layers: [1, 0.001] }); music.layer(1, m === 'climb' ? 1 : smooth(20, 260, fl.h) * 0.8); }
+    else if (m === 'finale' || m === 'space' || m === 'dock') music.play('horizon', { fade: 6, gain: 0.85 });
+    else if (m === 'voyage') music.play('theme', { fade: 6, gain: 0.6 });
+    else if (m === 'mars') { const w = MARS && MARS.where; music.play(w === 'cave' ? 'haze' : 'dust', { fade: 7, gain: 0.7 }); }
+  }
+  // boots: whatever he is standing on
+  let stepP = 0; function steps(h, kind, vol = 0.24) { const p = h.st, c = p.cy || 0, half = c < 0.5 ? 0 : 1; if (half !== stepP) { stepP = half; if (p.onGround && p.speed > 0.4 && p.mode === 'walk') fx.play(kind, { any: 5, vol: vol * (0.6 + Math.min(1, p.speed / 5) * 0.6), rate: 0.92 + Math.random() * 0.16, pan: half ? 0.1 : -0.1, lp: p.hasSuit ? 3800 : 0 }); } }
+  function pause(on) { if (on) voice.hush(); $('pMus').textContent = '音樂 ' + (sndOpts.music ? '開' : '關'); $('pVox').textContent = '六分儀把聲 ' + (sndOpts.voice ? '開' : '關'); $('pVox').style.display = voice.has ? '' : 'none'; viewLabel(); G.paused = on; $('pause').classList.toggle('hidden', !on); audio.mute(on); if (!on) last = performance.now(); }
+  $('pResume').onclick = () => pause(false); $('gView2').onclick = () => { EYE.toggle(); viewLabel(); pause(false); }; $('pMus').onclick = () => { music.on(!sndOpts.music); $('pMus').textContent = '音樂 ' + (sndOpts.music ? '開' : '關'); }; $('pVox').onclick = () => { voice.on(!sndOpts.voice); $('pVox').textContent = '六分儀把聲 ' + (sndOpts.voice ? '開' : '關'); }; viewLabel();
   $('pRetry').onclick = () => { pause(false); const sv = store.get('cp2', { cp: 'wake', timeLeft: TOTAL }) || { cp: 'wake', timeLeft: TOTAL }; applyCP(sv.cp, sv.timeLeft); };
   $('pTitle').onclick = () => exit();
   $('eTitle').onclick = () => exit();
@@ -841,7 +861,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
   $('eAgain').onclick = () => { $('game').classList.remove('ended', 'final'); const sv = store.get('cp2', null); applyCP(sv && sv.cp ? sv.cp : 'voyage', 0); };
   $('bPause').onclick = () => pause(true);
   function exit(restart) {
-    running = false; renderer.renderLists.dispose(); VOY.stop(); if (MARS) MARS.stop(); document.body.classList.remove('voyage', 'mars'); audio.alarm(false, 0);
+    running = false; EYE.off(player, camera); voice.hush(); music.duck(1); music.stop(3); renderer.renderLists.dispose(); VOY.stop(); if (MARS) MARS.stop(); document.body.classList.remove('voyage', 'mars'); audio.alarm(false, 0);
     audio.rumble(0); audio.wind(0); audio.hum(0); audio.alarm(false, 0); audio.breath(false, 0); audio.mute(false);
     document.body.classList.remove('flying', 'ingame', 'suited', 'touch');
     ['ghud', 'ahud', 'pause', 'wp'].forEach((id) => $(id).classList.add('hidden')); $('game').classList.remove('cine', 'postEarth', 'ended'); $('cd').classList.remove('ff'); $('endT').classList.remove('on');
@@ -854,7 +874,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
   window.BTH.VOY = VOY; window.BTH.enterMars = (s) => enterMars(s); window.BTH.getMars = () => getMars();
   if (!window.__bthBound) { bindSurface($('touchSurface'), { joyBase: $('joyBase'), joyKnob: $('joyKnob') }); bindButtons($('game')); window.__bthBound = true; }
   document.body.classList.add('ingame'); document.body.classList.toggle('touch', T);
-  audio.start(audioCtx);
+  audio.start(audioCtx); loadFx(); music.warm(['city']);
   const sv = at ? { cp: at, timeLeft: 0 } : saved && saved.cp ? saved : { cp: 'wake', timeLeft: TOTAL };
   applyCP(sv.cp, sv.timeLeft);
   if (sv.cp === 'wake') { $('chapter').classList.add('on'); setTimeout(() => $('chapter').classList.remove('on'), 4600); }

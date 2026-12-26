@@ -431,6 +431,7 @@ body.touch.flying #tcWalk{display:none}
 #bPause{position:absolute;z-index:7;right:calc(var(--sr) + 22px);top:calc(var(--st) + 18px);width:44px;height:44px;display:none;align-items:center;justify-content:center}
 #bPause::before,#bPause::after{content:'';width:2px;height:14px;background:var(--star);margin:0 3px}
 body.touch #bPause{display:flex}
+#gView{position:absolute;z-index:7;right:calc(var(--sr) + 22px);top:calc(var(--st) + 18px);height:44px;padding:0 12px;font-size:14px;color:var(--star);transition:opacity .8s}body.touch #gView{right:calc(var(--sr) + 72px)}#game.cine #gView,#game.ended #gView{opacity:0;pointer-events:none}
 #fUp{right:calc(var(--sr) + 30px);bottom:calc(var(--sb) + 30px);width:86px;height:86px;font-size:14px;border-color:rgba(237,235,230,.55)}
 #fDn{right:calc(var(--sr) + 130px);bottom:calc(var(--sb) + 22px)}
 #fBoost{right:calc(var(--sr) + 41px);bottom:calc(var(--sb) + 134px);width:64px;height:64px;border-color:var(--ship);color:var(--ship)}
@@ -739,7 +740,7 @@ body.flyby #scrim,body.flyby #clocks{display:none}
     <button class="tbtn" id="fDn" data-act="sink">下降</button>
     <button class="tbtn" id="fBoost" data-act="boost">衝</button>
   </div>
-  <button id="bPause" aria-label="暫停"></button>
+  <button id="gView" data-act="view">第一人稱</button><button id="bPause" aria-label="暫停"></button>
 
   <div class="bar-t"></div><div class="bar-b"></div>
   <div id="timeLabel">時間加快 ×60</div>
@@ -760,13 +761,13 @@ body.flyby #scrim,body.flyby #clocks{display:none}
     <div class="panel">
       <h2 id="pauseH">暫停</h2>
       <p id="pNext">跟住琥珀色標記飛去<b>晨星號</b>。登船之後，下一站係火星（製作中）。</p>
-      <div class="acts"><button id="pResume">繼續</button><button id="pRetry">由檢查點重新嚟過</button><button id="pTitle">返回標題</button></div>
+      <div class="acts"><button id="pResume">繼續</button><button id="gView2">轉第一人稱</button><button id="pMus"></button><button id="pVox"></button><button id="pRetry">由檢查點重新嚟過</button><button id="pTitle">返回標題</button></div>
       <div class="keys">
         <b>WASD</b><span>行走</span><b>拖曳滑鼠</b><span>轉鏡頭</span>
         <b>R</b><span>跑</span><b>空白鍵</b><span>跳</span>
         <b>Shift　K</b><span>翻滾，避開隕石</span><b>E</b><span>互動</span>
         <b>飛行 WASD</b><span>向鏡頭方向飛</span><b>飛行 空白鍵　C</b><span>上升　下降</span>
-        <b>飛行 Shift</b><span>衝刺</span><b>Esc</b><span>暫停</span>
+        <b>飛行 Shift</b><span>衝刺</span><b>B</b><span>轉第一人稱</span><b>Esc</b><span>暫停</span>
       </div>
     </div>
   </div>
@@ -795,7 +796,7 @@ body.flyby #scrim,body.flyby #clocks{display:none}
   <div id="wdPad"><button id="wdUp" data-act="jump">升</button><button id="wdDn" data-act="sink">降</button><button id="wdBo" data-act="dodge">衝</button></div>
   <button id="wdAct" data-act="interact"></button><button id="wdView" data-act="view">第一人稱</button><button id="wdMenu" aria-label="暫停"></button>
   <div id="wdCard" role="dialog" aria-label="紀錄"></div><div id="wdFade"></div>
-  <div id="wdPause" class="hidden"><h2>暫停</h2><p id="wdHelp"></p><button id="wdResume">繼續</button><button id="wdBack">返去太空</button><button id="wdQuit">返回標題</button></div>
+  <div id="wdPause" class="hidden"><h2>暫停</h2><p id="wdHelp"></p><button id="wdResume">繼續</button><div class="wdTog"><button id="wdMus" class="tg"></button><button id="wdVox" class="tg"></button></div><button id="wdBack">返去太空</button><button id="wdQuit">返回標題</button></div>
 </section>
 <section id="flyby" class="hidden" aria-label="貼住視界飛">
   <div id="fbHurt"></div>
@@ -987,7 +988,12 @@ canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointerc
 canvas.addEventListener('wheel', e => { if (S.view === 'observe') setR(fromT(Math.min(1, Math.max(TMIN, toT(S.Rtarget) - e.deltaY * 0.0006)))); }, {passive:true});
 
 /* ---------------- views ---------------- */
+// the theme starts with the first touch: browsers keep quiet until then
+let sndMod = null;
+async function titleMusic(){ try { window.__bthAC = window.__bthAC || new (window.AudioContext || window.webkitAudioContext)(); window.__bthAC.resume(); if (!sndMod) { const [m, a] = await Promise.all([import('./js/music.js'), import('./js/audio.js')]); a.audio.start(window.__bthAC); sndMod = m; } if (titleRun) sndMod.music.play('theme', { fade: 2.5, gain: 0.85 }); } catch (e) { console.warn(e); } }
+addEventListener('pointerdown', titleMusic, { once: true, capture: true }); addEventListener('keydown', titleMusic, { once: true, capture: true });
 function show(view){
+  if (view === 'title' && sndMod) setTimeout(titleMusic, 400);
   S.view = view;
   document.body.className = 'v-' + view;
   $('title').classList.toggle('hidden', view !== 'title');

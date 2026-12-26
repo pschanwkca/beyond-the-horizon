@@ -39,7 +39,7 @@ const sm = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); retur
 export function gait(P, st, spd, dt, t, talk = 0) {
   const C = clips, idle = 1 - sm(0.06, 0.55, spd), a = sm(1.05, 1.36, spd), b = sm(1.95, 2.6, spd), c = sm(3.5, 4.6, spd);
   const w = [['slow', (1 - a) * (1 - b)], ['walk', a * (1 - b)], ['jog', b * (1 - c)], ['run', b * c]]; let rate = 0; for (const [k, v] of w) rate += v * spd / (C[k].v * C[k].d);
-  st.cy = ((st.cy || 0) + rate * dt) % 1; clear(P); for (const [k, v] of w) add(P, k, st.cy, v * (1 - idle));
+  st.cy = ((((st.cy || 0) + rate * dt) % 1) + 1) % 1; clear(P); for (const [k, v] of w) add(P, k, st.cy, v * (1 - idle));
   if (idle > 0) { add(P, 'idle', t / C.idle.d, idle * (1 - talk)); if (talk > 0) add(P, 'talk', t / C.talk.d, idle * talk); }
   return finish(P);
 }

@@ -21,7 +21,7 @@ export const audio = {
   start(existing) {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
     try { ctx = existing || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume(); } catch (e) { return; }
-    master = ctx.createGain(); master.gain.value = muted ? 0 : 0.8; master.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = muted ? 0 : 0.9; { const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -9; lim.knee.value = 6; lim.ratio.value = 14; lim.attack.value = 0.004; lim.release.value = 0.22; master.connect(lim); lim.connect(ctx.destination); }
     const brown = noiseBuffer('brown'), pink = noiseBuffer('pink'), white = noiseBuffer('white');
     rumbleG = ctx.createGain(); rumbleG.gain.value = 0; rumbleG.connect(master); loop(brown, 'lowpass', 140, 0.7, rumbleG);
     windG = ctx.createGain(); windG.gain.value = 0; windG.connect(master); this.windF = loop(pink, 'bandpass', 500, 0.6, windG);
@@ -32,7 +32,7 @@ export const audio = {
     alarmOsc = ctx.createOscillator(); alarmOsc.type = 'triangle'; alarmOsc.frequency.value = 660; alarmOsc.connect(alarmG); alarmOsc.start();
     this.white = white;
   },
-  t() { return ctx ? ctx.currentTime : 0; },
+  t() { return ctx ? ctx.currentTime : 0; }, ctx() { return ctx; }, out() { return master; },
   set(node, v, tc = 0.15) { if (ctx && node) node.gain.setTargetAtTime(v, ctx.currentTime, tc); },
   rumble(v) { this.set(rumbleG, v * 0.9); },
   wind(v, f = 500) { this.set(windG, v * 0.35); if (this.windF) this.windF.frequency.setTargetAtTime(f, ctx.currentTime, 0.3); },
@@ -70,5 +70,5 @@ export const audio = {
   zap() { this.burst(3200, 0.06, 0.12, 'highpass'); },
   boom() { this.burst(90, 0.9, 0.6, 'lowpass'); this.burst(400, 0.4, 0.2); },
   ui() { this.tone(1320, 0.05, 0.04); },
-  mute(m) { muted = m; if (master) master.gain.value = m ? 0 : 0.8; },
+  mute(m) { muted = m; if (master) master.gain.value = m ? 0 : 0.9; },
 };

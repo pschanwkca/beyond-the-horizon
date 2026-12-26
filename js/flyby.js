@@ -7,6 +7,7 @@ import { rockGeo } from './rock.js';
 import { buildCraft, loadAsteroids, asteroidMat } from './craft.js';
 import { makeEnv } from './env.js';
 import { audio } from './audio.js';
+import { music, fx, voice, loadFx } from './music.js';
 import { clamp, lerp, smooth, damp, mulberry } from './util.js';
 
 const $ = (id) => document.getElementById(id);
@@ -29,7 +30,7 @@ function addMat(m) { m.transparent = true; m.depthWrite = false; m.blending = TH
 export function startFlyby({ renderer, gargantua, quality, qual, sci = 0, onExit, onRestart }) {
   const ga = gargantua || new Gargantua(renderer), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(64, 1, 0.02, 200);
   const box = $('flyby'), touch = matchMedia('(pointer: coarse)').matches; box.classList.toggle('touch', touch);
-  audio.start(window.__bthAC);
+  audio.start(window.__bthAC); loadFx(); music.play('horizon', { fade: 5, gain: 0.75 });
   scene.environment = makeEnv(renderer, { zenith: 0x06070b, horizon: 0x7a3a14, ground: 0xc4641e, sun: V(0, 0.15, -1).normalize(), sunColor: 0xffe2c0, sunK: 1.2, band: 0.4, gain: 0.9 });
   const key = new THREE.DirectionalLight(0xe9f0ff, 3), up = new THREE.HemisphereLight(0x10131c, 0xb4c8f4, 1.2); scene.add(key, key.target, up);
   const ship = buildCraft(), SC = 0.17; ship.g.scale.setScalar(SC); scene.add(ship.g);
@@ -63,13 +64,13 @@ export function startFlyby({ renderer, gargantua, quality, qual, sci = 0, onExit
   const bd = (e) => { bBoost = true; e.preventDefault(); }, bu = () => { bBoost = false; }, vis = () => { if (document.hidden && st.phase === 'fly') pause(true); };
   addEventListener('keydown', kd, true); addEventListener('keyup', ku); box.addEventListener('pointerdown', pd); box.addEventListener('pointermove', pm); box.addEventListener('pointerup', pu); box.addEventListener('pointercancel', pu);
   $('fbBoost').addEventListener('pointerdown', bd); addEventListener('pointerup', bu); addEventListener('pointercancel', bu); addEventListener('blur', bu); document.addEventListener('visibilitychange', vis);
-  function pause(p) { st.paused = p; $('fbPause').classList.toggle('hidden', !p); if (p) { audio.rumble(0); audio.hum(0); for (const k in keys) keys[k] = false; bBoost = false; } }
+  function pause(p) { st.paused = p; $('fbPause').classList.toggle('hidden', !p); music.duck(p ? 0.4 : 1); if (p) { voice.hush(); audio.rumble(0); audio.hum(0); for (const k in keys) keys[k] = false; bBoost = false; } }
   $('fbMenu').onclick = () => pause(true); $('fbResume').onclick = () => pause(false); $('fbQuit').onclick = $('fbTitle').onclick = () => stop(onExit); $('fbAgain').onclick = () => stop(onRestart);
   function stop(cb) { run = false; removeEventListener('keydown', kd, true); removeEventListener('keyup', ku); box.removeEventListener('pointerdown', pd); box.removeEventListener('pointermove', pm); box.removeEventListener('pointerup', pu); box.removeEventListener('pointercancel', pu);
     $('fbBoost').removeEventListener('pointerdown', bd); removeEventListener('pointerup', bu); removeEventListener('pointercancel', bu); removeEventListener('blur', bu); document.removeEventListener('visibilitychange', vis);
-    audio.rumble(0); audio.hum(0); audio.alarm(false, 0); inst.forEach((m) => (m.geometry = new THREE.BufferGeometry())); scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); ga.mT.uniforms.uPlanet.value.w = 0; ga.cut = true;
+    voice.hush(); music.duck(1); music.stop(3); audio.rumble(0); audio.hum(0); audio.alarm(false, 0); inst.forEach((m) => (m.geometry = new THREE.BufferGeometry())); scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); ga.mT.uniforms.uPlanet.value.w = 0; ga.cut = true;
     $('fbPause').classList.add('hidden'); $('fbEnd').classList.remove('on'); $('fbSay').classList.remove('on'); $('fbMark').classList.add('hidden'); box.classList.add('hidden'); cb && cb(); }
-  function say(who, txt, d = 5.5) { $('fbWho').textContent = who; $('fbTxt').textContent = txt; $('fbSay').classList.add('on'); st.sayT = d; }
+  function say(who, txt, d = 5.5) { voice.say(who, txt); $('fbWho').textContent = who; $('fbTxt').textContent = txt; $('fbSay').classList.add('on'); st.sayT = d; }
 
   const inDisc = (p) => { const r = Math.hypot(p.x, p.z); return r > 2.6 && r < ROUT - 1 && Math.abs(p.y) < discH(r) * 0.8; };
   // gas lies between the camera and something: both on opposite sides of the disc plane, crossing it where there is gas
@@ -138,6 +139,7 @@ export function startFlyby({ renderer, gargantua, quality, qual, sci = 0, onExit
     // the hole and the glowing plane light everything
     key.position.copy(st.pos).negate().normalize().multiplyScalar(5).add(st.pos); key.target.position.copy(st.pos); key.intensity = lerp(0.9, 9, smooth(14, 2.5, r)); const over = smooth(ROUT + 1.5, ROUT - 3, Math.hypot(st.pos.x, st.pos.z)) * Math.exp(-Math.abs(st.pos.y) * 0.45);
     up.intensity = 0.3 + 3.4 * over; const hot = smooth(8, 3, r); (st.pos.y >= 0 ? up.groundColor : up.color).setRGB(1, lerp(0.42, 0.86, hot), lerp(0.13, 0.7, hot)); (st.pos.y >= 0 ? up.color : up.groundColor).setRGB(0.05, 0.06, 0.09); scene.environmentIntensity = 1;
+    if (st.phase === 'fly') { st.tk0 = (st.tk0 || 0) + dt; if (st.tk0 >= 1) { st.tk0 -= 1; fx.play((st.tkN = !st.tkN) ? 'tick' : 'tock', { vol: 0.10, pan: -0.55 }); } st.tk1 = (st.tk1 || 0) + dt * st.rate; if (st.tk1 >= 1) { st.tk1 %= 1; fx.play((st.tkM = !st.tkM) ? 'tick' : 'tock', { vol: 0.07 + 0.05 * smooth(2, 8, st.rate), pan: 0.6, rate: 1.22 }); } }
     audio.rumble(0.16 + st.boost * 0.35 + 0.5 * smooth(5, 1.6, r)); audio.hum(0.6); audio.alarm(st.phase === 'fly' && r < 2.0, st.t);
     if (st.sayT > 0 && (st.sayT -= dt) <= 0) $('fbSay').classList.remove('on');
     hud(goal, r, gd);

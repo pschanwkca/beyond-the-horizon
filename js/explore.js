@@ -260,7 +260,7 @@ export function createExplore(renderer, w) {
     cam.position.copy(fl.pos).add(_v.set(0, 1, 0)).add(camOff).add(sh);
     const cg = surfFloor(cam.position.x, cam.position.z); if (cam.position.y < Math.max(cg, groundH(cam.position.x, cam.position.z)) + 0.8) cam.position.y = groundH(cam.position.x, cam.position.z) + 0.8;
     cam.up.set(0, 1, 0); cam.lookAt(_v.copy(fl.pos).add(_w.set(0, 1, 0)).add(sh.set(sh.x, 0, sh.z)));
-    cam.fov = G.fov; cam.updateProjectionMatrix();
+    cam.fov = G.fov; cam.updateProjectionMatrix(); ctx.eyes(cam, scn(), hero, _v.copy(camOff).normalize(), dt, { ahead: 0.24, fov: 0 });
     audio.rumble(fl.thrust * 0.3); audio.wind(clamp(fl.speed / 600, 0.05, 1) * 0.3, 260 + fl.speed); audio.breath(true, t * 1.5);
   }
 
@@ -268,7 +268,7 @@ export function createExplore(renderer, w) {
   const pivot = new THREE.Vector3(), ray = new THREE.Vector3();
   function walkTick(dt, t) {
     combat.pre(dt);
-    hero.update(dt, M.camYaw, [], t, { floorAt: floorNow });
+    hero.st.face = ctx.EYE.on && ctx.EYE.k > 0.4 && !combat.C.lock ? M.camYaw + Math.PI : null; hero.update(dt, M.camYaw, [], t, { floorAt: floorNow });
     if (X.where === 'surface') boundSurf(hero.st.pos, hero.st.radius); else cave.bound(hero.st.pos, hero.st.radius);
     combat.post(dt, t, cam);
     if (X.where === 'surface' && hero.st.pos.y < groundH(P_SKY.x, P_SKY.z) - 3 && Math.hypot(hero.st.pos.x - P_SKY.x, hero.st.pos.z - P_SKY.z) < 7) return enterCave();
@@ -309,7 +309,7 @@ export function createExplore(renderer, w) {
     hero.root.visible = cam.position.distanceTo(pivot) > 0.8;
     const look = _v.copy(pivot); if (lk) look.lerp(_w.copy(lk.pos).setY(lk.pos.y + lk.height * 0.45).add(X.sh), 0.3);
     const s = combat.shake; if (s > 0) cam.position.add(_w.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(s * 0.12));
-    cam.up.set(0, 1, 0); cam.lookAt(look); cam.fov = 60; cam.updateProjectionMatrix();
+    cam.up.set(0, 1, 0); cam.lookAt(look); cam.fov = 60; cam.updateProjectionMatrix(); ctx.eyes(cam, scn(), hero, ray, dt, { allow: !lk && !combat.C.dead && hero.st.lying <= 0 && !hero.st.thrown });
     // story beats while walking about
     if (X.where === 'cave') {
       const wd = walker.alive ? walker.pos.distanceTo(hero.st.pos) : 99;
@@ -318,6 +318,7 @@ export function createExplore(renderer, w) {
     } else if (scout.alive && scout.pos.distanceTo(hero.st.pos) < 40 && !scout.aware && beat('scoutnear')) ui.say('六分儀', '收割者偵察機。佢背脊嗰幾塊散熱片係弱點，由後面打。', 4.4);
   }
 
+  function scn() { return X.where === 'cave' ? cave.scene : ms; }
   // ---------------- the scanner ----------------
   function scan() {
     if (X.scanCd > 0) return; X.scanCd = 5; X.scanT = 12; audio.tone(1100, 0.15, 0.04); setTimeout(() => audio.tone(1650, 0.2, 0.03), 120);

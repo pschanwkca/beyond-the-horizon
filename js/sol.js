@@ -9,6 +9,7 @@ import { makeEnv } from './env.js';
 import { placeList } from './survey.js';
 import { AF } from './air.js';
 import { audio } from './audio.js';
+import { music, voice, loadFx } from './music.js';
 import { AU, D2R, radec, poleBasis, planetPos, moonPos, satPos, daysNow, lockPole } from './ephem.js';
 import { GLSL_NOISE, clamp, lerp, smooth, damp } from './util.js';
 
@@ -75,7 +76,7 @@ export { daysNow };
 export const SITE = { mars: [['mars', '維多利亞隕石坑　機遇號走過嘅路'], ['@base', '萊拉嘅中繼站']], moon: [['moon', '哈德利月溪']], mercury: [['mercury', '晨昏線']], venus: [['venus', '福柏區']], io: [['io', '洛基熔岩湖']], europa: [['europa', '康納馬拉']], enceladus: [['enceladus', '虎紋裂縫']], titan: [['titan', '惠更斯號着陸點　有河道同卵石嘅平原'], ['kraken', '克拉肯海　液體甲烷嘅海岸']], triton: [['triton', '希利噴泉']] };
 export async function startSol({ renderer, onExit, onLand, onSurvey, onWorld, at, date }) {
   const data = await (await fetch(new URL('../data/sol.json', import.meta.url))).json(), starBuf = await (await fetch(url('stars.bin'))).arrayBuffer();
-  const box = $('sol'), touch = matchMedia('(pointer: coarse)').matches; box.classList.toggle('touch', touch); audio.start(window.__bthAC);
+  const box = $('sol'), touch = matchMedia('(pointer: coarse)').matches; box.classList.toggle('touch', touch); audio.start(window.__bthAC); loadFx(); music.play('horizon', { fade: 6, gain: 0.55 });
   const tm0 = renderer.toneMapping, te0 = renderer.toneMappingExposure, sm0 = renderer.shadowMap.enabled; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.autoClear = true;
   const W = new THREE.Scene(), near = new THREE.Scene(), cw = new THREE.PerspectiveCamera(60, 1, 0.02, 9000), cn = new THREE.PerspectiveCamera(60, 1, 0.05, 60), post = createPost(renderer); post.look({ bloom: 0.20, thr: 1.35, vig: 0.22, grain: 0.022, split: 0 });
   const L = new THREE.TextureLoader(), sphere = new THREE.SphereGeometry(1, 256, 128), small = new THREE.SphereGeometry(1, 64, 32), blank = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); blank.needsUpdate = true;
@@ -132,12 +133,12 @@ export async function startSol({ renderer, onExit, onLand, onSurvey, onWorld, at
   const pu = (e) => { if (e.pointerId !== stick.id) return; stick.id = null; stick.x = stick.y = 0; $('soStick').classList.remove('on'); $('soKnob').style.transform = ''; };
   const bd = (e) => { bB = true; e.preventDefault(); }, bu = () => (bB = false), vis = () => { if (document.hidden) pause(true); };
   addEventListener('keydown', kd, true); addEventListener('keyup', ku); box.addEventListener('pointerdown', pd); box.addEventListener('pointermove', pm); box.addEventListener('pointerup', pu); box.addEventListener('pointercancel', pu); $('soBoost').addEventListener('pointerdown', bd); addEventListener('pointerup', bu); addEventListener('pointercancel', bu); addEventListener('blur', bu); document.addEventListener('visibilitychange', vis);
-  function pause(p) { st.paused = p; $('soPause').classList.toggle('hidden', !p); if (p) { audio.rumble(0); audio.hum(0); for (const k in keys) keys[k] = false; bB = false; } }
-  function stop(cb) { if (!run) return; run = false; removeEventListener('keydown', kd, true); removeEventListener('keyup', ku); box.removeEventListener('pointerdown', pd); box.removeEventListener('pointermove', pm); box.removeEventListener('pointerup', pu); box.removeEventListener('pointercancel', pu); $('soBoost').removeEventListener('pointerdown', bd); removeEventListener('pointerup', bu); removeEventListener('pointercancel', bu); removeEventListener('blur', bu); document.removeEventListener('visibilitychange', vis); audio.rumble(0); audio.hum(0);
+  function pause(p) { st.paused = p; $('soPause').classList.toggle('hidden', !p); music.duck(p ? 0.4 : 1); if (p) { voice.hush(); audio.rumble(0); audio.hum(0); for (const k in keys) keys[k] = false; bB = false; } }
+  function stop(cb) { if (!run) return; run = false; voice.hush(); music.stop(3); removeEventListener('keydown', kd, true); removeEventListener('keyup', ku); box.removeEventListener('pointerdown', pd); box.removeEventListener('pointermove', pm); box.removeEventListener('pointerup', pu); box.removeEventListener('pointercancel', pu); $('soBoost').removeEventListener('pointerdown', bd); removeEventListener('pointerup', bu); removeEventListener('pointercancel', bu); removeEventListener('blur', bu); document.removeEventListener('visibilitychange', vis); audio.rumble(0); audio.hum(0);
     for (const s of [W, near]) s.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.uniforms) for (const k in o.material.uniforms) { const v = o.material.uniforms[k].value; if (v && v.isTexture) v.dispose(); } o.material.dispose(); } }); renderer.toneMapping = tm0; renderer.toneMappingExposure = te0; renderer.shadowMap.enabled = sm0; sheet(''); $('soPause').classList.add('hidden'); $('soLab').textContent = ''; box.classList.add('hidden'); cb && cb(); }
   $('soMenu').onclick = () => pause(true); $('soResume').onclick = () => pause(false); $('soQuit').onclick = () => stop(onExit); $('soMap').onclick = () => sheet(st.sheet === 'map' ? '' : 'map'); $('soDoc').onclick = () => sheet(st.sheet === 'doc' ? '' : 'doc'); $('soLand').onclick = () => { const id = st.anchor.id, w = SITE[id]; if (id === 'earth') sheet('land'); else if (!w) stop(onLand); else if (w.length > 1) sheet('sites'); else stop(() => onWorld(w[0][0])); }; box.classList.remove('survey'); $('soMap').textContent = '目的地'; $('soStage').classList.add('hidden'); $('soX').onclick = () => sheet('');
   const RATES = [[1, '真實時間'], [600, '1 秒 = 10 分鐘'], [7200, '1 秒 = 2 小時'], [86400, '1 秒 = 1 日']]; $('soRate').onclick = () => { const i = (RATES.findIndex((r) => r[0] === st.rate) + 1) % RATES.length; st.rate = RATES[i][0]; $('soRate').textContent = RATES[i][1]; };
-  function say(txt, d = 6) { $('soTxt').textContent = txt; $('soSay').classList.add('on'); st.sayT = d; }
+  function say(txt, d = 6) { voice.say('六分儀', txt); $('soTxt').textContent = txt; $('soSay').classList.add('on'); st.sayT = d; }
 
   // ---------------- files: what we know, who went, what nobody knows yet ----------------
   const have = (b) => (got[b.id] = got[b.id] || [0, 0, 0]), nDone = () => bodies.reduce((a, b) => a + (got[b.id] || []).filter(Boolean).length, 0);

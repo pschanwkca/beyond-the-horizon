@@ -193,8 +193,9 @@ export function createFinale(renderer) {
     const L = camOff.length(); sh.copy(camOff).negate().cross(UPV); if (sh.lengthSq() < 1e-6) sh.set(1, 0, 0);
     sh.normalize().multiplyScalar(0.22 * L).addScaledVector(UPV, 0.05 * L);
     camNear.position.copy(camOff).add(CHEST).add(sh); camNear.up.set(0, 1, 0); camNear.lookAt(tmp.copy(CHEST).add(sh)); camFar.up.set(0, 1, 0);
-    camFar.position.copy(freePos).addScaledVector(camNear.position, 1e-6); camFar.quaternion.copy(camNear.quaternion);
+    sync();
   }
+  function sync() { camFar.up.set(0, 1, 0); camFar.position.copy(freePos).addScaledVector(camNear.position, 1e-6); camFar.quaternion.copy(camNear.quaternion); }
   // rubble that will pass close in the next couple of seconds (for the red warning rings)
   function threats(out) {
     out.length = 0;
@@ -220,5 +221,5 @@ export function createFinale(renderer) {
     const t = performance.now() / 1000;
     if (hero.root.visible || freeOn) post.render(near, camNear, w, h, t, { scene: far, cam: camFar }); else post.render(far, camFar, w, h, t);
   }
-  return { begin, update, render, startFree, skipToFree, updateFree, threats, setCam, setFov, hero, near, camNear, camFar, motes, get free() { return freeOn; }, get pos() { return freePos; }, get T() { return T; } };
+  return { begin, update, render, startFree, skipToFree, updateFree, sync, threats, setCam, setFov, hero, near, camNear, camFar, motes, get free() { return freeOn; }, get pos() { return freePos; }, get T() { return T; } };
 }

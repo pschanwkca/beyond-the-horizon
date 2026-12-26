@@ -228,6 +228,9 @@ export function createSkyScene(renderer) {
     // cameras: the near one orbits the hero; the far one sits at the same spot in km
     camNear.position.copy(camOff).add(up); camNear.lookAt(0, 1, 0);
     if (opts.shake) { camNear.position.x += (Math.random() - 0.5) * opts.shake * 0.3; camNear.position.y += (Math.random() - 0.5) * opts.shake * 0.3; }
+    sync();
+  }
+  function sync() {
     camFar.position.copy(camNear.position).multiplyScalar(0.001); camFar.quaternion.copy(camNear.quaternion);
     for (const a of [airS, airB]) a.material.uniforms.uC.value.copy(camFar.position).sub(root.position).multiplyScalar(1 / REk);
   }
@@ -248,5 +251,5 @@ export function createSkyScene(renderer) {
     camFar.aspect = camNear.aspect = w / h; camFar.updateProjectionMatrix(); camNear.updateProjectionMatrix();
     post.render(near, camNear, w, h, performance.now() / 1000, { scene: far, cam: camFar });
   }
-  return { update, render, hero, camNear, camFar, rocks, spawnRock, clearRocks, threats, setFov, state, view, sky };
+  return { update, render, sync, near, hero, camNear, camFar, rocks, spawnRock, clearRocks, threats, setFov, state, view, sky };
 }

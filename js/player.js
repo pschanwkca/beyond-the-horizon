@@ -313,7 +313,7 @@ export function createPlayer(scene, opts = {}) {
     if (st.dodge.t > 0) { st.dodge.t -= dt; const k = 9.5 * (st.dodge.t / 0.45 + 0.25); vx = st.dodge.dir.x * k; vz = st.dodge.dir.z * k; }
     else {
       st.speed = damp(st.speed, targetV, st.onGround ? 10 : 3, dt);
-      if (mag > 0.05) st.yaw = dampAngle(st.yaw, Math.atan2(want.x, want.z), 12, dt);
+      if (st.face != null) { st.yaw = dampAngle(st.yaw, st.face, 16, dt); st.back = mag > 0.05 && Math.cos(Math.atan2(want.x, want.z) - st.face) < -0.25 ? -1 : 1; } else { st.back = 1; if (mag > 0.05) st.yaw = dampAngle(st.yaw, Math.atan2(want.x, want.z), 12, dt); }
       const dir = mag > 0.05 ? want : new THREE.Vector3(Math.sin(st.yaw), 0, Math.cos(st.yaw));
       vx = dir.x * st.speed; vz = dir.z * st.speed;
     }
@@ -355,7 +355,7 @@ export function createPlayer(scene, opts = {}) {
     if (real1) {
       // ---- recorded human motion, in step with the ground ----
       const hurt = (!st.healed || st.hp < 65) ? 1 : 0, look = st.lookAround ?? 1;
-      const c0 = st.cy || 0; gait(MP, st, st.onGround ? spd : Math.min(spd, 1.2) * 0.25, dt, t, st.talk || 0); applyPose(rig, MP, 1, 0xfff, 0.55); st.phase = st.cy * Math.PI * 2; void c0;
+      const c0 = st.cy || 0; gait(MP, st, st.onGround ? spd : Math.min(spd, 1.2) * 0.25, dt * (st.back || 1), t, st.talk || 0); applyPose(rig, MP, 1, 0xfff, 0.55); st.phase = st.cy * Math.PI * 2; void c0;
       hips.position.y = MP.y; sway = MP.x;
       const idle = clamp(1 - spd / 0.5, 0, 1);
       ease(neck, neck.rotation.x + Math.sin(t * 0.17) * 0.06 * look, neck.rotation.y + (Math.sin(t * 0.21) * 0.34 + Math.sin(t * 0.53) * 0.12) * look, neck.rotation.z, idle);

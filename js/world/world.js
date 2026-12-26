@@ -7,6 +7,7 @@ import { loadBodies } from '../body.js';
 import { makeEnv } from '../env.js';
 import { input, consume, endFrame, bindSurface, bindButtons, press, release } from '../input.js';
 import { audio } from '../audio.js';
+import { music, fx, voice, loadFx, opts as sndOpts } from '../music.js';
 import { makeEphem, daysNow } from '../ephem.js';
 import { clamp, lerp, smooth, damp, dampAngle } from '../util.js';
 import { createTerrain } from './terrain.js';
@@ -14,10 +15,16 @@ import { createSky } from './sky.js';
 import { createStones } from './stones.js';
 import { createDust } from './dust.js';
 import { SITES } from './sites.js';
+import { makeVisor } from '../eye.js';
 import { lope, plant, loadMotion } from '../motion.js';
 
 const $ = (id) => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 export { SITES };
+const SND = {
+  moon: { mus: 'still', step: 'dust', lp: 620 }, mercury: { mus: 'still', step: 'dust', lp: 620 }, venus: { mus: 'haze', step: 'rock', bed: 'venus', bedV: 0.5 }, io: { mus: 'haze', step: 'sand', lp: 700 },
+  europa: { mus: 'ice', step: 'ice', lp: 900, crack: 1 }, enceladus: { mus: 'ice', step: 'sand', lp: 800, bed: 'geyser', bedV: 0.10 }, titan: { mus: 'amber', step: 'wet', bed: 'titan', bedV: 0.34 }, kraken: { mus: 'amber', step: 'wet', bed: 'sea', bedV: 0.5 },
+  triton: { mus: 'ice', step: 'ice', lp: 900, crack: 0.5 }, mars: { mus: 'dust', step: 'sand', lp: 3200, bed: 'mars', bedV: 0.24 }, abyss: { mus: 'deep', bed: 'under', bedV: 0.5 },
+};
 const store = { get(k, d) { try { const v = localStorage.getItem('bth.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('bth.' + k, JSON.stringify(v)); } catch (e) {} } };
 let bound = false, dataP = null;
 const solData = () => dataP || (dataP = fetch(new URL('../../data/sol.json', import.meta.url)).then((r) => r.json()));
@@ -27,7 +34,7 @@ export async function preload(id) { const S = SITES[id]; if (!S) return; const {
 export async function startWorld({ renderer, id, onExit, onSpace, onNext, day = null, q = 1, at = 'fall' }) {
   const S = SITES[id], box = $('wd'); if (!S) throw new Error('no such place: ' + id);
   $('wdFade').style.transition = 'none'; $('wdFade').style.opacity = 1; box.classList.remove('hidden'); box.classList.toggle('touch', input.touch); $('wdPause').classList.add('hidden'); $('wdName').textContent = `${S.name}　${S.place}`; $('wdEnv').textContent = ''; $('wdObj').textContent = ''; $('wdSay').classList.remove('on'); $('wdHint').classList.remove('on'); $('wdFly').classList.remove('on'); $('wdMk').innerHTML = ''; $('wdBeat').className = ''; $('wdCard').classList.remove('on'); box.classList.remove('cine');
-  audio.start(window.__bthAC);
+  audio.start(window.__bthAC); loadFx(); const au = SND[id] || { mus: 'still', step: 'dust', lp: 650 }; music.warm(S.swim ? [au.mus] : ['fall_a', 'fall_b', au.mus]);
   const tm0 = renderer.toneMapping, te0 = renderer.toneMappingExposure, sm0 = renderer.shadowMap.enabled, ac0 = renderer.autoClear; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = S.exposure || 1.25; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.autoClear = true;
   const [data] = await Promise.all([solData(), loadBodies().catch((e) => console.warn('bodies', e))]);
 
@@ -62,7 +69,7 @@ export async function startWorld({ renderer, id, onExit, onSpace, onNext, day = 
   const st = { t: 0, day: d, mode: 'fly', phase: 'fall', yaw: 0, pitch: 0.2, dist: 5.2, fp: !!store.get('fp', false), fpk: 0, pos: V(), vel: V(), thrust: 0, idle: 9, guide: true, brake: false, rate: 1, paused: false, shake: 0, hop: 0, side: 1, air: 0, sayT: 0, q: [], once: {}, landed: false, hold: 0, bob: 0, fov: 62, sunK: 1, dead: 0, target: V(...(S.target || [0, 0, 0])), hurt: 0, stepD: 0, vis: 1, exp: 1, box: 0 };
   const once = (k) => (st.once[k] ? false : (st.once[k] = 1, true));
   const ground = (x, z) => { let h = T.height(x, z, 0.25); for (const c of ctx.solid) if (c.top != null && Math.abs(x - c.x) < c.w && Math.abs(z - c.z) < c.l) h = Math.max(h, c.top); return h; };
-  const ui = { say(who, text, dur) { st.q.push([who, text, dur || Math.max(2.8, text.length * 0.16 + 1.2)]); }, clear() { st.q.length = 0; st.sayT = 0; }, obj(t) { $('wdObj').textContent = t || ''; }, hint(t, s = 6) { $('wdHint').textContent = t; $('wdHint').classList.add('on'); clearTimeout(st.hT); st.hT = setTimeout(() => $('wdHint').classList.remove('on'), s * 1000); }, card(html) { const c = $('wdCard'); if (!html) { c.classList.remove('on'); st.card = false; return; } c.innerHTML = html; c.classList.add('on'); c.scrollTop = 0; st.card = true; const b = c.querySelector('button[data-x]'); if (b) b.onclick = () => ui.card(null); } };
+  const ui = { say(who, text, dur) { st.q.push([who, text, dur || Math.max(2.8, text.length * 0.16 + 1.2)]); }, clear() { st.q.length = 0; st.sayT = 0; voice.hush(); }, obj(t) { $('wdObj').textContent = t || ''; }, hint(t, s = 6) { $('wdHint').textContent = t; $('wdHint').classList.add('on'); clearTimeout(st.hT); st.hT = setTimeout(() => $('wdHint').classList.remove('on'), s * 1000); }, card(html) { const c = $('wdCard'); if (!html) { c.classList.remove('on'); st.card = false; return; } c.innerHTML = html; c.classList.add('on'); c.scrollTop = 0; st.card = true; const b = c.querySelector('button[data-x]'); if (b) b.onclick = () => ui.card(null); } };
   const ctx = { THREE, renderer, S, T, near, far, sun, st, hero, ui, audio, input, once, ground, dust, stones, sky, store, solid: [], marks: [], things: [], tick: [], day: d, by, frame: F, obs, q, touch: input.touch, V, cam, post, key, hemi, lamp, press, release, go(n, o) { stop(() => onNext(n, o)); }, leave() { stop(() => onSpace(S.body)); } };
   window.WDctx = ctx;
 
@@ -105,7 +112,7 @@ export async function startWorld({ renderer, id, onExit, onSpace, onNext, day = 
     const sl = T.slope(st.pos.x, st.pos.z, 0.6), climb = mag > 0.02 ? sl.x * a1.x + sl.z * a1.z : 0, tv = mag > 0.05 && !st.frozen ? top * Math.max(0.25, 1 - Math.max(0, climb) * 0.9) : 0;
     const eye = st.fpk > 0.5; st.mv = st.mv ?? p.yaw; if (p.speed < 0.15 && mag < 0.05) st.mv = p.yaw;
     p.speed = damp(p.speed, tv, p.onGround ? (S.g < 3 ? 3.2 : 7) : 0.5, dt); if (mag > 0.05 && !st.frozen) { if (p.speed < 0.3) st.mv = Math.atan2(a1.x, a1.z); else st.mv = dampAngle(st.mv, Math.atan2(a1.x, a1.z), p.onGround ? (S.g < 3 ? 6 : 10) : 1.6, dt); }
-    p.yaw = eye ? dampAngle(p.yaw, st.yaw + Math.PI, 14, dt) : dampAngle(p.yaw, st.mv, 12, dt);        // through his own eyes he faces where you look and sidesteps
+    p.back = eye && Math.cos(st.mv - st.yaw - Math.PI) < -0.25 ? -1 : 1; p.yaw = eye ? dampAngle(p.yaw, st.yaw + Math.PI, 14, dt) : dampAngle(p.yaw, st.mv, 12, dt);        // through his own eyes he faces where you look and sidesteps
     const dx = Math.sin(st.mv), dz = Math.cos(st.mv), x0 = st.pos.x, z0 = st.pos.z; st.pos.x += dx * p.speed * dt; st.pos.z += dz * p.speed * dt;
     for (const c of ctx.solid) { if (c.top != null && Math.abs(x0 - c.x) < c.w && Math.abs(z0 - c.z) < c.l) continue; if (c.r) { const ex = st.pos.x - c.x, ez = st.pos.z - c.z, l = Math.hypot(ex, ez), r = c.r + 0.32; if (l < r && l > 1e-4 && st.pos.y < c.y1) { st.pos.x = c.x + ex / l * r; st.pos.z = c.z + ez / l * r; } } }
     if (stones) for (const o of stones.near) { const ex = st.pos.x - o.x, ez = st.pos.z - o.z, l = Math.hypot(ex, ez), r = o.r * 0.72 + 0.25; if (l < r && l > 1e-4 && st.pos.y < o.y + o.r * 0.55) { st.pos.x = o.x + ex / l * r; st.pos.z = o.z + ez / l * r; } }
@@ -117,12 +124,12 @@ export async function startWorld({ renderer, id, onExit, onSpace, onNext, day = 
     }
     if (!p.onGround) {
       const vt = rho(0) > 0.5 ? 0.5 * rho(0) * (S.cda || 0.9) / (S.mass || 260) : 0; p.vy += (-S.g - vt * p.vy * Math.abs(p.vy)) * dt; st.pos.y += p.vy * dt; if (input.held.has('jump') && !st.frozen) { st.hold += dt; if (st.hold > 0.32 && !S.noFly) { takeoff(); return; } } else st.hold = 0;
-      if (st.pos.y <= g) { st.pos.y = g; const im = -p.vy; p.vy = 0; p.onGround = true; st.settle = Math.min(1, im / 3.5); st.air = 0; if (im > 0.9) { footfall(st.side, 1); if (!st.lope) footfall(-st.side, 1); audio.burst(150, 0.16, Math.min(0.3, im * 0.05), 'lowpass'); } if (S.steep !== false) { const e = T.slope(st.pos.x, st.pos.z, 1); if (Math.hypot(e.x, e.z) > 1.1) { st.pos.x -= e.x * 0.3; st.pos.z -= e.z * 0.3; } } }
+      if (st.pos.y <= g) { st.pos.y = g; const im = -p.vy; p.vy = 0; p.onGround = true; st.settle = Math.min(1, im / 3.5); st.air = 0; if (im > 0.9) { footfall(st.side, 1); if (!st.lope) footfall(-st.side, 1); audio.burst(150, 0.16, Math.min(0.3, im * 0.05), 'lowpass'); st.puff = Math.min(1, (st.puff || 0) + 0.15 * im); } if (S.steep !== false) { const e = T.slope(st.pos.x, st.pos.z, 1); if (Math.hypot(e.x, e.z) > 1.1) { st.pos.x -= e.x * 0.3; st.pos.z -= e.z * 0.3; } } }
     }
     st.vel.set((st.pos.x - x0) / dt, p.vy, (st.pos.z - z0) / dt); st.thrust = damp(st.thrust, 0, 10, dt); st.h = st.pos.y - g; st.gy = g; p.lopeK = st.lope && S.g < 3 && p.speed > 0.7 ? 1 : 0; st.mag = mag;
   }
   const STANCE = 0.22;            // how long a boot stays down in the low-gravity stride
-  function footfall(side, k) { const p = hero.st, cx = Math.cos(p.yaw), sx = Math.sin(p.yaw), x = st.pos.x + cx * 0.11 * side + sx * 0.10, z = st.pos.z - sx * 0.11 * side + cx * 0.10; if (S.prints !== false) dust.print(x, z, p.yaw + side * 0.06, S.prints || 1); dust.step(x, z, p.yaw, k * (0.4 + p.speed * 0.25)); if (rho(0) > 0.05 || st.fp) audio.burst(S.stepF || 210, 0.07, 0.05 * k, 'lowpass'); }
+  function footfall(side, k) { const p = hero.st, cx = Math.cos(p.yaw), sx = Math.sin(p.yaw), x = st.pos.x + cx * 0.11 * side + sx * 0.10, z = st.pos.z - sx * 0.11 * side + cx * 0.10; if (S.prints !== false) dust.print(x, z, p.yaw + side * 0.06, S.prints || 1); dust.step(x, z, p.yaw, k * (0.4 + p.speed * 0.25)); if (!fx.play(au.step, { any: 5, vol: (st.fp ? 0.30 : 0.20) * k * (0.75 + Math.min(1, p.speed * 0.12)), rate: 0.92 + Math.random() * 0.16, lp: au.lp, pan: side * 0.12 })) audio.burst(S.stepF || 210, 0.07, 0.05 * k, 'lowpass'); }
   function takeoff() { hero.st.mode = 'fly'; hero.st.onGround = false; st.mode = 'fly'; st.phase = 'up'; st.idle = 0; st.vel.set(Math.sin(hero.st.yaw) * hero.st.speed, Math.max(1.5, hero.st.vy), Math.cos(hero.st.yaw) * hero.st.speed); audio.burst(300, 0.5, 0.25); }
 
   // the long low-gravity stride people found for themselves on the Moon: push off, float, land on the other foot
@@ -168,8 +175,22 @@ export async function startWorld({ renderer, id, onExit, onSpace, onNext, day = 
     for (const m of ctx.marks) { const vis = m.on && !st.cine; if (!vis) { m.el.classList.remove('on'); continue; } pj.set(m.x, m.y ?? T.height(m.x, m.z, 1) + (m.up || 2.2), m.z); const dd = pj.distanceTo(st.pos), hz = Math.hypot(m.x - camP.x, m.z - camP.z); pj.y -= hz * hz / (2 * S.R); pj.project(cam); let x = pj.x, y = pj.y; const bh = pj.z > 1; if (bh) { x = -x; y = -y; } const off = bh || Math.abs(x) > 0.92 || Math.abs(y) > 0.86; if (off) { const k = Math.max(Math.abs(x) / 0.92, Math.abs(y) / 0.82, 1e-3); x /= k; y /= k; if (bh && Math.abs(y) < 0.4) y = -0.6; } m.el.classList.toggle('on', dd > (m.hide ?? 5) && dd < (m.max || 1e9)); m.el.classList.toggle('off', off); m.el.style.transform = `translate(${(x + 1) / 2 * W}px, ${(1 - y) / 2 * H}px) translate(-50%, -100%)`; m.el.lastElementChild.textContent = fmt(dd); }
     let best = null, bd = 1e9; if (!st.frozen && !st.card) for (const o of ctx.things) { if (!o.on) continue; const e = Math.hypot(o.x - st.pos.x, (o.y ?? st.pos.y) - st.pos.y, o.z - st.pos.z); if (e < o.r && e < bd) { best = o; bd = e; } } ctx.near = best; const ac = $('wdAct'); ac.classList.toggle('on', !!best); if (best && ac.dataset.l !== best.label) { ac.dataset.l = best.label; ac.innerHTML = `<kbd>E</kbd>${best.label}`; }
   }
-  function sayTick(dt) { st.sayT -= dt; if (st.sayT <= 0) { const n = st.q.shift(), b = $('wdSay'); st.sayWho = n ? n[0] : ''; if (n) { $('wdWho').textContent = n[0]; $('wdTxt').textContent = n[1]; b.classList.add('on'); st.sayT = n[2]; ctx.voice && ctx.voice(n); } else { b.classList.remove('on'); st.sayT = 0; } } }
+  function sayTick(dt) { st.sayT -= dt; if (st.sayT <= 0) { const n = st.q.shift(), b = $('wdSay'); st.sayWho = n ? n[0] : ''; if (n) { $('wdWho').textContent = n[0]; $('wdTxt').textContent = n[1]; b.classList.add('on'); st.sayT = n[2]; ctx.voice && ctx.voice(n); } else { if (b.classList.contains('on')) ctx.quiet && ctx.quiet(); b.classList.remove('on'); st.sayT = 0; } } }
 
+  // ---------------- what you hear ----------------
+  const jet = fx.loop('jet', { lp: rho(0) > 0.05 ? 5000 : 420 }), bed = au.bed ? fx.loop(au.bed, { lp: au.lp || 9000 }) : null, fan = fx.loop('cabin', { lp: 1200 }); let brT = 0.6, brIn = true, crT = 9, musT = 0;
+  function sound(dt, sp) {
+    const air = rho(st.pos.y), low = st.mode === 'walk' || (st.h ?? 1e9) < 400;
+    jet.set(st.thrust * (rho(0) > 0.05 ? 0.42 : 0.26), 0.12, 0.85 + st.thrust * 0.3); if (bed) bed.set(low || S.swim ? au.bedV * (S.windK || 1) : 0, 1.4); fan.set(0.05, 1); audio.rumble(st.thrust * 0.12 + (ctx.rumble || 0)); audio.wind(clamp(Math.sqrt(air) * sp / 60 + (S.wind || 0) * 0.4, 0, 1) * 0.6, 240 + sp * 4);
+    // breath: slow at rest, short and loud after a run or a hard landing
+    st.puff = clamp((st.puff || 0) + (st.mode === 'walk' ? (hero.st.speed / (S.walk ? S.walk[2] : 4) - 0.42) * 0.10 : -0.05) * dt, 0, 1); brT -= dt; if (brT <= 0) { const E = st.puff, v = (st.fpk > 0.5 ? 0.12 : 0.05) * (1 + E * 1.8) * (ctx.breathK ?? 1), T = lerp(4.4, 1.7, E); if (fx.play(brIn ? 'in' : 'out', { any: 3, vol: v * (brIn ? 0.7 : 1), rate: lerp(0.9, 1.25, E), lp: 3600 })) { brT = T * (brIn ? 0.40 : 0.60); brIn = !brIn; } else brT = 0.5; }
+    if (au.crack && st.mode === 'walk') { crT -= dt; if (crT <= 0) { crT = (14 + Math.random() * 26) / au.crack; fx.play('crack', { any: 4, vol: 0.10 + Math.random() * 0.14, rate: 0.7 + Math.random() * 0.4, lp: au.lp, pan: Math.random() * 1.4 - 0.7 }); } }
+    // the score follows where you are, not the clock: the fall builds as the ground comes up, then nothing at all, then the place itself
+    if (st.phase === 'fall' && !S.swim) { music.play(['fall_a', 'fall_b'], { fade: 5, gain: 0.8, layers: [1, 0.001] }); music.layer(1, smooth(0.10, 0.86, 1 - (st.h ?? S.alt0) / S.alt0) * (st.brake ? 1 : 0.9)); musT = 7; }
+    else if (st.phase === 'up') { music.play(['fall_a', 'fall_b'], { fade: 4, gain: 0.7, layers: [0.9, 0.001] }); music.layer(1, 0.55 * smooth(200, 4000, st.h || 0)); musT = 5; }
+    else if (!ctx.hold) { if (musT > 0) { if (/^fall/.test(music.name)) music.stop(4); musT -= dt; } else music.play(au.mus, { fade: 7, gain: 0.85 }); }
+  }
+  ctx.music = music; ctx.fx = fx; ctx.voice = (n) => { if (n[0] === '萊拉') { fx.play('sq', { any: 2, vol: 0.10 }); music.duck(0.5); voice.hush(); } else { music.duck(1); if (n[0] === '六分儀') { fx.play('q1', { vol: 0.05 }); setTimeout(() => voice.say(n[0], n[1]), 260); } else voice.hush(); } }; ctx.quiet = () => { music.duck(1); };
   // ---------------- frame ----------------
   let run = true, last = performance.now(), W = 0, H = 0, dyn = 1, fS = 0, fN = 0; const PQ = [0.62, 0.85, 1][q];
   function size() { const pr = Math.min(devicePixelRatio || 1, 2) * PQ * dyn; if (W === innerWidth && H === innerHeight && Math.abs(renderer.getPixelRatio() - pr) < 0.001) return; W = innerWidth; H = innerHeight; renderer.setPixelRatio(pr); renderer.setSize(W, H, false); }
@@ -193,7 +214,7 @@ export async function startWorld({ renderer, id, onExit, onSpace, onNext, day = 
     lamp.position.copy(headP); lamp.target.position.copy(headP).addScaledVector(look, 10); if (consume('lamp')) st.lamp = !st.lamp; lamp.intensity = damp(lamp.intensity, st.lamp ? (S.lampK || 60) : 0, 6, dt);
     // eyes: with sunlit ground in view there are no stars; look up and they come out
     const gl = clamp(0.62 - look.y * 1.7, 0, 1) * (S.air ? 1 : 1), sf = Math.max(0, look.dot(sun)); st.exp = damp(st.exp, 1 - Math.max(gl * 0.97, smooth(0.55, 0.95, sf)), 1.3, dt); renderer.toneMappingExposure = (S.exposure || 1.25) * (S.air ? 1 : 1 + 0.75 * smooth(-0.3, 0.75, look.x * sun.x / (Math.hypot(sun.x, sun.z) || 1) + look.z * sun.z / (Math.hypot(sun.x, sun.z) || 1)) * (1 - smooth(0.90, 0.99, sf) * 0.6)); sky.set({ stars: (S.starK ?? 1) * (0.015 + 0.9 * st.exp * st.exp) * (S.starAt ? S.starAt(st.pos.y) : 1), px: renderer.getPixelRatio(), glare: st.visC * (S.glareK ?? 1) * (S.sunK ? S.sunK(st.pos.y) : 1) * (st.fp ? 1.15 : 1), disc: S.sunK ? S.sunK(st.pos.y) : 1 }); st.visC = damp(st.visC ?? 1, S.starK === 0 && !S.sunK(st.pos.y) ? 0 : T.sunAt(camP.x, camP.y, camP.z), 12, dt);
-    visor.update(st.fpk, cam, st, dt); const sp = st.vel.length(); audio.rumble(st.thrust * (rho(0) > 0.01 ? 0.5 : 0.32) + (ctx.rumble || 0)); audio.wind(clamp(Math.sqrt(rho(st.pos.y)) * sp / 60 + (S.wind || 0), 0, 1) * 0.6, 240 + sp * 4); audio.breath(true, st.t * (1.3 + hero.st.speed * 0.12)); audio.hum(0.22);
+    visor.update(st.fpk, cam, st, dt); const sp = st.vel.length(); sound(dt, sp); 
     hud(dt); $('wdHurt').style.opacity = st.hurt = Math.max(0, st.hurt - dt); if (st.landed && st.mode === 'fly' && st.pos.y > (S.exitAlt || S.alt0 * 0.55) && !st.leaving) { st.leaving = true; ui.say('六分儀', '晨星號喺上面等緊。返去喇。', 2.4); fade(1, 1.6, () => stop(() => onSpace(S.body))); }
   }
   function draw() {
@@ -202,14 +223,16 @@ export async function startWorld({ renderer, id, onExit, onSpace, onNext, day = 
     dust.update(0, H * renderer.getPixelRatio() * 0.5 / Math.tan(cam.fov * Math.PI / 360)); void air; for (const o of ctx.bigs) { const dx = o.x - camP.x, dz = o.z - camP.z, d = Math.hypot(dx, dz), nr = d < o.nearAt && split > 0; if (nr !== o.nr) { o.nr = nr; (nr ? near : far).add(o.mesh); } const dr = d * d / (2 * S.R); if (nr) o.mesh.position.set(o.x, o.y - dr, o.z); else o.mesh.position.set(dx, o.y - camP.y - dr, dz); } if (ctx.preDraw) ctx.preDraw(cam, camF); post.render(near, cam, W, H, st.t, { scene: far, cam: camF });
   }
   function frameF(now) { if (!run) return; if (!window.__fbManual) requestAnimationFrame(frameF); const ms = now - last, dt = Math.min(ms / 1000, window.__bthDtMax || 0.05); last = now; if (consume('pause')) pause(!st.paused); if (st.paused) { endFrame(); return; } if (ms < 250 && !document.hidden) { fS += ms; fN++; if (fS > 1400) { const a = fS / fN; fS = fN = 0; if (a > 27) dyn = Math.max(0.55, dyn * 0.88); else if (a < 18.5) dyn = Math.min(1, dyn * 1.05); } } step(Math.max(dt, 1e-3)); dust.update(dt, 900); draw(); endFrame(); }
-  function pause(p) { st.paused = p; $('wdPause').classList.toggle('hidden', !p); if (p) { audio.rumble(0); audio.wind(0); audio.hum(0); audio.breath(false, 0); input.held.clear(); ctx.music && ctx.music.duck(true); } else ctx.music && ctx.music.duck(false); }
+  function labels() { $('wdMus').textContent = '音樂 ' + (sndOpts.music ? '開' : '關'); $('wdVox').textContent = '六分儀把聲 ' + (sndOpts.voice ? '開' : '關'); $('wdVox').style.display = voice.has ? '' : 'none'; }
+  function pause(p) { st.paused = p; $('wdPause').classList.toggle('hidden', !p); if (p) { audio.rumble(0); audio.wind(0); audio.hum(0); jet.set(0); bed && bed.set(0); fan.set(0); voice.hush(); input.held.clear(); music.duck(0.4); labels(); } else music.duck(1); }
   function fade(v, s, cb) { const f = $('wdFade'); f.style.transition = `opacity ${s}s`; void f.offsetWidth; f.style.opacity = v; if (cb) setTimeout(cb, s * 1000); }
   ctx.fade = fade; ctx.stop = (cb) => stop(cb); ctx.title = () => stop(onExit);
   const vis = () => { if (document.hidden && run) pause(true); };
-  function stop(cb) { if (!run) return; run = false; document.removeEventListener('visibilitychange', vis); audio.rumble(0); audio.wind(0); audio.hum(0); audio.breath(false, 0); ctx.music && ctx.music.stop(); (ctx.dispose || []).forEach((f) => f()); T.dispose(); sky.dispose(); stones && stones.dispose(); dust.dispose(); globe.dispose(); for (const s of [near, far]) s.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh && o.geometry) o.geometry.dispose(); }); if (near.environment) near.environment.dispose(); renderer.toneMapping = tm0; renderer.toneMappingExposure = te0; renderer.shadowMap.enabled = sm0; renderer.autoClear = ac0; box.classList.add('hidden'); $('wdFade').style.opacity = 0; ui.card(null); input.held.clear(); cb && cb(); }
+  function stop(cb) { if (!run) return; run = false; document.removeEventListener('visibilitychange', vis); audio.rumble(0); audio.wind(0); audio.hum(0); jet.stop(); bed && bed.stop(); fan.stop(); voice.hush(); music.duck(1); music.stop(3); (ctx.dispose || []).forEach((f) => f()); T.dispose(); sky.dispose(); stones && stones.dispose(); dust.dispose(); globe.dispose(); for (const s of [near, far]) s.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh && o.geometry) o.geometry.dispose(); }); if (near.environment) near.environment.dispose(); renderer.toneMapping = tm0; renderer.toneMappingExposure = te0; renderer.shadowMap.enabled = sm0; renderer.autoClear = ac0; box.classList.add('hidden'); $('wdFade').style.opacity = 0; ui.card(null); input.held.clear(); cb && cb(); }
 
   // ---------------- begin ----------------
   if (!bound) { bindSurface($('wdSurf'), { joyBase: $('wdStick'), joyKnob: $('wdKnob') }); bindButtons(box); bound = true; }
+  $('wdMus').onclick = () => { music.on(!sndOpts.music); labels(); }; $('wdVox').onclick = () => { voice.on(!sndOpts.voice); labels(); };
   $('wdMenu').onclick = () => pause(true); $('wdResume').onclick = () => pause(false); $('wdQuit').onclick = () => stop(onExit); $('wdBack').onclick = () => stop(() => onSpace(S.body)); $('wdView').textContent = st.fp ? '第三人稱' : '第一人稱'; document.addEventListener('visibilitychange', vis);
   $('wdHelp').innerHTML = input.touch ? '左邊拖動行路或者橫移，右邊拖動望四周。撳「升」跳，長按就會點着 RJ-7 飛起。飛高就返到太空。' : 'WASD 行路或者橫移，拖動滑鼠望四周，空白鍵跳，長按就飛，C 下降，Shift 加速，B 轉第一或第三人稱，H 開燈，E 互動。飛高就返到太空。';
   if (S.setup) await S.setup(ctx);
@@ -220,15 +243,3 @@ export async function startWorld({ renderer, id, onExit, onSpace, onNext, day = 
 }
 
 // what you see from inside the helmet: the rim of the visor, its curve catching the light, dust on the glass, breath at the bottom
-function makeVisor(sun, S) {
-  const u = { uK: { value: 0 }, uA: { value: 1 }, uSun: { value: V(0, 0, 0) }, uSv: { value: 0 }, uB: { value: 0 }, uT: { value: 0 }, uAmb: { value: S.visorAmb || 0.02 } }, m = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: u, vertexShader: 'varying vec2 vQ; void main(){ vQ = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: `varying vec2 vQ; uniform float uK, uA, uSv, uB, uT, uAmb; uniform vec3 uSun; float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
-      void main(){ vec2 q = vQ * vec2(min(uA, 1.9), 1.0); vec2 e = q / vec2(min(uA, 1.9) * 1.02 + 0.03, 1.08); e.y += 0.04 - 0.05 * e.x * e.x; float r = pow(pow(abs(e.x), 4.2) + pow(abs(e.y), 4.2), 1.0 / 4.2); float open = mix(2.4, 1.0, uK); r /= open;
-        float rim = smoothstep(0.985, 1.045, r), lip = smoothstep(0.94, 0.995, r) * (1.0 - smoothstep(0.995, 1.03, r)); vec2 sd = uSun.xy * vec2(uA, 1.0) - q; float sr = length(sd), front = step(0.0, uSun.z);
-        float speck = smoothstep(0.86, 0.99, n(q * 90.0)) * 0.5 + smoothstep(0.80, 0.97, n(q * 34.0 + 7.0)) * 0.35, haze = front * uSv * (0.10 / (0.25 + sr * sr * 3.0)); float scr = pow(abs(sin(atan(sd.y, sd.x) * 61.0 + n(q * 5.0) * 9.0)), 24.0) * front * uSv * 0.10 / (0.12 + sr * 2.2);
-        float arc = smoothstep(0.80, 0.97, r) * (1.0 - smoothstep(0.97, 1.0, r)); vec3 c = vec3(1.0, 0.96, 0.90) * (haze * (0.10 + speck * 1.2) + scr) + vec3(0.7, 0.8, 1.0) * arc * (uAmb + 0.05 * uSv) + vec3(0.9, 0.95, 1.0) * uB * 0.05 * smoothstep(-0.55, -1.05, q.y) * (0.5 + 0.5 * n(q * 4.0 + uT * 0.1));
-        vec3 edge = vec3(0.010, 0.011, 0.012) + vec3(0.30, 0.31, 0.32) * lip * (0.05 + 0.35 * uSv * max(dot(normalize(vec2(0.001) + uSun.xy), normalize(-e)), 0.0)); float a = rim; gl_FragColor = vec4(mix(c, edge, max(a, lip * 0.85)), max(a, lip * 0.9)) * 1.0; gl_FragColor.a = clamp(max(max(a, lip * 0.9), haze * 0.10 + uB * 0.04 * smoothstep(-0.5, -1.0, q.y)), 0.0, 1.0) * uK; if (gl_FragColor.a < 1.0) gl_FragColor.rgb = mix(c / max(gl_FragColor.a, 0.02), edge, clamp(max(a, lip * 0.9), 0.0, 1.0)); }` });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); mesh.frustumCulled = false; mesh.renderOrder = 100; mesh.visible = false; const p = V(); let b = 0;
-  return { mesh, update(k, cam, st, dt) { mesh.visible = k > 0.5; if (!mesh.visible) return; u.uK.value = smooth(0.5, 1, k); u.uA.value = cam.aspect; p.copy(cam.position).addScaledVector(sun, 100); cam.updateMatrixWorld(); const d = a4.set(0, 0, -1).applyQuaternion(cam.quaternion).dot(sun); p.project(cam); u.uSun.value.set(p.x, p.y, d > 0 ? 1 : -1); u.uSv.value = damp(u.uSv.value, st.vis * smooth(-0.1, 0.7, d), 6, dt); b = 0.5 + 0.5 * Math.sin(st.t * 1.5); u.uB.value = b * b; u.uT.value = st.t; } };
-}
-const a4 = V();
