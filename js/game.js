@@ -143,7 +143,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
     flightHud(false); scene.fog.density = 0.0062; G.dust = 0; $('dust').style.opacity = 0;
     $('game').classList.remove('cine', 'postEarth'); $('cd').classList.remove('ff'); marks.forEach((m) => (m.style.opacity = 0)); $('aAltK').textContent = '高度';
     $('endT').classList.remove('on'); $('wp').classList.add('hidden'); ship.root.visible = false; RV.phase = '';
-    VOY.stop(); document.body.classList.remove('voyage'); $('game').classList.remove('ended', 'final'); $('endTline').textContent = '第一章　火星';
+    VOY.stop(); document.body.classList.remove('voyage'); $('game').classList.remove('ended', 'final'); $('endTline').textContent = '第一章　火星'; $('eNext').classList.add('hidden');
     if (MARS) MARS.stop(); renderer.shadowMap.enabled = false; audio.alarm(false, 0); document.body.classList.remove('mars');
     if (cp === 'mars') { player.setSuit(true); player.heal(); hudSuit(true); enterMars('surface'); return; }
     if (cp === 'marsx') { player.setSuit(true); player.heal(); hudSuit(true); enterMars('explore'); return; }
@@ -313,7 +313,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
   }
   function chapterEnd() {
     G.mode = 'end1'; audio.alarm(false, 0); flightHud(false); document.body.classList.remove('flying');
-    $('endTline').innerHTML = '第一章　火星　完<br>星圖 1／5　下一站：木衛二（製作中）';
+    $('endTline').innerHTML = '第一章　火星　完<br>木星嗰邊嘅訊號，仲響緊'; $('eNext').classList.remove('hidden');
     $('endT').classList.add('on'); $('game').classList.add('ended', 'final'); $('game').classList.remove('cine');
   }
 
@@ -857,7 +857,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
   $('pRetry').onclick = () => { pause(false); const sv = store.get('cp2', { cp: 'wake', timeLeft: TOTAL }) || { cp: 'wake', timeLeft: TOTAL }; applyCP(sv.cp, sv.timeLeft); };
   $('pTitle').onclick = () => exit();
   $('eTitle').onclick = () => exit();
-  $('eFly').onclick = () => exit('fly');
+  $('eFly').onclick = () => exit('fly'); $('eNext').onclick = () => exit('ch2');
   $('eAgain').onclick = () => { $('game').classList.remove('ended', 'final'); const sv = store.get('cp2', null); applyCP(sv && sv.cp ? sv.cp : 'voyage', 0); };
   $('bPause').onclick = () => pause(true);
   function exit(restart) {

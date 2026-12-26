@@ -23,7 +23,7 @@ export { SITES };
 const SND = {
   moon: { mus: 'still', step: 'dust', lp: 620 }, mercury: { mus: 'still', step: 'dust', lp: 620 }, venus: { mus: 'haze', step: 'rock', bed: 'venus', bedV: 0.5 }, io: { mus: 'haze', step: 'sand', lp: 700 },
   europa: { mus: 'ice', step: 'ice', lp: 900, crack: 1 }, enceladus: { mus: 'ice', step: 'sand', lp: 800, bed: 'geyser', bedV: 0.10 }, titan: { mus: 'amber', step: 'wet', bed: 'titan', bedV: 0.34 }, kraken: { mus: 'amber', step: 'wet', bed: 'sea', bedV: 0.5 },
-  triton: { mus: 'ice', step: 'ice', lp: 900, crack: 0.5 }, mars: { mus: 'dust', step: 'sand', lp: 3200, bed: 'mars', bedV: 0.24 }, abyss: { mus: 'deep', bed: 'under', bedV: 0.5 },
+  triton: { mus: 'ice', step: 'ice', lp: 900, crack: 0.5 }, mars: { mus: 'dust', step: 'sand', lp: 3200, bed: 'mars', bedV: 0.24 }, abyss: { mus: 'deep', bed: 'under', bedV: 0.5 }, home: { mus: '', step: 'sand', bed: 'sea', bedV: 0.62 },
 };
 const store = { get(k, d) { try { const v = localStorage.getItem('bth.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('bth.' + k, JSON.stringify(v)); } catch (e) {} } };
 let bound = false, dataP = null;
@@ -31,10 +31,10 @@ const solData = () => dataP || (dataP = fetch(new URL('../../data/sol.json', imp
 // an early call while still in orbit: the files are then already there when you jump
 export async function preload(id) { const S = SITES[id]; if (!S) return; const { loadTile } = await import('./terrain.js'); await Promise.all([solData(), loadBodies(), ...new Set([...(S.macro || []), ...S.layers].map((l) => l.t))].map((x) => (typeof x === 'string' ? loadTile(x) : x))).catch(() => {}); }
 
-export async function startWorld({ renderer, id, onExit, onSpace, onNext, day = null, q = 1, at = 'fall' }) {
+export async function startWorld({ wake = false, renderer, id, onExit, onSpace, onNext, day = null, q = 1, at = 'fall' }) {
   const S = SITES[id], box = $('wd'); if (!S) throw new Error('no such place: ' + id);
   $('wdFade').style.transition = 'none'; $('wdFade').style.opacity = 1; box.classList.remove('hidden'); box.classList.toggle('touch', input.touch); $('wdPause').classList.add('hidden'); $('wdName').textContent = `${S.name}　${S.place}`; $('wdEnv').textContent = ''; $('wdObj').textContent = ''; $('wdSay').classList.remove('on'); $('wdHint').classList.remove('on'); $('wdFly').classList.remove('on'); $('wdMk').innerHTML = ''; $('wdBeat').className = ''; $('wdCard').classList.remove('on'); box.classList.remove('cine');
-  audio.start(window.__bthAC); loadFx(); const au = SND[id] || { mus: 'still', step: 'dust', lp: 650 }; music.warm(S.swim ? [au.mus] : ['fall_a', 'fall_b', au.mus]);
+  audio.start(window.__bthAC); loadFx(); const au = SND[id] || { mus: 'still', step: 'dust', lp: 650 }; music.warm(S.swim ? [au.mus] : ['fall_a', 'fall_b', au.mus || 'theme']);
   const tm0 = renderer.toneMapping, te0 = renderer.toneMappingExposure, sm0 = renderer.shadowMap.enabled, ac0 = renderer.autoClear; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = S.exposure || 1.25; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.autoClear = true;
   const [data] = await Promise.all([solData(), loadBodies().catch((e) => console.warn('bodies', e))]);
 
@@ -70,7 +70,7 @@ export async function startWorld({ renderer, id, onExit, onSpace, onNext, day = 
   const once = (k) => (st.once[k] ? false : (st.once[k] = 1, true));
   const ground = (x, z) => { let h = T.height(x, z, 0.25); for (const c of ctx.solid) if (c.top != null && Math.abs(x - c.x) < c.w && Math.abs(z - c.z) < c.l) h = Math.max(h, c.top); return h; };
   const ui = { say(who, text, dur) { st.q.push([who, text, dur || Math.max(2.8, text.length * 0.16 + 1.2)]); }, clear() { st.q.length = 0; st.sayT = 0; voice.hush(); }, obj(t) { $('wdObj').textContent = t || ''; }, hint(t, s = 6) { $('wdHint').textContent = t; $('wdHint').classList.add('on'); clearTimeout(st.hT); st.hT = setTimeout(() => $('wdHint').classList.remove('on'), s * 1000); }, card(html) { const c = $('wdCard'); if (!html) { c.classList.remove('on'); st.card = false; return; } c.innerHTML = html; c.classList.add('on'); c.scrollTop = 0; st.card = true; const b = c.querySelector('button[data-x]'); if (b) b.onclick = () => ui.card(null); } };
-  const ctx = { THREE, renderer, S, T, near, far, sun, st, hero, ui, audio, input, once, ground, dust, stones, sky, store, solid: [], marks: [], things: [], tick: [], day: d, by, frame: F, obs, q, touch: input.touch, V, cam, post, key, hemi, lamp, press, release, go(n, o) { stop(() => onNext(n, o)); }, leave() { stop(() => onSpace(S.body)); } };
+  const ctx = { THREE, renderer, S, T, near, far, sun, st, hero, ui, audio, input, once, ground, dust, stones, sky, store, solid: [], marks: [], things: [], tick: [], day: d, by, frame: F, obs, q, touch: input.touch, V, cam, post, key, hemi, lamp, q, makeEnv, music, fx, alive: () => run, press, release, go(n, o) { stop(() => onNext(n, o)); }, leave() { stop(() => onSpace(S.body)); } };
   window.WDctx = ctx;
 
   // markers: {x, y, z, name, cls}
@@ -173,7 +173,7 @@ export async function startWorld({ renderer, id, onExit, onSpace, onNext, day = 
     if (hudT <= 0) { hudT = 0.08; if (flying) { $('wdA').textContent = fmt(Math.max(0, st.h || 0)); $('wdVk').textContent = st.vel.y > 0.5 ? '上升' : '下降'; $('wdV').textContent = Math.abs(st.vel.y).toFixed(Math.abs(st.vel.y) < 10 ? 1 : 0) + ' m/s'; $('wdV').classList.toggle('warn', st.brake); $('wdH').textContent = Math.hypot(st.vel.x, st.vel.z).toFixed(0) + ' m/s'; const r = Math.round(st.rate); $('wdTk').style.display = $('wdT').style.display = r > 1 ? '' : 'none'; $('wdT').textContent = '快進 ×' + r; }
       const env = S.env ? S.env(Math.max(0, st.pos.y), st) : [S.temp, S.press]; $('wdEnv').textContent = `重力 ${S.g.toFixed(2)} m/s²　${env[0]}　${env[1]}`; }
     for (const m of ctx.marks) { const vis = m.on && !st.cine; if (!vis) { m.el.classList.remove('on'); continue; } pj.set(m.x, m.y ?? T.height(m.x, m.z, 1) + (m.up || 2.2), m.z); const dd = pj.distanceTo(st.pos), hz = Math.hypot(m.x - camP.x, m.z - camP.z); pj.y -= hz * hz / (2 * S.R); pj.project(cam); let x = pj.x, y = pj.y; const bh = pj.z > 1; if (bh) { x = -x; y = -y; } const off = bh || Math.abs(x) > 0.92 || Math.abs(y) > 0.86; if (off) { const k = Math.max(Math.abs(x) / 0.92, Math.abs(y) / 0.82, 1e-3); x /= k; y /= k; if (bh && Math.abs(y) < 0.4) y = -0.6; } m.el.classList.toggle('on', dd > (m.hide ?? 5) && dd < (m.max || 1e9)); m.el.classList.toggle('off', off); m.el.style.transform = `translate(${(x + 1) / 2 * W}px, ${(1 - y) / 2 * H}px) translate(-50%, -100%)`; m.el.lastElementChild.textContent = fmt(dd); }
-    let best = null, bd = 1e9; if (!st.frozen && !st.card) for (const o of ctx.things) { if (!o.on) continue; const e = Math.hypot(o.x - st.pos.x, (o.y ?? st.pos.y) - st.pos.y, o.z - st.pos.z); if (e < o.r && e < bd) { best = o; bd = e; } } ctx.near = best; const ac = $('wdAct'); ac.classList.toggle('on', !!best); if (best && ac.dataset.l !== best.label) { ac.dataset.l = best.label; ac.innerHTML = `<kbd>E</kbd>${best.label}`; }
+    let best = null, bd = 1e9; if (!st.card) for (const o of ctx.things) { if (!o.on || (st.frozen && !o.always)) continue; const e = Math.hypot(o.x - st.pos.x, (o.y ?? st.pos.y) - st.pos.y, o.z - st.pos.z); if (e < o.r && e < bd) { best = o; bd = e; } } ctx.near = best; const ac = $('wdAct'); ac.classList.toggle('on', !!best); if (best && ac.dataset.l !== best.label) { ac.dataset.l = best.label; ac.innerHTML = `<kbd>E</kbd>${best.label}`; }
   }
   function sayTick(dt) { st.sayT -= dt; if (st.sayT <= 0) { const n = st.q.shift(), b = $('wdSay'); st.sayWho = n ? n[0] : ''; if (n) { $('wdWho').textContent = n[0]; $('wdTxt').textContent = n[1]; b.classList.add('on'); st.sayT = n[2]; ctx.voice && ctx.voice(n); } else { if (b.classList.contains('on')) ctx.quiet && ctx.quiet(); b.classList.remove('on'); st.sayT = 0; } } }
 
@@ -181,7 +181,7 @@ export async function startWorld({ renderer, id, onExit, onSpace, onNext, day = 
   const jet = fx.loop('jet', { lp: rho(0) > 0.05 ? 5000 : 420 }), bed = au.bed ? fx.loop(au.bed, { lp: au.lp || 9000 }) : null, fan = fx.loop('cabin', { lp: 1200 }); let brT = 0.6, brIn = true, crT = 9, musT = 0;
   function sound(dt, sp) {
     const air = rho(st.pos.y), low = st.mode === 'walk' || (st.h ?? 1e9) < 400;
-    jet.set(st.thrust * (rho(0) > 0.05 ? 0.42 : 0.26), 0.12, 0.85 + st.thrust * 0.3); if (bed) bed.set(low || S.swim ? au.bedV * (S.windK || 1) : 0, 1.4); fan.set(0.05, 1); audio.rumble(st.thrust * 0.12 + (ctx.rumble || 0)); audio.wind(clamp(Math.sqrt(air) * sp / 60 + (S.wind || 0) * 0.4, 0, 1) * 0.6, 240 + sp * 4);
+    jet.set(st.thrust * (rho(0) > 0.05 ? 0.42 : 0.26), 0.12, 0.85 + st.thrust * 0.3); if (bed) bed.set(low || S.swim ? au.bedV * (S.windK || 1) * (ctx.bedK ?? 1) : 0, 1.4); fan.set(0.05, 1); audio.rumble(st.thrust * 0.12 + (ctx.rumble || 0)); audio.wind(clamp(Math.sqrt(air) * sp / 60 + (S.wind || 0) * 0.4, 0, 1) * 0.6, 240 + sp * 4);
     // breath: slow at rest, short and loud after a run or a hard landing
     st.puff = clamp((st.puff || 0) + (st.mode === 'walk' ? (hero.st.speed / (S.walk ? S.walk[2] : 4) - 0.42) * 0.10 : -0.05) * dt, 0, 1); brT -= dt; if (brT <= 0) { const E = st.puff, v = (st.fpk > 0.5 ? 0.12 : 0.05) * (1 + E * 1.8) * (ctx.breathK ?? 1), T = lerp(4.4, 1.7, E); if (fx.play(brIn ? 'in' : 'out', { any: 3, vol: v * (brIn ? 0.7 : 1), rate: lerp(0.9, 1.25, E), lp: 3600 })) { brT = T * (brIn ? 0.40 : 0.60); brIn = !brIn; } else brT = 0.5; }
     if (au.crack && st.mode === 'walk') { crT -= dt; if (crT <= 0) { crT = (14 + Math.random() * 26) / au.crack; fx.play('crack', { any: 4, vol: 0.10 + Math.random() * 0.14, rate: 0.7 + Math.random() * 0.4, lp: au.lp, pan: Math.random() * 1.4 - 0.7 }); } }
@@ -239,7 +239,15 @@ export async function startWorld({ renderer, id, onExit, onSpace, onNext, day = 
   if (at === 'ground') { st.mode = 'walk'; st.phase = 'ground'; st.landed = true; const p = S.spawn || [st.target.x - 14, st.target.z + 12, 0.8]; st.pos.set(p[0], ground(p[0], p[1]), p[1]); st.yaw = p[2]; hero.st.yaw = p[2] + Math.PI; hero.st.mode = 'walk'; stones && stones.flush(p[0], p[1]); ctx.onLand && ctx.onLand(true); }
   else { st.pos.set(S.start[0], S.alt0, S.start[1]); st.vel.set(...S.v0); st.yaw = Math.atan2(-(st.target.x - st.pos.x), -(st.target.z - st.pos.z)); st.pitch = 0.62; hero.st.yaw = st.yaw + Math.PI; hero.st.mode = 'fly'; ctx.onFall && ctx.onFall(); }
   st.h = st.pos.y - ground(st.pos.x, st.pos.z); const api = { st, step, draw, T, hero, ctx, cam, camF, S, stop, sky, stones, dust, pause, go: () => { last = performance.now(); requestAnimationFrame(frameF); } };
-  step(0.016); draw(); fade(0, 1.2); if (!window.__fbManual) requestAnimationFrame(frameF); return api;
+  step(0.016); draw(); if (wake) awake(); else fade(0, 1.2); if (!window.__fbManual) requestAnimationFrame(frameF); return api;
+
+  // the first time: nothing, then the knocking, then a voice that says good morning
+  function awake() {
+    const f = $('wdFade'); st.paused = true; st.waking = true; st.q.length = 0; st.sayT = 0; $('wdSay').classList.remove('on'); $('wdHint').classList.remove('on'); box.classList.add('cine'); f.style.transition = 'none'; f.style.opacity = 1; f.style.pointerEvents = 'auto'; const TT = [], at = (s, cb) => TT.push(setTimeout(cb, s * 1000)), line = (t) => { f.innerHTML = t ? `<p>${t}</p>` : ''; };
+    const over = () => { TT.forEach(clearTimeout); f.onclick = null; f.style.pointerEvents = ''; line(''); st.paused = false; st.waking = false; box.classList.remove('cine'); last = performance.now(); fade(0, 3.2); ctx.onFall && ctx.onFall(); };
+    const kn = (k) => [0, 0.55, 1.1, 2.0, 2.35, 3.3].forEach((t) => TT.push(setTimeout(() => { audio.burst(62, 0.5, 0.5 * k, 'lowpass'); audio.tone(46, 0.35, 0.14 * k); }, t * 1000)));
+    at(1.4, () => kn(0.6)); at(6.2, () => { line('聽唔聽到？'); voice.say('六分儀', '聽唔聽到？'); }); at(9.0, () => line('……邊個？')); at(11.6, () => { line('早晨，維加。你瞓咗好耐。'); voice.say('六分儀', '早晨，維加。你瞓咗好耐。'); }); at(15.4, () => { line('萊拉留低咗八支中繼樁，由月球一直去到海王星。<br>我哋一支一支，接返通佢。'); voice.say('六分儀', '萊拉留低咗八支中繼樁，由月球一直去到海王星。我哋一支一支，接返通佢。'); }); at(22.4, over); at(0.6, () => { f.onclick = over; });
+  }
 }
 
 // what you see from inside the helmet: the rim of the visor, its curve catching the light, dust on the glass, breath at the bottom

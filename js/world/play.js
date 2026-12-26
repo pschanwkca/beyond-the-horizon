@@ -215,5 +215,5 @@ export function reveal(ctx) {
       if (w === 'a') { ui.say('萊拉', '……把聲唔似你。', 4.2); ui.say('萊拉', '唔緊要。你肯答就得。', 5); setTimeout(fin, 11500); }
       else { setTimeout(() => { [0, 0.7, 1.4].forEach((q) => setTimeout(() => { audio.burst(180, 0.18, 0.45, 'lowpass'); audio.tone(120, 0.12, 0.10); }, q * 1000)); }, 2600); setTimeout(() => ui.say('六分儀', '佢冇講嘢。佢敲咗三下。', 4), 5200); setTimeout(() => { ui.say('你', '……我識答呢個。', 3.4); }, 9800); setTimeout(() => knock3(), 13400); setTimeout(fin, 17500); } }), 5200); }
   const knock3 = () => [0, 0.7, 1.4].forEach((q) => setTimeout(() => { audio.burst(62, 0.5, 0.5, 'lowpass'); audio.tone(46, 0.4, 0.16); st.shake = 0.15; }, q * 1000));
-  function fin() { ctx.fade(1, 3.4, () => { const f = $('wdFade'); f.innerHTML = '<p>第一次接觸</p>'; setTimeout(() => { f.innerHTML = ''; ctx.leave(); }, 5200); }); } void near;
+  function fin() { ctx.fade(1, 3.4, () => { const f = $('wdFade'); f.innerHTML = '<p>第一次接觸</p>'; setTimeout(() => { f.innerHTML = '<p>仲有一個地方，未去</p>'; setTimeout(() => { f.innerHTML = ''; ctx.go('home'); }, 4200); }, 5200); }); } void near;
 }

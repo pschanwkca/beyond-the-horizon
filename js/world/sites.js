@@ -1,6 +1,7 @@
 // Beyond the Horizon · the places you can stand on. Numbers are the measured ones; what nobody has measured is left plain.
 import * as PLAY from './play.js';
 import { abyss, abyssAir } from './abyss.js';
+import { home, homeAir, homeDome, homeColor, homePre, homePost, seaVS, SUN_AT, UNI, MORNING } from './home.js';
 
 const sig = 'vec3 ground(vec2 W, float h, vec2 s, float st, float mu, float px, out float gloss, out vec3 glow){ gloss = 0.0; glow = vec3(0.0); float sl = length(s);';
 const NZ = 'float nz(vec2 p){ return texture2D(uNz, p * 0.03125).r; } float nf(vec2 p){ return nz(p) * 0.5 + nz(p * 2.13 + 0.31) * 0.28 + nz(p * 4.7 + 0.77) * 0.22; }';
@@ -151,6 +152,17 @@ export const SITES = {
       float cl = smoothstep(0.34, 0.66, sl), b = 0.5 + 0.5 * sin(h * 2.3 + 2.5 * n + 1.3 * sin(h * 7.9 + n2 * 2.0)); a = mix(a, mix(vec3(0.30, 0.180, 0.115), vec3(0.50, 0.335, 0.220), b) * (0.75 + 0.5 * n3), cl); a = mix(a, dark * 1.05, smoothstep(-46.0, -66.0, h) * 0.75); a *= 0.90 + 0.2 * n3; return a; }`,
     fogDecl: marsAir, fogGL: fogMars, dome: dome(marsAir), rock: { round: 38, rough: 0.12, texK: 0.6, seed: 71, color: [0.235, 0.140, 0.090], dust: [0.33, 0.185, 0.105], tex: 'slab', sets: [{ cell: 7, reach: 42, size: [0.04, 0.32], pow: 5, per: 10, detail: 2, sink: 0.6 }, { cell: 60, reach: 480, size: [0.4, 2.6], pow: 6, per: 3, detail: 4, sink: 0.65 }] },
     dust: { color: [0.36, 0.215, 0.13], drag: 1.1, size: 0.07 }, sky: ['earth'], target: [0, 0, 0], spawn: [10, 6, 1.35], setup: PLAY.mars, keep: [], look: { bloom: 0.2, vig: 0.28, grain: 0.024 },
+  },
+  home: {
+    body: 'earth', name: '地球', place: '存檔　屋企', lat: 22.4, lon: 114.4, R: 6371000, g: 9.81, sunAt: SUN_AT, lambert: true, lamps: true, temp: '19°C', press: '一個大氣壓', env: () => ['19°C', '一個大氣壓'],
+    alt0: 2500, start: [790, -165], v0: [-32, -30, 5], rate: 1, air: { rho: (h) => 1.225 * Math.exp(-Math.max(0, h) / 8500) }, cda: 0.9, mass: 260, thrust: 26, hop: 0, jump: 2.9, walk: [1.45, 2.7, 5.0], exitAlt: 2300, far: 90000, exposure: 1.08, wind: 0.05, brakeLine: '最後一次。我嚟煞車。',
+    sunC: [2.3, 1.18, 0.48], suitK: 0.62, skyC: [0.05, 0.075, 0.125], amb: [0.004, 0.005, 0.007], bounce: [0.012, 0.016, 0.024], starK: 1, starAt: () => MORNING.star, sunK: () => 0, hemiK: 0.9, envZen: 0x10141c, envHor: 0x18181c, envGround: [0.01, 0.012, 0.016], envGain: 0.8, visorAmb: 0.05, uniforms: UNI,
+    macro: [{ t: 'm_home', s: 4096, c: [0, 0], fade: 0.03 }, { t: 'm_bay', s: 640, c: [40, 20], fade: 0.14 }],
+    layers: [{ t: 'regolith', s: 67, a: 0.10, o: [0.2, 0.6], m: 0.3, g: 1 }, { t: 'ripple', s: 11.3, a: 0.30, o: [0.7, 0.1], m: 0.2, v: 0, w: 'snd * 0.55' }, { t: 'regolith', s: 2.6, a: 0.13, o: [0.3, 0.6], m: 1 }, { t: 'ridge', s: 173, a: 0.32, o: [0.1, 0.5], m: 1, v: 0, w: 'rky' }, { t: 'slab', s: 27, a: 0.42, o: [0.6, 0.2], m: 0.4, v: 0, w: 'rky' }],
+    shape: (x, z, h, ss) => { const q = Math.max(Math.abs(x), Math.abs(z)) / 2048; if (q > 0.86) h += (-30 - h) * ss(0.86, 0.94, q); return Math.max(h, -0.45); }, shapeGL: seaVS,
+    pre: `${homePre} float rky = smoothstep(0.62, 1.15, length(s)) * land * smoothstep(26.0, 60.0, length(W)), snd = smoothstep(4.0, 3.0, hB) * land;`, color: homeColor(NZ, sig), post: homePost, fogDecl: homeAir, fogGL, dome: homeDome,
+    rock: { round: 22, rough: 0.12, texK: 0.55, seed: 91, color: [0.155, 0.130, 0.108], dust: [0.20, 0.17, 0.12], tex: 'slab', where: (x, z) => (x > 58 && x < 140 ? 0.10 : Math.abs(z) < 9 && x > 0 ? 0.05 : 0.5), sets: [{ cell: 9, reach: 45, size: [0.05, 0.4], pow: 4, per: 5, detail: 2, sink: 0.6 }, { cell: 60, reach: 420, size: [0.5, 2.8], pow: 4, per: 3, detail: 4, sink: 0.6 }] },
+    dust: { color: [0.30, 0.24, 0.165], drag: 2.4, size: 0.05 }, sky: ['moon', 'venus', 'jupiter', 'saturn', 'mars'], target: [104, 0, 14], spawn: [104, 14, 1.5], setup: home, keep: [[0, 0, 8], [-7.2, -9.6, 3]], look: { bloom: 0.26, thr: 1.1, vig: 0.26, grain: 0.022 },
   },
   abyss: {
     body: 'europa', name: '木衛二　歐羅巴', place: '冰下面嘅海', lat: 9.7, lon: 84.0, R: 1560800, g: 0.42, dark: true, diffuse: true, lambert: true, swim: true, sunAt: [0, 1, 0.001],

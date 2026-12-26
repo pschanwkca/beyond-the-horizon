@@ -120,9 +120,10 @@ export async function createTerrain(renderer, cfg, { sun, q = 1, globe = null, f
   const decl = `precision highp float; precision highp sampler2D; uniform vec3 uC; uniform float uR; uniform sampler2D uNz; uniform vec2 uUV[${L.length}]; ${names.map((n, i) => `uniform sampler2D uH${i};`).join(' ')}
 float mw(vec2 W, vec2 c, float s, float f){ vec2 q = abs(W - c) / s * 2.0; return 1.0 - smoothstep(1.0 - f, 0.985, max(q.x, q.y)); }
 float sq(vec2 t){ return t.r * ${STEP}.0 + t.g; }
-${cfg.shapeGL || ''}
 ${(cfg.dents || []).length ? `float dent(vec4 d, vec2 W){ float r = length(W - d.xy) / d.z; if (r > 3.0) return 0.0; float rim = d.w * 0.22; return r < 1.0 ? -d.w + (d.w + rim) * pow(max(r, 1e-4), 2.4) : rim * (pow(r, -3.0) - 0.037); } float dents(vec2 W){ return ${cfg.dents.map((d) => `dent(vec4(${d.map((v) => (/[.e]/.test(String(v)) ? v : v + '.0')).join(', ')}), W)`).join(' + ')}; }` : ''}
-${(cfg.extraTex || []).map(([a, n]) => `#define ${a} uS${names.indexOf(n)}`).join('\n')}`;
+${(cfg.extraTex || []).map(([a, n]) => `#define ${a} uS${names.indexOf(n)}`).join('\n')}
+${names.map((n, i) => `#define H_${n} uH${i}`).join('\n')}
+${cfg.shapeGL || ''}`;
   const amp = (l, i) => `(${f1(l.a)}${l.m < 1 ? ` * mix(${f1(l.m)}, 1.0, smoothstep(0.36, 0.62, texture2D(uNz, W / ${f1(l.s * 41)} + vec2(${f1(l.n[0])}, ${f1(l.n[1])})).r))` : ''}${l.out ? ' * (1.0 - inA)' : ''}${l.not != null ? ` * (1.0 - w${l.not})` : ''})`;
   const macW = MC.map((m, i) => `float w${i} = mw(W, vec2(${f1(m.c[0])}, ${f1(m.c[1])}), ${f1(m.s)}, ${f1(m.fade || 0.12)}); inA = max(inA, w${i});`).join(' ');
   const VS = `${decl}
@@ -159,7 +160,7 @@ void main(){ vec2 W = uC.xz + vG, s = vec2(0.0); float vis = 1.0, sky = 1.0, sto
   ${cfg.post || ''}
   c = air(c, vP, uC.y); ${(cfg.fogGL || '').replace(/@/g, 'c')}
   gl_FragColor = vec4(c, 1.0); }`;
-  const defs = cfg.dark ? { LAMPS: 1 } : {}, mk = (near) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS(near), uniforms: uni, defines: defs });
+  const defs = cfg.dark || cfg.lamps ? { LAMPS: 1 } : {}, mk = (near) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS(near), uniforms: uni, defines: defs });
   const base = [mk(true), mk(false)];
 
   // ---------------- rings ----------------
