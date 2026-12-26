@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mulberry, canvasTex, GLSL_NOISE, fbm } from './util.js';
 import { safeBump, rockGeo, rockMat } from './rock.js';
 import { createClassicStreet, masonryFacade } from './classic.js';
+import { roadMaterial, ashy, tornTower, cutAttr, buildRubble, buildTrees, createCars, haveCars, createLift } from './ruin.js';
 import { buildNasa } from './nasa.js';
 import { createPlayer } from './player.js';
 import { bakeSkinned } from './body.js';
@@ -182,9 +183,9 @@ export function buildCity(scene) {
   const concreteL = new THREE.MeshStandardMaterial({ color: 0xa8a094, map: concT, bumpMap: concT, bumpScale: 0.8, roughness: 0.9 }); concreteL.onBeforeCompile = safeBump;
   const metal = new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.55, metalness: 0.6 });
   const roadT = roadTex();
-  const road = new THREE.MeshStandardMaterial({ map: roadT, bumpMap: roadT, bumpScale: 1.2, roughness: 0.9 }); road.onBeforeCompile = safeBump;
+  const road = roadMaterial(roadT);
   const paveT = paverTex();
-  const walk = new THREE.MeshStandardMaterial({ map: paveT, bumpMap: paveT, bumpScale: 1.4, roughness: 0.92 }); walk.onBeforeCompile = safeBump;
+  const walk = new THREE.MeshStandardMaterial({ map: paveT, bumpMap: paveT, bumpScale: 1.4, roughness: 0.92 }); walk.onBeforeCompile = safeBump; ashy(walk, 0.55); ashy(concrete, 0.6); ashy(concreteL, 0.65);
   const curbM = new THREE.MeshStandardMaterial({ color: 0x7c776e, roughness: 0.85 });
   const soilM = new THREE.MeshStandardMaterial({ color: 0x241a14, roughness: 1, map: roadT });
   const glassDark = new THREE.MeshStandardMaterial({ color: 0x0c1014, roughness: 0.15, metalness: 0.8 });
@@ -219,14 +220,15 @@ export function buildCity(scene) {
   box(-30, 0, -18.6, 160, 0.16, -14, walk, false, 6); box(-30, 0, 14, 160, 0.16, 18.6, walk, false, 6);
   box(-30, 0, -14.25, 160, 0.18, -13.95, curbM, false); box(-30, 0, 13.95, 160, 0.18, 14.25, curbM, false);
   // median with planters (low: hop over, or use the gaps)
+  const treeSpots = [];
   for (let x = -14; x < 150; x += 14) {
     if (x > 84 && x < 106) continue;
     box(x, 0, -1, x + 8, 0.55, 1, concreteL, true); box(x + 0.15, 0.5, -0.85, x + 7.85, 0.58, 0.85, soilM, false);
-    const tree = new THREE.Group(); tree.position.set(x + 4, 0.55, 0); root.add(tree);
-    const tm = new THREE.MeshStandardMaterial({ color: 0x241a14, roughness: 1 });
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 4, 6), tm); trunk.position.y = 2; tree.add(trunk);
-    for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.07, 2, 5), tm); b.position.set(0, 3.2 + i * 0.2, 0); b.rotation.set(rr(-1, 1), rr(0, 6), rr(0.6, 1.1)); b.translateY(0.9); tree.add(b); }
+    treeSpots.push([x + 4, 0.5, 0]);
   }
+
+  for (const x of [-9, 15, 66, 81, 110, 146]) treeSpots.push([x, 0.1, 15.1], [x + 6, 0.1, -15.1]);
+  buildTrees(root, treeSpots);
 
   // ---------- the fissure across the boulevard ----------
   pits.push({ x0: FX0, x1: FX1, z0: -24, z1: 24, safe: new THREE.Vector3(FX0 - 4, 0, 4) });
@@ -245,7 +247,7 @@ export function buildCity(scene) {
   for (let z = -16; z <= 16; z += 4) for (const s of [-1, 1]) { const b = box(0, 0, 0, 2, 0.35, 3.6, concreteL, false); b.position.set(s < 0 ? FX0 - 1 : FX1 + 1, 0.12, z + rr(-0.5, 0.5)); b.rotation.set(rr(-0.1, 0.1), rr(-0.15, 0.15), s * rr(0.08, 0.22)); }
   const lavaLights = [-10, 10].map((z) => { const l = new THREE.PointLight(0xff5a14, 50, 22, 2); l.position.set((FX0 + FX1) / 2, 0.8, z); root.add(l); return l; });
   updaters.push((dt, t) => { lavaMat.uniforms.uT.value = t; lavaLights.forEach((l, i) => (l.intensity = 44 + Math.sin(t * 3 + i) * 8)); });
-  smokeSpots.push([new THREE.Vector3(97.5, 0, -8), 2, 4], [new THREE.Vector3(97.5, 0, 9), 2, 4]);
+  smokeSpots.push([new THREE.Vector3(97.5, 0, -13), 0.8, 3], [new THREE.Vector3(97.5, 0, 13), 0.8, 3]);
 
   // ---------- frontage: low buildings with wide gaps, set back from the corridor ----------
   function building(x0, z0, x1, z1, h, kind = 'plain', mats = facades) {
@@ -304,13 +306,18 @@ export function buildCity(scene) {
   // mid-distance blocks and the skyline (far): this is where the city reads as a city
   const midSpots = [[-20, -160, 40], [60, -170, 34], [140, -190, 52], [230, -170, 30], [-10, 170, 46], [80, 160, 28], [180, 200, 60], [-110, -70, 30], [-120, 80, 42]];
   midSpots.forEach(([x, z, h], i) => building(x - 14, z - 12, x + 14, z + 12, h, i % 3 === 0 ? 'burning' : i % 3 === 1 ? 'broken' : 'plain'));
-  const towers = [];
+  towerFacades.forEach((m, i) => { tornTower(m); m.envMapIntensity = 0.8; });
+  const tornRoof = tornTower(new THREE.MeshStandardMaterial({ color: 0x3c3834, roughness: 0.95 }));
+  const wrapT = (m) => [m, m, tornRoof, tornRoof, m, m];
+  const towers = [], liftFrom = [];
   for (let i = 0; i < 46; i++) {
     const ang = rr(0, Math.PI * 2), dist = rr(240, 720);
     const x = 80 + Math.cos(ang) * dist, z = Math.sin(ang) * dist;
     if (Math.abs(Math.atan2(z, x - 80)) < 0.22 || Math.hypot(x - 320, z - 42) < 60) continue;   // keep the sky above the boulevard's end clear, and room for the collapsing tower
     const w = rr(22, 46), d = rr(22, 46), h = rr(70, 230);
-    const m = box(x - w / 2, 0, z - d / 2, x + w / 2, h, z + d / 2, wrap(towerFacades[i % towerFacades.length]), false, FT);
+    const m = box(x - w / 2, 0, z - d / 2, x + w / 2, h, z + d / 2, wrapT(towerFacades[i % towerFacades.length]), false, FT);
+    const cut = h * rr(-0.12, 0.42); cutAttr(m.geometry, R() < 0.14 ? 1e4 : cut, R() * 6);
+    if (x > 100 && Math.abs(z) < 420) if (Math.abs(z) > 30) liftFrom.push([x, cut + h / 2 - 12, z, w * 0.55, 14, 3.4]);
     towers.push({ m, x, z, w, d, h });
     if (R() < 0.3) { fireSpots.push([new THREE.Vector3(x - w / 2 - 0.5, h * rr(0.4, 0.85), z), rr(7, 14)]); smokeSpots.push([new THREE.Vector3(x, h, z), 0.8, 50]); }
     if (R() < 0.25) { m.scale.y = rr(0.5, 0.8); m.position.y = h * m.scale.y / 2; }
@@ -319,7 +326,7 @@ export function buildCity(scene) {
   // the set piece: a tall tower NW of the shop leans and collapses as you run past it
   const fall = { x: 320, z: 42, h: 150, w: 30 };       // framed in the far end of the street canyon, right of the black hole, so it can be seen going
   const fallPivot = new THREE.Group(); fallPivot.position.set(fall.x, 0, fall.z - fall.w / 2); root.add(fallPivot);
-  const fallM = new THREE.Mesh(boxUV(new THREE.BoxGeometry(fall.w, fall.h, fall.w), fall.w, fall.h, fall.w, FT), wrap(towerFacades[0])); fallM.position.set(0, fall.h / 2, fall.w / 2); fallPivot.add(fallM);
+  const fallM = new THREE.Mesh(boxUV(new THREE.BoxGeometry(fall.w, fall.h, fall.w), fall.w, fall.h, fall.w, FT), wrapT(towerFacades[0])); cutAttr(fallM.geometry, 58, 2.2); fallM.position.set(0, fall.h / 2, fall.w / 2); fallPivot.add(fallM);
   fireSpots.push([new THREE.Vector3(fall.x - fall.w / 2 - 0.5, fall.h * 0.55, fall.z), 16]);
   const collapse = { on: false, t: 0, done: false };
 
@@ -341,7 +348,7 @@ export function buildCity(scene) {
   const tyreM = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.92 }), rimM = new THREE.MeshStandardMaterial({ color: 0x9a9c9e, roughness: 0.35, metalness: 0.85 });
   const carGlass = new THREE.MeshStandardMaterial({ color: 0x0a0d10, roughness: 0.04, metalness: 0.2 });
   const headM = new THREE.MeshStandardMaterial({ color: 0xdedad0, emissive: 0xfff2d8, emissiveIntensity: 0, roughness: 0.2 });
-  const carCols = [0x5b2420, 0x2c3a4a, 0x6b6a66, 0x1e1f22, 0x7a6a4a, 0x384236, 0x8a8a86, 0xb8b6b0];
+  const carCols = [0x6b1f1a, 0x2a3f58, 0x77777a, 0x18191c, 0x8c8a84, 0x35423a, 0xa5a6a8, 0xc9c7c2];
   // per car: the painted shell (body, roof, a door hanging open) is one merged mesh and the glass another;
   // tyres, rims and lamps are instanced across the whole jam
   const carI = { tyre: [], rim: [], rimB: [], head: [], headLit: [], tail: [], tailLit: [] };
@@ -363,7 +370,17 @@ export function buildCity(scene) {
     col(x - c0, 0, z - c1, x + c0, 1.6, z + c1);
     if (burning) { fireSpots.push([new THREE.Vector3(x, 1.2, z), 2.2]); smokeSpots.push([new THREE.Vector3(x, 1.5, z), 1.6, 6]); }
   }
+  const kit = haveCars() ? createCars(root) : null;
+  const ck = new THREE.Object3D();
+  function car2(x, z, yaw, flipped = false, burning = false) {
+    ck.position.set(x, flipped ? 1.42 : 0, z); ck.rotation.set(flipped ? Math.PI + rr(-0.06, 0.06) : 0, yaw, 0, 'YXZ'); ck.updateMatrix();
+    kit.add(ck.matrix.clone(), { color: carCols[(R() * carCols.length) | 0], burnt: burning || flipped || R() < 0.22, lit: !flipped && !burning && R() < 0.4 });
+    const c0 = Math.abs(Math.cos(yaw)) * 2.3 + Math.abs(Math.sin(yaw)) * 1.0, c1 = Math.abs(Math.sin(yaw)) * 2.3 + Math.abs(Math.cos(yaw)) * 1.0;
+    col(x - c0, 0, z - c1, x + c0, 1.45, z + c1);
+    if (burning) { fireSpots.push([new THREE.Vector3(x + 0.9, 0.7, z), 2.2]); smokeSpots.push([new THREE.Vector3(x, 1.5, z), 1.6, 6]); }
+  }
   const carsDone = () => {
+    if (kit) return kit.finish();
     const headLitM = headM.clone(); headLitM.emissiveIntensity = 2.2;
     [[tyreG, tyreM, carI.tyre], [rimG, rimM, carI.rim], [rimG, burnt, carI.rimB], [lampG, headM, carI.head], [lampG, headLitM, carI.headLit],
      [lampG, new THREE.MeshBasicMaterial({ color: 0x3a0c08 }), carI.tail], [lampG, new THREE.MeshBasicMaterial({ color: 0xff2a1a }), carI.tailLit]].forEach(([geo, mat, list]) => {
@@ -371,10 +388,14 @@ export function buildCity(scene) {
     });
   };
   [[9, 9.6, 0.25], [6, -9, -0.15, false, true], [22, 10.5, 0.05], [24, 4, 2.9], [36, -5, 3.1], [44, -11, 0.2], [54, 6, 0.4, true], [66, -4, 3.0, false, true], [70, 10, 0.1], [78, -11, 3.2],
-   [84, 3, 0.9], [110, -6, 0.2], [116, 9, 2.8, false, true], [124, -11, 0.1], [140, 4, 3.0], [144, -6, 0.5, true], [150, 11, 0.1], [-8, 10, 0.2], [-12, -4, 2.8], [30, -12, 0.0]].forEach((c) => car(...c));
+   [84, 3, 0.9], [110, -6, 0.2], [116, 9, 2.8, false, true], [124, -11, 0.1], [140, 4, 3.0], [144, -6, 0.5, true], [150, 11, 0.1], [-8, 10, 0.2], [-12, -4, 2.8], [30, -12, 0.0]].forEach((c) => (kit ? car2 : car)(...c));
   carsDone();
   // a city bus slewed across two lanes
-  const bus = box(126, 0, -3, 139, 3.1, 0.2, new THREE.MeshStandardMaterial({ color: 0xb08a2a, roughness: 0.6, metalness: 0.3 }), true); bus.rotation.y = 0.12;
+  const bus = box(126, 0.35, -3, 139, 3.1, -0.3, ashy(new THREE.MeshStandardMaterial({ color: 0x8c6a28, roughness: 0.55, metalness: 0.35 }), 0.7), true); bus.rotation.y = 0.12;
+  { const glB = new THREE.MeshStandardMaterial({ color: 0x0b0e11, roughness: 0.08, metalness: 0.4 }), dk = new THREE.MeshStandardMaterial({ color: 0x131313, roughness: 0.9 }), P = (w, h, d, x, y, z, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; bus.add(o); };
+    for (let k = 0; k < 8; k++) if (k !== 3) P(1.28, 0.95, 2.74, -5.45 + k * 1.5, 0.42, 0, glB);
+    P(13.04, 1.15, 2.3, 0, 0.35, 0, glB); P(13.06, 0.12, 2.76, 0, -0.62, 0, dk); P(12.6, 0.16, 2.5, 0, 1.43, 0, dk); P(4, 0.3, 1.8, -2, 1.6, 0, dk);
+    for (const wx of [-4.4, 3.2, 4.5]) for (const wz of [-1.22, 1.22]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.32, 20), dk); w.rotation.x = Math.PI / 2; w.position.set(wx, -1.22, wz); bus.add(w); } }
   fireSpots.push([new THREE.Vector3(137, 3.2, -1), 2.6]); smokeSpots.push([new THREE.Vector3(137, 3.5, -1), 2, 8]);
   // street lamps, traffic lights, a bus shelter
   const lampMat = new THREE.MeshStandardMaterial({ color: 0x2a2c30, metalness: 0.6, roughness: 0.5 });
@@ -390,16 +411,13 @@ export function buildCity(scene) {
   }
   updaters.push((dt, t) => { for (const f of flick) { const n = Math.sin(t * 17 + f.seed) * Math.sin(t * 5.3 + f.seed * 3); f.l.intensity = n > 0.7 ? 3 : 40; } });
   // debris scattered (instanced, decoration only)
-  const debM = rockMat(0x6e6a64, 0x77726b, { flatShading: true, bumpScale: 0.8 }); debM.userData.dustK = 0.25;
-  const deb = new THREE.InstancedMesh(rockGeo(41, { detail: 0, flat: 0.35, sharp: 1 }), debM, 220); deb.castShadow = deb.receiveShadow = true;
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s3 = new THREE.Vector3(), p3 = new THREE.Vector3();
-  for (let i = 0; i < 220; i++) {
-    let x = rr(-20, 158); const z = rr(-17.5, 17.5);
-    if (x > FX0 - 2 && x < FX1 + 2) x += 6;
-    const s = rr(0.08, 0.45) ** 1.3 * 1.6; p3.set(x, s * 0.12, z); e.set(rr(-0.3, 0.3), rr(0, 3), rr(-0.3, 0.3)); q.setFromEuler(e); s3.set(s * rr(0.8, 1.8), s * rr(0.3, 0.6), s * rr(0.6, 1.4));
-    m4.compose(p3, q, s3); deb.setMatrixAt(i, m4);
-  }
-  root.add(deb);
+  // each mound lies under the bite it fell from; the ones off the pavement close the side streets
+  const heaps = [[19, -16.8, 4.2, 1.9], [35.5, -17.6, 2.6, 1.2], [88, -15.8, 6, 2.7], [69, -17.4, 3, 1.2], [106.5, -16.4, 4.4, 2], [141, -16.2, 5, 2.3], [14, 17, 4, 1.8], [59, 16, 5.2, 2.4], [75, 17.2, 3, 1.3], [91, 16.6, 4.4, 1.9],
+    [112, 16.2, 5, 2.3], [139, 16, 5.4, 2.5], [152, 17.4, 3, 1.2], [28.5, -25, 7, 4.4], [25, 25, 7, 4.2], [97, -29, 7, 3.6], [98, 29, 7, 3.8], [131, -25, 7.5, 4.8], [130, 25, 7.5, 4.6]];
+  buildRubble(root, heaps, { clear: (x, z) => (x > FX0 - 1.5 && x < FX1 + 1.5) || (x > 44 && x < 54 && z < -13) });
+  for (const [x, z, r, h] of heaps) if (Math.abs(z) < 18) col(x - r * 0.55, 0, z - r * 0.5, x + r * 0.55, h * 0.62, z + r * 0.5);
+  const lift = createLift(root, BH_DIR, liftFrom); updaters.push((dt, t) => lift(t, Math.min(1, t / 160)));
   // a smoking crater from an earlier impact
   const crater = new THREE.Mesh(new THREE.CircleGeometry(6, 28), new THREE.MeshBasicMaterial({ color: 0x050302, transparent: true, opacity: 0.92, depthWrite: false }));
   crater.rotation.x = -Math.PI / 2; crater.position.set(118, 0.02, 3); root.add(crater);
@@ -525,14 +543,16 @@ export function buildCity(scene) {
   });
 
   // ---------- lights ----------
-  const hemi = new THREE.HemisphereLight(0x9a6050, 0x2e1a12, 1.7); scene.add(hemi);
-  const glow = new THREE.DirectionalLight(0xffb48a, 1.3); glow.position.copy(BH_DIR).multiplyScalar(200); scene.add(glow, glow.target);
+  const hemi = new THREE.HemisphereLight(0x8f9aa8, 0x4a3c32, 1.75); scene.add(hemi);
+  const glow = new THREE.DirectionalLight(0xffbe8a, 2.9); glow.position.copy(BH_DIR).multiplyScalar(200); scene.add(glow, glow.target);
   // the black hole's disc is the low key light: long hard-ish shadows down the boulevard, in a box that follows you
   glow.castShadow = true; glow.shadow.mapSize.set(2048, 2048); glow.shadow.bias = -0.0004; glow.shadow.normalBias = 0.03;
   Object.assign(glow.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 1, far: 420 }); glow.shadow.camera.updateProjectionMatrix();
-  const shadowFollow = (p) => { glow.target.position.set(Math.round(p.x), 0, Math.round(p.z)); glow.position.copy(glow.target.position).addScaledVector(BH_DIR, 200); };
+  // the display suits are the heaviest things in the street: they exist only while you are close enough to see into the shop
+  let suitsOn = null;
+  const shadowFollow = (p) => { const on = Math.abs(p.x - 49) < 30; if (on !== suitsOn) { suitsOn = on; for (const g of suits) for (const c of g.children) { c.visible = on; c.traverse((o) => { if (o.isMesh) o.castShadow = false; }); } } glow.target.position.set(Math.round(p.x), 0, Math.round(p.z)); glow.position.copy(glow.target.position).addScaledVector(BH_DIR, 200); };
   // under a roof the open-sky ambient goes: ease the hemisphere light down inside the lab (the eye adjusts over a second)
-  let indoorK = 0; const HEMI0 = 1.7;
+  let indoorK = 0; const HEMI0 = 1.75;
   const indoor = (p, dt) => { const inLab = p.x > 200.5 && p.x < 231.5 && p.z > -14.5 && p.z < 14.5; indoorK += ((inLab ? 1 : 0) - indoorK) * Math.min(1, dt * 1.5); hemi.intensity = HEMI0 * (1 - 0.62 * indoorK); };
 
   // ---------- sky ----------

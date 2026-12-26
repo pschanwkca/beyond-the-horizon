@@ -14,14 +14,17 @@ const SAFE = { uniforms: { tDiffuse: { value: null } },
     if (any(isnan(c)) || any(isinf(c))) { c = vec4(0.0); float n = 0.0; for (int i = 0; i < 4; i++) { vec2 o = vec2(i < 2 ? float(i * 2 - 1) : 0.0, i > 1 ? float(i * 2 - 5) : 0.0) * 0.004; vec4 s = texture2D(tDiffuse, vUv + o); if (!any(isnan(s)) && !any(isinf(s))) { c += s; n += 1.0; } } c /= max(n, 1.0); }
     gl_FragColor = clamp(c, 0.0, 500.0); }` };
 const GRADE = {
-  uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uVig: { value: 0.32 }, uGrain: { value: 0.035 }, uLift: { value: new THREE.Vector3(0.0, 0.0, 0.0) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uAb: { value: 0.0015 } },
+  uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uVig: { value: 0.32 }, uGrain: { value: 0.035 }, uLift: { value: new THREE.Vector3(0.0, 0.0, 0.0) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uAb: { value: 0.0015 }, uRay: { value: new THREE.Vector3(0.5, 0.5, 0) }, uSplit: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uT, uVig, uGrain, uAb; uniform vec3 uLift, uTint; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uT, uVig, uGrain, uAb, uSplit; uniform vec3 uLift, uTint, uRay; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main(){
       vec2 c = vUv - 0.5; float r2 = dot(c, c);
       // a hair of lens fringing toward the corners
       vec3 col; col.r = texture2D(tDiffuse, vUv - c * uAb * r2 * 4.0).r; col.g = texture2D(tDiffuse, vUv).g; col.b = texture2D(tDiffuse, vUv + c * uAb * r2 * 4.0).b;
+      // light shafts: the bright sky smeared outward from the black hole's place on screen, cut by whatever stands in front
+      if (uRay.z > 0.0) { vec2 st = (uRay.xy - vUv) / 15.0 * 0.85, u = vUv + st * h(vUv * 731.0 + uT); vec3 acc = vec3(0.0); float w = 1.0; for (int i = 0; i < 14; i++) { vec3 s = texture2D(tDiffuse, clamp(u, 0.0, 1.0)).rgb; acc += s * smoothstep(0.30, 0.9, dot(s, vec3(0.4, 0.4, 0.2))) * w; w *= 0.91; u += st; } col += acc / 9.0 * uRay.z * vec3(1.0, 0.82, 0.62) * (1.0 - 0.6 * col); }
+      if (uSplit > 0.0) { float Y = dot(col, vec3(0.3, 0.59, 0.11)); vec3 g = mix(vec3(Y), col, 0.86); g *= mix(vec3(0.80, 1.0, 1.24), vec3(1.05, 1.0, 0.94), smoothstep(0.04, 0.55, Y)); g = mix(g, g * g * (3.0 - 2.0 * g), 0.35); col = mix(col, g, uSplit); }   // smoke-blue shadows, warm light
       col = col * uTint + uLift;
       col *= 1.0 - uVig * smoothstep(0.08, 0.55, r2);
       col += (h(vUv * 1000.0 + uT) - 0.5) * uGrain;
@@ -47,6 +50,6 @@ export function createPost(renderer) {
       rp.scene = scene; rp.camera = cam; grade.uniforms.uT.value = t % 100;
       composer.render();
     },
-    look(o) { if (o.bloom != null) bloom.strength = o.bloom; if (o.thr != null) bloom.threshold = o.thr; if (o.vig != null) grade.uniforms.uVig.value = o.vig; if (o.grain != null) grade.uniforms.uGrain.value = o.grain; if (o.tint) grade.uniforms.uTint.value.set(...o.tint); if (o.lift) grade.uniforms.uLift.value.set(...o.lift); },
+    look(o) { if (o.bloom != null) bloom.strength = o.bloom; if (o.thr != null) bloom.threshold = o.thr; if (o.vig != null) grade.uniforms.uVig.value = o.vig; if (o.grain != null) grade.uniforms.uGrain.value = o.grain; if (o.tint) grade.uniforms.uTint.value.set(...o.tint); if (o.split != null) grade.uniforms.uSplit.value = o.split; if (o.lift) grade.uniforms.uLift.value.set(...o.lift); },
   };
 }

@@ -4,7 +4,7 @@ A physics-based, half sci-fi space exploration game that runs in the browser (Th
 
 **Play:** https://pschanwkca.github.io/beyond-the-horizon/
 
-## What's in it (v0.12)
+## What's in it (v0.13)
 
 - **Prologue:** a ruined masonry street under meteor fire, the spacesuit shop, the NASA lab and the RJ-7 rocket pack. Free flight from the street to 100 km while Earth comes apart.
 - **Voyage:** the Morning Star's bridge, a weightless flip at the midpoint, orbit insertion and Mars in the floor window.
@@ -39,3 +39,5 @@ Three.js r160 loads from jsDelivr through the import map in `index.html`.
 | `js/rock.js`, `js/env.js`, `js/earth.js`, `js/doomsky.js` | Shared rock, lighting, Earth and sky |
 | `js/body.js`, `mdl/`, `tools/` | Suit and people: loader, packs, and the scripts that build them (see CREDITS.md) |
 | `tex/` | Earth (day, night, clouds) and Mars maps |
+
+Car model: *Car Concept* (Khronos Group, CC BY 4.0), modified. Full list in [CREDITS.md](CREDITS.md).

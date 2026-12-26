@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry, canvasTex, fbm } from './util.js';
 import { safeBump } from './rock.js';
+import { ruinable, ruinDepth, buildInteriors, ashy, inBite } from './ruin.js';
 
 const FONT = '"Noto Sans TC", "Michroma", system-ui, sans-serif';
 const GROUND = 5.2, STOREY = 3.6, BAY = 3.2, WIN_W = 1.25, WIN_H = 2.1, SILL = 0.85;
@@ -161,12 +162,15 @@ export function createClassicStreet(root, { cols, fireSpots, smokeSpots, shadow 
     sand: { wall: masonryMat(ashlarTex(34, [196, 176, 140], 10, 5), 4.8), trim: new THREE.MeshStandardMaterial({ color: 0xd2c2a2, roughness: 0.85 }) },
   };
   const baseM = masonryMat(ashlarTex(35, [150, 140, 124], 8, 3, 7), 5.2, { bump: 2.2 });
-  const roofM = new THREE.MeshStandardMaterial({ color: 0x2c2a28, roughness: 0.95 });
+  const roofM = ruinable(new THREE.MeshStandardMaterial({ color: 0x4a4642, roughness: 0.95 }), { inside: true });
   const ironM = new THREE.MeshStandardMaterial({ color: 0x1c1d1f, roughness: 0.6, metalness: 0.7 });
   const winGeo = new THREE.PlaneGeometry(WIN_W, WIN_H), surGeo = surroundGeo(), dentGeo = new THREE.BoxGeometry(0.16, 0.2, 0.22);
   const shopGeo = new THREE.PlaneGeometry(1, 1);
   const winMats = { glass: new THREE.MeshStandardMaterial({ map: sashTex('glass'), roughness: 0.08 }), lit: new THREE.MeshStandardMaterial({ map: sashTex('lit'), emissive: 0xffffff, emissiveMap: sashTex('lit'), emissiveIntensity: 1.1, roughness: 0.3 }), broken: new THREE.MeshStandardMaterial({ map: sashTex('broken'), roughness: 0.9 }) };
   const shopMats = { glass: new THREE.MeshStandardMaterial({ map: shopTex('glass', 1), roughness: 0.1 }), broken: new THREE.MeshStandardMaterial({ map: shopTex('broken', 2), roughness: 0.6 }), boarded: new THREE.MeshStandardMaterial({ map: shopTex('boarded', 3), roughness: 0.9 }) };
+  for (const k in P) { ruinable(P[k].wall, { inside: true }); ashy(ruinable(P[k].trim, { keep: 0.15 }), 0.5); }
+  ruinable(baseM); for (const k in winMats) ruinable(winMats[k], { keep: -0.5 }); for (const k in shopMats) ruinable(shopMats[k]);
+  const cutDepth = ruinDepth(), blocks = [];
   const inst = { win: { glass: [], lit: [], broken: [] }, shop: { glass: [], broken: [], boarded: [] }, sur: new Map(), dent: new Map() };
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
   const push = (list, frame, x, y, z, sx = 1, sy = 1, sz = 1) => { v.set(x, y, z).applyMatrix4(frame); list.push(new THREE.Matrix4().compose(v.clone(), q.setFromRotationMatrix(frame).clone(), sc.set(sx, sy, sz).clone())); };
@@ -198,7 +202,7 @@ export function createClassicStreet(root, { cols, fireSpots, smokeSpots, shadow 
         const r = R(), kind = r < 0.1 ? 'broken' : r < 0.17 ? 'lit' : 'glass';
         push(inst.win[kind], frame, x0 + (k + 0.5) * BAY, yc, 0.025);
         push(keyed(inst.sur, pal.trim), frame, x0 + (k + 0.5) * BAY, yc, 0);
-        if (kind === 'broken' && burning && R() < 0.3 && fireSpots) { const p = new THREE.Vector3(x0 + (k + 0.5) * BAY, yc - 0.6, 0.6).applyMatrix4(frame); fireSpots.push([p, rr(1.2, 2.2)]); }
+        if (kind === 'broken' && burning && R() < 0.3 && fireSpots) { const p = new THREE.Vector3(x0 + (k + 0.5) * BAY, yc - 0.6, 0.6).applyMatrix4(frame); if (!inBite(p)) fireSpots.push([p, rr(1.8, 3)]); }
       }
       if (f === floors - 2 && floors > 3) add(new THREE.BoxGeometry(W + 0.3, 0.28, 0.32), pal.trim, frame, W / 2, yf + STOREY - 0.12, 0.16);   // a string course under the top storey
     }
@@ -216,7 +220,7 @@ export function createClassicStreet(root, { cols, fireSpots, smokeSpots, shadow 
     const W = x1 - x0, H = from + floors * STOREY + 0.6, pp = P[pal];
     const sgn = side === 'N' ? 1 : -1, zBack = zFace - sgn * depth;
     const body = new THREE.Mesh(boxUVd(new THREE.BoxGeometry(W, H - (base ? 0 : from), depth), W, H - (base ? 0 : from), depth, pp.wall.userData.tile), [pp.wall, pp.wall, roofM, roofM, pp.wall, pp.wall]);
-    body.position.set((x0 + x1) / 2, base ? H / 2 : from + (H - from) / 2, (zFace + zBack) / 2); body.castShadow = body.receiveShadow = shadow; root.add(body); meshes.push(body);
+    body.position.set((x0 + x1) / 2, base ? H / 2 : from + (H - from) / 2, (zFace + zBack) / 2); body.castShadow = body.receiveShadow = shadow; body.customDepthMaterial = cutDepth; root.add(body); blocks.push({ x0, x1, zFace, depth, side, floors, from }); meshes.push(body);
     if (cols) cols(x0, base ? 0 : from, Math.min(zFace, zBack), x1, H + 1, Math.max(zFace, zBack));
     // parapet
     add(new THREE.BoxGeometry(W, 0.9, 0.35), pp.wall, new THREE.Matrix4(), (x0 + x1) / 2, H + 1.45, zFace - sgn * 0.2);
@@ -266,13 +270,13 @@ export function createClassicStreet(root, { cols, fireSpots, smokeSpots, shadow 
   }
 
   function finish() {
-    const mk = (geo, mat, list, castS = true) => { if (!list.length) return; const im = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((mm, i) => im.setMatrixAt(i, mm)); im.castShadow = castS && shadow; im.receiveShadow = shadow; root.add(im); meshes.push(im); };
+    const mk = (geo, mat, list, castS = true) => { if (!list.length) return; const im = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((mm, i) => im.setMatrixAt(i, mm)); im.castShadow = castS && shadow; im.customDepthMaterial = cutDepth; im.receiveShadow = shadow; root.add(im); meshes.push(im); };
     for (const k in inst.win) mk(winGeo, winMats[k], inst.win[k], false);
     for (const k in inst.shop) mk(shopGeo, shopMats[k], inst.shop[k], false);
     for (const [mat, list] of inst.sur) mk(surGeo, mat, list);
     for (const [mat, list] of inst.dent) mk(dentGeo, mat, list);
-    for (const [mat, list] of stat) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.castShadow = m.receiveShadow = shadow; root.add(m); meshes.push(m); }
-    stat.clear();
+    for (const [mat, list] of stat) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.castShadow = m.receiveShadow = shadow; m.customDepthMaterial = cutDepth; root.add(m); meshes.push(m); }
+    stat.clear(); buildInteriors(root, blocks);
   }
   return { block, bladeSign, flags, busShelter, finish, P, GROUND, STOREY };
 }

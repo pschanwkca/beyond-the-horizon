@@ -3,6 +3,8 @@
 // put on the RJ-7 Rocket Jack and fly out through a meteor storm before the Wanderer's tides tear the
 // planet apart → watch it happen → in open space, fly to the ark ship 晨星號 and dock → she turns for Mars.
 import { loadBodies } from './body.js';
+import { loadCars } from './ruin.js';
+import { createPost } from './post.js';
 import * as THREE from 'three';
 import { clamp, lerp, smooth, damp, dampAngle } from './util.js';
 import { input, consume, endFrame, bindSurface, bindButtons } from './input.js';
@@ -19,7 +21,7 @@ import { updateWanderer } from './gargantua.js';
 import { createShip } from './ship.js';
 import { createVoyage } from './voyage.js';
 import { createMars, groundH } from './mars.js';
-await loadBodies().catch((e) => console.warn('bodies', e));   // if they cannot load, the simple figures stand in
+await Promise.all([loadBodies().catch((e) => console.warn('bodies', e)), loadCars().catch((e) => console.warn('cars', e))]);   // if they cannot load, the simple figures stand in
 // // suits, faces and clothes, before anything that wears them is built
 
 const $ = (id) => document.getElementById(id);
@@ -48,14 +50,24 @@ export function startGame({ onExit, quality = 1, audioCtx = null }) {
 
   // ---------------- the city ----------------
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x5a2a16, 0.0062);   // smoke lit by fires: far things fade to a warm haze
+  scene.fog = new THREE.FogExp2(0x574a44, 0.0060);   // smoke lit by fires: far things fade to a warm haze
   const camera = new THREE.PerspectiveCamera(62, 1, 0.08, 3000);
   const city = buildCity(scene);
   // reflections of a burning dawn: smoke-dark overhead, fire-orange round the horizon, the black hole's disc low in the sky
-  scene.environment = makeEnv(renderer, { zenith: 0x2a1812, horizon: 0xb85a2a, ground: 0x1c1410, sun: BH_DIR, sunColor: 0xffc898, sunK: 0.5, band: 0.35, gain: 0.7 });
+  scene.environment = makeEnv(renderer, { zenith: 0x4a4a50, horizon: 0xb87a50, ground: 0x2c2622, sun: BH_DIR, sunColor: 0xffd0a0, sunK: 0.35, band: 0.35, gain: 0.65 });
   const sparks = makeSparks(scene), fires = makeFires(scene), smoke = makeSmoke(scene), ash = makeAsh(scene);
-  city.fireSpots.forEach(([p, s]) => fires.add(p, s));
+  city.fireSpots.forEach(([p, s]) => fires.add(p, s));   // most distant first is fine: only the nearest four cast light
   city.smokeSpots.forEach(([p, rate, size]) => smoke.addSource(p, rate, size));
+  // the street goes through the film stack: bloom on fire and the disc, shafts from the hole, a grade with cool shadows
+  const post = createPost(renderer), rayP = new THREE.Vector3(); let rayK = 0;
+  post.look({ bloom: 0.34, thr: 1.0, vig: 0.3, grain: 0.03, tint: [1.06, 1.06, 1.06], split: 1 });
+  function drawCity(inside) {
+    rayP.copy(BH_DIR).multiplyScalar(900).add(camera.position).project(camera);
+    const seen = rayP.z < 1 && Math.abs(rayP.x) < 1.5 && Math.abs(rayP.y) < 1.6;
+    rayK += (((quality > 0 && seen && !inside) ? 0.4 * (1 - smooth(0.7, 1.5, Math.max(Math.abs(rayP.x), Math.abs(rayP.y)))) : 0) - rayK) * 0.12;
+    post.grade.uniforms.uRay.value.set(rayP.x * 0.5 + 0.5, rayP.y * 0.5 + 0.5, rayK < 0.01 ? 0 : rayK);
+    post.render(scene, camera, W, H, G.t);
+  }
   const player = createPlayer(scene);
   const meteors = createMeteors(scene, { sparks, fires, smoke, floorAt: city.floorAt });
   const fill = new THREE.PointLight(0xd8c8c0, 10, 12, 2); scene.add(fill);
@@ -72,7 +84,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null }) {
     cp: saved && saved.cp ? saved.cp : 'wake', lastHurt: 0, ff: false, ffRate: 0,
     fYaw: 0, fPitch: 0.1, fDist: 6, lookIdle: 0, heroYaw: 0, lean: 0, tumble: 0, airT: 4, rockT: 2, fov: 62,
   };
-  window.BTH = { G, player, city, fl, S, FIN, meteors, input, ship, RV: null, THREEV: THREE.Vector3 };
+  window.BTH = { renderer, G, player, city, fl, S, FIN, meteors, input, ship, RV: null, THREEV: THREE.Vector3 };
 
   // ---------------- UI ----------------
   const ui = {
@@ -709,7 +721,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null }) {
       if (Math.random() < dt * prog * 0.5) camShake(0.15 + prog * 0.3);    // quakes as the crust is stressed
       if (player.st.dead && !G.dead) fail('hp');
       if (G.timeLeft <= 0 && !G.dead) fail('earth');
-      renderer.render(scene, camera);
+      drawCity(indoor);
     } else if (G.mode === 'fly') {
       // ---- flying over the city ----
       const boost = flyControls(dt);
@@ -737,7 +749,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null }) {
       audio.alarm(false, 0); audio.rumble(fl.thrust * 0.5); audio.wind(clamp(fl.speed / 120, 0.1, 1) * 0.6, 300 + fl.speed * 3); audio.breath(true, G.t * 1.6);
       if (player.st.dead && !G.dead) fail('hp');
       if (G.timeLeft <= 0 && !G.dead) fail('earth');
-      renderer.render(scene, camera);
+      drawCity(false);
       if (fl.h > CITY_UP) { G.mode = 'climb'; player.root.visible = false; player.shadow.visible = false; marks.forEach((m) => (m.style.opacity = 0)); }
     } else if (G.mode === 'climb') {
       // ---- the climb to space, Earth-scale ----

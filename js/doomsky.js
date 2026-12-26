@@ -29,12 +29,12 @@ void main(){
   vec3 d = normalize(vD); float el = d.y + uDip;      // elevation above the true horizon
   float air = uAir;
   // a burning city lights its own smoke from below: orange at the horizon, dull red-brown overhead
-  vec3 zen = vec3(0.075, 0.032, 0.03) * air, hor = vec3(0.78, 0.31, 0.11) * mix(0.25, 1.0, air);
+  vec3 zen = vec3(0.082, 0.080, 0.092) * air, hor = vec3(0.74, 0.42, 0.24) * mix(0.25, 1.0, air);
   vec3 col = mix(hor, zen, smoothstep(-0.05, mix(0.08, 0.5, air), el)) * (1.0 - uSpace);   // in open space there is no horizon, only black
   float sm = fbm3(d * 3.5 + vec3(uT * 0.004, 0.0, uT * 0.002));
   float sm2 = fbm3(d * 9.0 - vec3(uT * 0.01, 0.0, 0.0));
   float smoke = smoothstep(0.35, 0.8, sm * 0.7 + sm2 * 0.4) * air;
-  vec3 smokeC = mix(vec3(0.09, 0.045, 0.04), vec3(0.6, 0.24, 0.09), exp(-max(el, 0.0) * 3.0)) * (0.75 + 0.5 * sm2);
+  vec3 smokeC = mix(vec3(0.115, 0.108, 0.115), vec3(0.62, 0.36, 0.21), exp(-max(el, 0.0) * 3.0)) * (0.75 + 0.5 * sm2);
   col = mix(col, smokeC, smoke * smoothstep(-0.03, 0.15, el) * 0.85);
   vec3 sp = d * 260.0; vec3 sc = floor(sp); float sh = h13(sc);
   float stars = step(0.9972, sh) * (0.4 + 0.6 * h13(sc + 2.7)) * mix(smoothstep(mix(-0.02, 0.15, air), mix(0.1, 0.6, air), el), 1.0, uSpace) * (1.0 - smoke);

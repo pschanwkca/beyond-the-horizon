@@ -1,0 +1,272 @@
+// Beyond the Horizon · the ruined city kit: facades torn open to their floors, rubble, wrecks, charred trees and the
+// pieces the Wanderer's tide is already lifting off the rooftops.
+// Damage is one world-space function (ruinCut) shared by every wall, window, slab and cornice, so a bite taken out of a
+// building goes cleanly through all of them and the rooms behind are what you see.
+import * as THREE from 'three';
+import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mulberry } from './util.js';
+import { safeBump, rockGeo, rockMat, rockAlbedo, rockBump } from './rock.js';
+
+// ---------- the bites: x, y, z, radius. Positive radius: everything above is gone too. Negative: a hole in the wall. ----------
+export const BITES = [
+  [22, 25, -21, 9], [34, 25, -20, 7], [59, 23, -21, 6], [89, 31, -21, 14], [68, 22, -18, -6.5], [106, 23, -20, 10], [141, 33, -20, 12], [120, 15, -18, -5],
+  [14, 22, 21, 9], [59, 31, 22, 12], [32, 34, 21, 6], [75, 15, 18, -7], [91, 24, 23, 10], [112, 20, 21, 11], [139, 37, 21, 13], [152, 20, 18, -6.5],
+];
+const N = BITES.length;
+export const RUIN_GLSL = `
+  uniform vec4 uBite[${N}];
+  float rh(vec3 p){ p = fract(p * 0.3183 + vec3(0.11, 0.17, 0.13)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+  float ruinCut(vec3 p, float keep){
+    float m = 1e3;
+    for (int i = 0; i < ${N}; i++) { vec4 b = uBite[i]; vec3 q = p - b.xyz; if (b.w > 0.0) q.y = min(q.y, 0.0) * 0.8; m = min(m, length(q) - abs(b.w)); }
+    if (m > 6.0) return m;
+    float n = sin(p.x * 0.9 + p.y * 0.55) * 0.8 + sin(p.z * 1.1 - p.y * 0.8 + 1.7) * 0.7 + sin((p.x + p.z) * 2.1 + p.y * 1.7) * 0.45;
+    n += (rh(floor(vec3(p.x + p.z, p.y, p.x - p.z) / vec3(1.3, 0.75, 1.3))) - 0.5) * 1.3 + (rh(floor(vec3(p.x + p.z, p.y, p.z) / vec3(0.42, 0.25, 0.42))) - 0.5) * 0.35;
+    return m + n + keep;
+  }`;
+const uBite = { value: BITES.map((b) => new THREE.Vector4(...b)) };
+// the same test, roughly, for things placed from script (a fire can't burn in a window that is gone)
+export const inBite = (p, pad = 1) => BITES.some(([x, y, z, r]) => Math.hypot(p.x - x, r > 0 ? Math.min(0, p.y - y) * 0.8 : p.y - y, p.z - z) < Math.abs(r) + pad);
+// add the cut to a material (after whatever patch it already has). keep: how much further into the bite this part survives.
+export function ruinable(mat, { keep = 0, inside = null, soot = 1 } = {}) {
+  const prev = mat.onBeforeCompile, pk = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh, r) => {
+    prev && prev.call(mat, sh, r); sh.uniforms.uBite = uBite;
+    sh.vertexShader = 'varying vec3 vRW;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      vec4 rwp = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        rwp = instanceMatrix * rwp;
+      #endif
+      vRW = (modelMatrix * rwp).xyz;`);
+    sh.fragmentShader = `varying vec3 vRW; ${RUIN_GLSL}\n` + sh.fragmentShader
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        float rk = ruinCut(vRW, ${keep.toFixed(2)}); if (rk < 0.0) discard;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float rso = (1.0 - smoothstep(0.0, 3.6, rk)) * ${soot.toFixed(2)};
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.24, 0.22, 0.21), rso * 0.85);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.32, 0.30), (1.0 - smoothstep(0.0, 0.28, rk)) * 0.75);   // the fresh broken edge
+        ${inside ? 'if (!gl_FrontFacing) { float fl = fract((vRW.y - 5.2) / 3.6); diffuseColor.rgb = mix(vec3(0.34, 0.31, 0.28), vec3(0.16, 0.14, 0.12), fl) * (0.7 + 0.6 * rh(floor(vRW / vec3(4.0, 3.6, 4.0)))); }' : ''}`);
+  };
+  mat.customProgramCacheKey = () => 'ruin' + keep + !!inside + soot + pk;
+  if (inside) mat.side = THREE.DoubleSide;
+  return mat;
+}
+// shadows need the same hole
+export function ruinDepth() {
+  const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  d.onBeforeCompile = (sh) => {
+    sh.uniforms.uBite = uBite;
+    sh.vertexShader = 'varying vec3 vRW;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+ vec4 rwp = vec4(transformed, 1.0);
+ #ifdef USE_INSTANCING
+ rwp = instanceMatrix * rwp;
+ #endif
+ vRW = (modelMatrix * rwp).xyz;`);
+    sh.fragmentShader = `varying vec3 vRW; ${RUIN_GLSL}\n` + sh.fragmentShader.replace('void main() {', 'void main() {\n if (ruinCut(vRW, 0.0) < 0.0) discard;');
+  };
+  return d;
+}
+
+// ---------- far towers: tops eaten away, storeys showing in the hollow ----------
+export function tornTower(mat) {
+  const prev = mat.onBeforeCompile, pk = mat.customProgramCacheKey(); mat.side = THREE.DoubleSide;
+  mat.onBeforeCompile = (sh, r) => {
+    prev && prev.call(mat, sh, r);
+    sh.vertexShader = 'attribute vec2 aCut; varying vec2 vCut; varying vec3 vTW, vTL;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vCut = aCut; vTL = transformed; vTW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = `varying vec2 vCut; varying vec3 vTW, vTL;
+      float th(vec3 p){ p = fract(p * 0.3183 + vec3(0.11, 0.17, 0.13)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }\n` + sh.fragmentShader
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        float sd = vCut.y; vec3 tq = vTL + sd * 13.0;
+        float tk = vCut.x - vTL.y + sin(tq.x * 0.16 + sd) * 13.0 + sin(tq.z * 0.19 + sd * 2.0) * 11.0 + sin((tq.x - tq.z) * 0.47 + tq.y * 0.2) * 4.5 + (th(floor(tq / vec3(3.5, 3.5, 3.5))) - 0.5) * 9.0 + (th(floor(tq / 1.2)) - 0.5) * 2.4;
+        if (tk < 0.0) discard;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        diffuseColor.rgb *= mix(0.32, 1.0, smoothstep(0.0, 26.0, tk));
+        if (!gl_FrontFacing) { float f = fract(vTL.y / 3.5); diffuseColor.rgb = vec3(0.13, 0.12, 0.11) * (f < 0.14 ? 2.2 : 0.55) * (0.6 + 0.8 * th(floor(vTL / vec3(5.0, 3.5, 5.0)))); }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance *= smoothstep(4.0, 30.0, tk) * (gl_FrontFacing ? 1.0 : 0.0);
+        totalEmissiveRadiance += vec3(1.0, 0.28, 0.05) * (1.0 - smoothstep(0.0, 1.6, tk)) * step(0.72, th(floor(tq / 5.0))) * 1.4;`);
+  };
+  mat.customProgramCacheKey = () => 'torn' + pk;
+  return mat;
+}
+export function cutAttr(geo, cut, seed) { const n = geo.attributes.position.count, a = new Float32Array(n * 2); for (let i = 0; i < n; i++) { a[i * 2] = cut; a[i * 2 + 1] = seed; } geo.setAttribute('aCut', new THREE.BufferAttribute(a, 2)); return geo; }
+
+// ---------- pale ash lying on everything that faces the sky ----------
+export function ashy(mat, k = 0.6, col = [0.17, 0.162, 0.153]) {
+  const prev = mat.onBeforeCompile, pk = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh, r) => {
+    prev && prev.call(mat, sh, r);
+    sh.vertexShader = 'varying vec3 vAW; varying float vAU;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      vec4 awp = vec4(transformed, 1.0); vec3 aN = objectNormal;
+      #ifdef USE_INSTANCING
+        awp = instanceMatrix * awp; aN = mat3(instanceMatrix) * aN;
+      #endif
+      vAW = (modelMatrix * awp).xyz; vAU = normalize(mat3(modelMatrix) * aN).y;`);
+    sh.fragmentShader = 'varying vec3 vAW; varying float vAU; float ashK;\n' + sh.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float an = sin(vAW.x * 3.1 + sin(vAW.z * 2.3) * 1.4) * sin(vAW.z * 2.7 + sin(vAW.x * 1.9)) * 0.5 + 0.5;
+        ashK = smoothstep(0.25, 0.95, vAU + an * 0.35 - 0.12) * ${k.toFixed(2)};
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${col.map((v) => v.toFixed(3)).join(',')}) * (0.75 + 0.4 * an), ashK);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.96, ashK);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor *= 1.0 - ashK;');
+  };
+  mat.customProgramCacheKey = () => 'ashy' + k + col + pk;
+  return mat;
+}
+
+// ---------- the road: scanned asphalt broken up by wide wear, drifts of ash, long cracks and standing water ----------
+export function roadMaterial(crackTex) {
+  const L = new THREE.TextureLoader(), T = (f, s) => { const t = L.load(new URL('../tex/' + f, import.meta.url).href); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; if (s) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const m = new THREE.MeshStandardMaterial({ map: T('asph_c.jpg', true), roughness: 1, metalness: 0 });
+  const U = { uAR: { value: T('asph_r.jpg') }, uCr: { value: crackTex } };
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = 'varying vec3 vGW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vGW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = `varying vec3 vGW; uniform sampler2D uAR, uCr; float gWet, gAsh;
+      float gn(vec2 p){ return texture2D(uAR, p).r; }\n` + sh.fragmentShader
+      .replace('#include <map_fragment>', `
+        vec2 gp = vGW.xz; vec3 a1 = texture2D(map, gp * 0.31).rgb, a2 = texture2D(map, gp.yx * 0.083 + 0.37).rgb;
+        float big = smoothstep(0.3, 0.75, gn(gp * 0.011) * 0.6 + gn(gp.yx * 0.027 + 0.2) * 0.5);
+        vec3 al = a1 * (0.45 + 1.1 * a2.g / 0.35) * 0.62;
+        vec3 cr = texture2D(uCr, gp / 13.0).rgb; al *= mix(0.55, 1.0, smoothstep(0.004, 0.022, cr.g));
+        float edge = smoothstep(9.5, 14.0, abs(gp.y)) * step(gp.x, 162.0);
+        float dr = gn(gp * vec2(0.019, 0.047)) * 0.7 + gn(gp * vec2(0.09, 0.21) + 0.5) * 0.45;
+        gAsh = clamp(smoothstep(0.74, 1.12, dr + edge * 0.30) * 0.8 + 0.05, 0.0, 0.8);
+        gWet = smoothstep(0.60, 0.70, gn(gp * 0.0171 + 0.61) * 0.75 + gn(gp * 0.061) * 0.3 - gAsh * 0.25) * (1.0 - edge) * 0.9;
+        al = mix(al, vec3(0.135, 0.127, 0.12) * (0.55 + 0.75 * a1.g / 0.3), gAsh);
+        diffuseColor.rgb *= al * mix(1.0, 0.42, gWet) * (0.8 + 0.35 * big);`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(0.62 + 0.35 * gn(vGW.xz * 0.31), 0.97, gAsh), 0.22, gWet);')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular = min(reflectedLight.directSpecular * 0.3, vec3(0.55));')
+      .replace('#include <normal_fragment_maps>', `
+        { float hw = (1.0 - gWet) * clamp(1.6 - length(vViewPosition) * 0.035, 0.0, 1.0);
+          float e = 0.012; vec2 q = vGW.xz * 0.31; float h0 = texture2D(map, q).g, hx = texture2D(map, q + vec2(e * 0.31, 0.0)).g, hz = texture2D(map, q + vec2(0.0, e * 0.31)).g;
+          vec3 wn = normalize(vec3(-(hx - h0) * 3.2 * hw, 1.0, -(hz - h0) * 3.2 * hw)); normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz); }`);
+  };
+  return m;
+}
+
+// ---------- interiors: floor slabs and party walls behind the cut fronts ----------
+export function buildInteriors(root, blocks) {
+  const slabs = [], walls = [], R = mulberry(77);
+  const G = (l, w, h, d, x, y, z) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); l.push(g); };
+  for (const b of blocks) {
+    const W = b.x1 - b.x0, xm = (b.x0 + b.x1) / 2, sg = b.side === 'N' ? -1 : 1, zm = b.zFace + sg * b.depth / 2;
+    for (let f = 0; f <= b.floors; f++) G(slabs, W - 0.5, 0.32, b.depth - 0.5, xm, b.from + f * 3.6 + 0.05, zm);
+    for (let x = b.x0 + 5 + R() * 2; x < b.x1 - 3; x += 5 + R() * 3) G(walls, 0.18, b.floors * 3.6, b.depth - 0.7, x, b.from + b.floors * 1.8, zm);
+    G(walls, W - 0.7, b.floors * 3.6, 0.18, xm, b.from + b.floors * 1.8, b.zFace + sg * 6.5);
+  }
+  const sm = new THREE.MeshStandardMaterial({ color: 0xb0aaa0, map: rockAlbedo(), roughness: 0.95 });
+  const wm = new THREE.MeshStandardMaterial({ color: 0xc2ae92, roughness: 0.95 });
+  ruinable(sm, { keep: 1.9, soot: 0.55 }); ruinable(wm, { keep: 0.5, soot: 0.8 });
+  for (const [l, m] of [[slabs, sm], [walls, wm]]) { const me = new THREE.Mesh(mergeGeometries(l), m); me.receiveShadow = true; root.add(me); }
+}
+
+// ---------- broken concrete: chunks, bent rebar, and mounds of them ----------
+function chunkGeo(seed, thick = 0.34) {     // a slab of floor that broke: a box with its corners knocked about
+  const R = mulberry(seed); let g = new THREE.BoxGeometry(1, thick, 0.8, 2, 1, 2); const p = g.attributes.position, m = new Map();
+  for (let i = 0; i < p.count; i++) {
+    const k = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => v.toFixed(2)).join(); if (!m.has(k)) m.set(k, [(R() - 0.5) * 0.3, (R() - 0.5) * thick * 0.35, (R() - 0.5) * 0.3]);
+    const d = m.get(k); p.setXYZ(i, p.getX(i) + d[0], p.getY(i) + d[1], p.getZ(i) + d[2]);
+  }
+  g = g.toNonIndexed(); g.computeVertexNormals(); return g;
+}
+export function buildRubble(root, heaps, { clear, scatter = 420 }) {
+  const R = mulberry(909), rr = (a, b) => a + (b - a) * R();
+  const conc = rockMat(0x7d7872, 0x5e5a54, { bumpScale: 1.6 });
+  const geos = [chunkGeo(1), chunkGeo(2, 0.62), chunkGeo(3, 0.2)], lists = [[], [], []], bars = [];
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3();
+  const put = (l, x, y, z, k, tilt = 0.5) => { e.set(rr(-tilt, tilt), rr(0, 6.3), rr(-tilt, tilt)); l.push(m4.compose(p.set(x, y, z), q.setFromEuler(e), s.set(k * rr(0.7, 1.4), k * rr(0.6, 1.3), k * rr(0.7, 1.3))).clone()); };
+  const mounds = [];
+  for (const [hx, hz, r, h] of heaps) {
+    const g = new THREE.CircleGeometry(r * 1.25, 40, 0, Math.PI * 2), n = 14, pos = [], uv = [], idx = []; g.dispose();
+    const seed = R() * 50, H = (x, z) => { const d = Math.hypot(x, z) / r; const f = Math.max(0, 1 - d * d * 0.72); return h * f * f * (0.8 + 0.35 * Math.sin(x * 1.3 + seed) * Math.cos(z * 1.6 + seed) + 0.18 * Math.sin(x * 3.7 + z * 2.9 + seed)) - 0.06; };
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const x = (i / n - 0.5) * 2.5 * r, z = (j / n - 0.5) * 2.5 * r; pos.push(hx + x, H(x, z), hz + z); uv.push(x, z); }
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const a = i * (n + 1) + j; idx.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1); }
+    const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); b.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); b.setIndex(idx); b.computeVertexNormals(); mounds.push(b);
+    const c = Math.round(18 + r * r * 1.5);
+    for (let i = 0; i < c; i++) { const a = rr(0, 6.3), d = Math.sqrt(R()) * r * 1.15, x = Math.cos(a) * d, z = Math.sin(a) * d, k = 0.25 + Math.pow(R(), 3) * 1.7 * (1 - 0.5 * d / r); put(lists[(R() * 3) | 0], hx + x, H(x, z) + k * 0.12, hz + z, k, 0.7); }
+    for (let i = 0; i < r * 1.6; i++) { const x = rr(-r, r) * 0.7, z = rr(-r, r) * 0.7; e.set(rr(-1, 1), rr(0, 6), rr(-1, 1)); bars.push(m4.compose(p.set(hx + x, H(x, z) + 0.2, hz + z), q.setFromEuler(e), s.set(1, rr(0.6, 1.6), 1)).clone()); }
+  }
+  for (let i = 0; i < scatter; i++) { const x = rr(-22, 158), z = (R() < 0.6 ? (R() < 0.5 ? -1 : 1) * (17.5 - Math.pow(R(), 2) * 12) : rr(-17, 17)); if (clear(x, z)) continue; const k = 0.07 + Math.pow(R(), 4) * 0.75; put(lists[(R() * 3) | 0], x, k * 0.1, z, k, 0.35); }
+  const mm = new THREE.Mesh(mergeGeometries(mounds), conc); mm.receiveShadow = mm.castShadow = true; root.add(mm);
+  lists.forEach((l, i) => { const im = new THREE.InstancedMesh(geos[i], conc, l.length); l.forEach((x, j) => im.setMatrixAt(j, x)); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; root.add(im); });
+  const curve = new THREE.CatmullRomCurve3([[0, 0, 0], [0.05, 0.5, 0.02], [0.25, 0.95, -0.05], [0.6, 1.2, 0.08]].map((v) => new THREE.Vector3(...v)));
+  const bi = new THREE.InstancedMesh(new THREE.TubeGeometry(curve, 8, 0.012, 4), new THREE.MeshStandardMaterial({ color: 0x5a3322, roughness: 0.85, metalness: 0.4 }), bars.length); bars.forEach((x, j) => bi.setMatrixAt(j, x)); bi.castShadow = true; bi.frustumCulled = false; root.add(bi);
+}
+
+// ---------- charred street trees ----------
+export function buildTrees(root, spots) {
+  const mat = new THREE.MeshStandardMaterial({ color: 0x3a322b, map: rockAlbedo(), bumpMap: rockBump(), bumpScale: 1.2, roughness: 1 }); mat.onBeforeCompile = safeBump;
+  const geos = [5, 17, 29].map((seed) => {
+    const R = mulberry(seed), parts = [];
+    const grow = (from, dir, len, rad, lvl) => {
+      const pts = [from.clone()], d = dir.clone(), c = from.clone(), n = lvl > 2 ? 1 : lvl ? 3 : 4;
+      for (let i = 0; i < n; i++) { d.x += (R() - 0.5) * 0.42; d.z += (R() - 0.5) * 0.42; d.y += lvl ? 0.1 : 0.05; d.normalize(); c.addScaledVector(d, len / n); pts.push(c.clone()); }
+      const seg = lvl > 2 ? 3 : lvl ? 5 : 8, cv = new THREE.CatmullRomCurve3(pts), g = new THREE.TubeGeometry(cv, n * 2, 1, seg), p = g.attributes.position, o = new THREE.Vector3();
+      for (let i = 0; i <= n * 2; i++) { const t = i / (n * 2), k = rad * (1 - 0.55 * t) * (lvl ? 1 : 1 + 0.7 * Math.pow(1 - t, 8)); cv.getPointAt(t, o); for (let j = 0; j <= seg; j++) { const a = i * (seg + 1) + j, w = lvl ? 1 : 1 + 0.16 * Math.sin(j / seg * 18.85 + t * 5); p.setXYZ(a, o.x + (p.getX(a) - o.x) * k * w, o.y + (p.getY(a) - o.y) * k * w, o.z + (p.getZ(a) - o.z) * k * w); } }
+      g.computeVertexNormals(); parts.push(g);
+      if (lvl >= 4) return; const kids = lvl === 0 ? 4 : 2 + (R() < 0.5 ? 1 : 0);
+      for (let i = 0; i < kids; i++) { if (lvl > 1 && R() < 0.16) continue; const t = lvl === 0 ? 0.55 + 0.45 * i / (kids - 1) : 0.5 + 0.5 * R(), a = R() * 6.28 + i * 2.4, sp = 0.55 + R() * 0.45; cv.getPointAt(Math.min(1, t), o); grow(o.clone(), d.clone().add(new THREE.Vector3(Math.cos(a) * sp, 0.1, Math.sin(a) * sp)).normalize(), len * (0.52 + R() * 0.2), rad * (0.5 - 0.03 * lvl) * (1 - t * 0.2), lvl + 1); }
+    };
+    grow(new THREE.Vector3(), new THREE.Vector3(0, 1, 0), 3.4, 0.17, 0); return mergeGeometries(parts);
+  });
+  const R = mulberry(3), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  geos.forEach((g, k) => { const l = spots.filter((_, i) => i % 3 === k); if (!l.length) return; const im = new THREE.InstancedMesh(g, mat, l.length); l.forEach(([x, y, z], i) => { const s = 0.9 + R() * 0.35; im.setMatrixAt(i, m4.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set((R() - 0.5) * 0.2, R() * 6, (R() - 0.5) * 0.2)), new THREE.Vector3(s, s, s))); }); im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; root.add(im); });
+}
+
+// ---------- cars: a real car body (see CREDITS), decimated for phones, instanced across the jam ----------
+let carGeo = null;
+export async function loadCars() {
+  const b = await (await fetch(new URL('../mdl/car.bin', import.meta.url))).arrayBuffer(), n = new DataView(b).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), o = 4 + n, out = {};
+  for (const h of H) {
+    const v = new Int16Array(b, o + h.vo, h.v * 3), p = new Float32Array(v.length); for (let i = 0; i < v.length; i++) p[i] = v[i] / 8000;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(b.slice(o + h.io, o + h.io + h.i * 2)), 1));
+    g.rotateY(Math.PI / 2); g.scale(1.08, 1.14, 0.86);                 // nose along +x, and narrowed to a city car
+    out[h.k] = toCreasedNormals(g, h.k === 'paint' || h.k === 'glass' ? 0.75 : 0.5);
+  }
+  return (carGeo = out);
+}
+export const haveCars = () => !!carGeo;
+export function createCars(root) {
+  const L = { live: [], burnt: [], lit: [], col: [], }, S = (o) => new THREE.MeshStandardMaterial(o);
+  return {
+    add(m, { color, burnt, lit }) { (burnt ? L.burnt : L.live).push(m); if (!burnt) { L.col.push(new THREE.Color(color)); if (lit) L.lit.push(m); } },
+    finish() {
+      const mk = (g, mat, l, cols, sh = true) => { if (!l.length) return; const im = new THREE.InstancedMesh(g, mat, l.length); l.forEach((m, i) => { im.setMatrixAt(i, m); if (cols) im.setColorAt(i, cols[i]); }); im.castShadow = sh; im.receiveShadow = true; im.frustumCulled = false; root.add(im); };
+      const rust = S({ color: 0x6b4a38, map: rockAlbedo(), roughness: 0.95, metalness: 0.15 }), char = S({ color: 0x15120f, roughness: 1 });
+      const tri = rockMat(0x5a3f30, 0x77716a, { bumpScale: 0.6 });
+      mk(carGeo.paint, ashy(S({ color: 0xffffff, roughness: 0.34, metalness: 0.45 }), 0.5), L.live, L.col);
+      mk(carGeo.glass, ashy(S({ color: 0x0b0f13, roughness: 0.05, metalness: 0.5 }), 0.55), L.live, null, false);
+      mk(carGeo.dark, S({ color: 0x141414, roughness: 0.8 }), L.live, null, false); mk(carGeo.rim, S({ color: 0x3f4144, roughness: 0.5, metalness: 0.7 }), L.live, null, false);
+      mk(carGeo.head, S({ color: 0x8a8d90, roughness: 0.2 }), L.live, null, false); mk(carGeo.tail, S({ color: 0x3a0a08, roughness: 0.3 }), L.live, null, false);
+      const grow = (g) => { const c = g.clone(); c.translate(0, -0.6, 0); c.scale(1.006, 1.006, 1.006); c.translate(0, 0.604, 0); return c; };
+      mk(grow(carGeo.head), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 4.6, 3.9) }), L.lit, null, false); mk(grow(carGeo.tail), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 0.16, 0.08) }), L.lit, null, false);
+      mk(carGeo.paint, tri, L.burnt); mk(carGeo.dark, char, L.burnt, null, false); mk(carGeo.rim, rust, L.burnt, null, false);
+    },
+  };
+}
+
+// ---------- the tide: masonry coming loose and rising toward the Wanderer ----------
+export function createLift(root, dir, extra = []) {
+  const R = mulberry(4242), src = [];
+  BITES.forEach((b) => { if (b[3] > 0) src.push([b[0], b[1] - 2, b[2], Math.abs(b[3]) * 0.8, 26, 0.55]); });
+  extra.forEach((x) => src.push(x));
+  const per = src.map((s) => s[4]), total = per.reduce((a, b) => a + b, 0), U = { uT: { value: 0 }, uK: { value: 0.4 }, uDir: { value: new THREE.Vector3(dir.x * 0.75, 0.62, dir.z * 0.75).normalize() } };
+  const mat = new THREE.MeshStandardMaterial({ color: 0x6f6a63, map: rockAlbedo(), roughness: 0.95, flatShading: true });
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = `attribute vec4 aO, aP; uniform float uT, uK; uniform vec3 uDir;
+      mat3 rot(vec3 a, float t){ float c = cos(t), s = sin(t), k = 1.0 - c; return mat3(k*a.x*a.x+c, k*a.x*a.y+s*a.z, k*a.x*a.z-s*a.y, k*a.x*a.y-s*a.z, k*a.y*a.y+c, k*a.y*a.z+s*a.x, k*a.x*a.z+s*a.y, k*a.y*a.z-s*a.x, k*a.z*a.z+c); }\n` + sh.vertexShader
+      .replace('#include <begin_vertex>', `
+        float ph = fract(uT * aP.y + aP.x), rise = ph * ph * (0.25 + 0.75 * ph) * aP.z * (0.6 + 0.8 * uK);
+        vec3 ax = normalize(vec3(sin(aP.x * 40.0), cos(aP.x * 23.0), sin(aP.x * 71.0)) + 0.01);
+        float sz = aO.w * smoothstep(0.0, 0.05, ph) * smoothstep(1.0, 0.8, ph);
+        vec3 transformed = rot(ax, uT * (0.25 + aP.w) + aP.x * 6.0) * (position * sz) + aO.xyz + uDir * rise + vec3(0.0, sin(uT * 0.6 + aP.x * 30.0) * 0.4 * ph, 0.0);`);
+  };
+  const base = chunkGeo(6), g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', base.attributes.position); g.setAttribute('normal', base.attributes.normal); g.setAttribute('uv', base.attributes.uv); g.instanceCount = total;
+  const O = new Float32Array(total * 4), P = new Float32Array(total * 4); let i = 0;
+  src.forEach(([x, y, z, r, n, s]) => { for (let k = 0; k < n; k++, i++) { const a = R() * 6.28, d = Math.sqrt(R()) * r; O.set([x + Math.cos(a) * d, y + (R() - 0.3) * r * 0.7, z + Math.sin(a) * d, s * (0.3 + Math.pow(R(), 3) * 3.4)], i * 4); P.set([R(), 0.012 + R() * 0.02, r * (3 + R() * 7), 0.15 + R() * 0.7], i * 4); } });
+  g.setAttribute('aO', new THREE.InstancedBufferAttribute(O, 4)); g.setAttribute('aP', new THREE.InstancedBufferAttribute(P, 4));
+  const me = new THREE.Mesh(g, mat); me.frustumCulled = false; root.add(me);
+  return (t, k) => { U.uT.value = t + 40; U.uK.value = k; };
+}

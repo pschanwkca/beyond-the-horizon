@@ -1,6 +1,6 @@
 // Beyond the Horizon · shared effects: sparks, fires, smoke columns, embers, impact flashes
 import * as THREE from 'three';
-import { GLSL_NOISE } from './util.js';
+import { GLSL_NOISE, fbm } from './util.js';
 
 const R = Math.random;
 
@@ -41,15 +41,22 @@ export function makeSparks(scene, n = 400) {
 const flameMat = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   uniforms: { uT: { value: 0 } },
+  // one upright sheet per fire, always turned to the viewer: tongues that tear off and rise, white at the root, soot-red at the tips
   vertexShader: `varying vec2 vUv; varying float vSeed; attribute float seed; void main(){ vUv = uv; vSeed = seed;
-    vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; }`,
+    vec3 o = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz; vec2 s = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));
+    vec3 r = normalize(vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]) + 1e-5);
+    gl_Position = projectionMatrix * viewMatrix * vec4(o + r * position.x * s.x * 1.9 + vec3(0.0, (position.y * 1.35 - 0.08) * s.y, 0.0), 1.0); }`,
   fragmentShader: `${GLSL_NOISE} varying vec2 vUv; varying float vSeed; uniform float uT;
-    void main(){ vec2 q = vUv; float x = (q.x - 0.5) * 2.0;
-      float n = fbm3(vec3(q.x * 3.0 + vSeed, q.y * 2.5 - uT * 2.2, uT * 0.6 + vSeed));
-      float shape = (1.0 - abs(x) * (1.0 + q.y * 1.6)) * (1.0 - q.y) + n * 0.55 - 0.35;
-      float a = smoothstep(0.0, 0.35, shape);
-      vec3 c = mix(vec3(1.0, 0.25, 0.04), vec3(1.0, 0.82, 0.45), smoothstep(0.2, 0.9, shape));
-      gl_FragColor = vec4(c * a * 1.35, a); }`,
+    void main(){ vec2 q = vUv; float x = (q.x - 0.5) * 2.0; float t = uT * 1.15 + vSeed;
+      float w1 = fbm3(vec3(x * 1.6 + vSeed, q.y * 1.7 - t * 1.5, t * 0.35)) - 0.5;
+      x += w1 * 1.15 * q.y;
+      float n = fbm3(vec3(x * 3.2 + vSeed * 3.0, q.y * 2.6 - t * 2.3, t * 0.5)), n2 = fbm3(vec3(x * 8.0, q.y * 5.5 - t * 3.8, vSeed));
+      float body = 1.0 - pow(abs(x) * (1.05 + q.y * 0.9), 1.7) - q.y * 1.12;
+      float d = body + (n - 0.42) * 1.7 * (0.35 + q.y) + (n2 - 0.5) * 0.55;
+      float a = smoothstep(0.02, 0.38, d) * smoothstep(0.0, 0.10, q.y) * smoothstep(1.0, 0.8, q.y) * smoothstep(1.0, 0.7, abs(q.x - 0.5) * 2.0);
+      float hot = clamp(d * 1.25 - q.y * 0.55, 0.0, 1.0);
+      vec3 c = mix(vec3(0.75, 0.10, 0.012), vec3(1.9, 0.62, 0.10), smoothstep(0.05, 0.5, hot)); c = mix(c, vec3(3.2, 2.0, 0.85), smoothstep(0.5, 1.0, hot));
+      gl_FragColor = vec4(c * a, a * 0.7); }`,
 });
 export function makeFires(scene, max = 64) {
   // two crossed quads per flame, instanced
@@ -58,7 +65,7 @@ export function makeFires(scene, max = 64) {
   const geo = new THREE.BufferGeometry();
   const pos = new Float32Array([...quad.attributes.position.array, ...q2.attributes.position.array]);
   const uv = new Float32Array([...quad.attributes.uv.array, ...q2.attributes.uv.array]);
-  const idx = [...quad.index.array, ...Array.from(q2.index.array, (i) => i + 4)];
+  const idx = [...quad.index.array];
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx);
   const seeds = new Float32Array(max); for (let i = 0; i < max; i++) seeds[i] = R() * 50;
   geo.setAttribute('seed', new THREE.InstancedBufferAttribute(seeds, 1));
@@ -87,6 +94,19 @@ export function makeFires(scene, max = 64) {
   };
 }
 
+let _puff = null;
+function puffTex() {
+  if (_puff) return _puff; const S = 128, h = new Float32Array(S * S), d = new Uint8Array(S * S * 4);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const u = x / S - 0.5, v = y / S - 0.5, r = Math.hypot(u, v) * 2, n = 1 - Math.abs(fbm(u * 3.2 + 9, v * 3.2 + 4, 4)) * 1.5;      // ridged noise turned inside out: cauliflower lobes
+    h[y * S + x] = Math.max(0, (1 - r * r) * 0.75 + (n - 0.55) * 0.75) * Math.max(0, 1 - Math.pow(r, 5));
+  }
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const i = y * S + x, gx = (h[y * S + Math.min(S - 1, x + 1)] - h[y * S + Math.max(0, x - 1)]) * 7, gy = (h[Math.min(S - 1, y + 1) * S + x] - h[Math.max(0, y - 1) * S + x]) * 7;
+    d[i * 4] = Math.min(255, Math.pow(Math.min(1, h[i] * 1.25), 1.4) * 255); d[i * 4 + 1] = 128 - Math.max(-1, Math.min(1, gx)) * 127; d[i * 4 + 2] = 128 - Math.max(-1, Math.min(1, gy)) * 127; d[i * 4 + 3] = 255;
+  }
+  _puff = new THREE.DataTexture(d, S, S); _puff.magFilter = THREE.LinearFilter; _puff.minFilter = THREE.LinearMipmapLinearFilter; _puff.generateMipmaps = true; _puff.needsUpdate = true; return _puff;
+}
 // ---------- smoke columns: soft dark puffs rising from fires ----------
 export function makeSmoke(scene, max = 700) {
   const g = new THREE.BufferGeometry(); const p = new Float32Array(max * 3), a = new Float32Array(max), s = new Float32Array(max);
@@ -94,9 +114,13 @@ export function makeSmoke(scene, max = 700) {
   g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('alpha', new THREE.BufferAttribute(a, 1)); g.setAttribute('psize', new THREE.BufferAttribute(s, 1));
   const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    uniforms: { uScale: { value: 400 }, uLit: { value: new THREE.Color(0x5a3a2a) } },
-    vertexShader: `attribute float alpha; attribute float psize; varying float vA; uniform float uScale; void main(){ vA = alpha; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = psize * uScale / -mv.z; gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `varying float vA; uniform vec3 uLit; void main(){ vec2 d = gl_PointCoord - 0.5; float r = length(d); float k = smoothstep(0.5, 0.0, r); gl_FragColor = vec4(mix(vec3(0.06,0.05,0.05), uLit, 0.35 * (1.0 - gl_PointCoord.y)), k * vA); }`,
+    uniforms: { uScale: { value: 400 }, uLit: { value: new THREE.Color(0x6f655e) }, uPuff: { value: puffTex() } },
+    vertexShader: `attribute float alpha; attribute float psize; varying float vA, vR, vY; uniform float uScale; void main(){ vA = alpha; vR = float(gl_VertexID) * 2.399; vY = position.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vA *= smoothstep(1.0, 6.0, -mv.z / max(psize * 0.25, 0.4)); gl_PointSize = min(psize * uScale * 1.15 / -mv.z, 900.0); gl_Position = projectionMatrix * mv; }`,
+    // a billow painted once (density in r, relief in g), turned a different way for every puff; lit from the hole's side, warm underneath
+    fragmentShader: `varying float vA, vR, vY; uniform vec3 uLit; uniform sampler2D uPuff; void main(){ vec2 p = gl_PointCoord - 0.5; float c = cos(vR), s = sin(vR); vec2 q = mat2(c, s, -s, c) * p; if (max(abs(q.x), abs(q.y)) > 0.5) discard;
+      vec4 t = texture2D(uPuff, q + 0.5); vec2 g = mat2(c, -s, s, c) * (t.gb - 0.5) * 2.0; float l = clamp(0.5 - g.y * 0.34 + g.x * 0.1, 0.0, 1.0);
+      vec3 col = mix(vec3(0.035, 0.032, 0.032), uLit, l * l) + vec3(0.42, 0.14, 0.035) * exp(-max(vY, 0.0) * 0.3) * (1.0 - l) * 0.5;
+      gl_FragColor = vec4(col, t.r * vA); }`,
   });
   const pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.renderOrder = 2; scene.add(pts);
   const vel = [], life = new Float32Array(max), maxL = new Float32Array(max), size0 = new Float32Array(max); let k = 0;
@@ -119,7 +143,7 @@ export function makeSmoke(scene, max = 700) {
         if (life[i] <= 0) continue;
         life[i] -= dt; const f = 1 - life[i] / maxL[i];
         p[i * 3] += vel[i].x * dt; p[i * 3 + 1] += vel[i].y * dt; p[i * 3 + 2] += vel[i].z * dt;
-        a[i] = Math.min(1, f * 6) * (1 - f) * 0.55; s[i] = size0[i] * (0.6 + f * 2.2);
+        a[i] = Math.min(1, f * 6) * (1 - f) * 0.42; s[i] = size0[i] * (0.6 + f * 2.2);
         if (life[i] <= 0) p[i * 3 + 1] = -999;
       }
       g.attributes.position.needsUpdate = true; g.attributes.alpha.needsUpdate = true; g.attributes.psize.needsUpdate = true;
