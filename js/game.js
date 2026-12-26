@@ -45,7 +45,16 @@ export function startGame({ onExit, quality = 1, audioCtx = null }) {
   const renderer = sharedRenderer || (sharedRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.1;
-  const pr = () => Math.min(devicePixelRatio || 1, 2) * QUAL[quality];
+  // resolution follows the machine: if frames run long the picture is drawn a little smaller, and grows back when there is room
+  let dynK = 1, dynT = 0, dynN = 0, dynHold = 0;
+  const pr = () => Math.min(devicePixelRatio || 1, 2) * QUAL[quality] * dynK;
+  function adapt(ms) {
+    if (ms > 250 || document.hidden) return;                    // a load hitch or a tab switch says nothing about speed
+    dynT += ms; dynN++; if (dynT < 1200) return;
+    const avg = dynT / dynN; dynT = dynN = 0; let k = dynK;
+    if (avg > 27) { k = Math.max(0.55, dynK * 0.86); dynHold = 8; } else if (avg < 18.5 && --dynHold < 0) { k = Math.min(1, dynK * 1.08); dynHold = 2; }
+    if (Math.abs(k - dynK) > 0.01) { dynK = k; W = 0; }
+  }
   renderer.setPixelRatio(pr());
 
   // ---------------- the city ----------------
@@ -681,6 +690,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null }) {
   function frame(now) {
     if (!running) return;
     requestAnimationFrame(frame);
+    if (!window.__bthDtMax) adapt(now - last);
     const dt = Math.min((now - last) / 1000, window.__bthDtMax || 0.05); last = now;
     resize();
     if (G.paused) { if (consume('pause')) pause(false); endFrame(); return; }

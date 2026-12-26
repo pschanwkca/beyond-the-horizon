@@ -42,12 +42,12 @@ export function createPost(renderer) {
   const grade = new ShaderPass(GRADE);
   const under = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera()); under.enabled = false;      // an optional far scene drawn behind the main one
   composer.addPass(under); composer.addPass(rp); composer.addPass(new ShaderPass(SAFE)); composer.addPass(bloom); composer.addPass(out); composer.addPass(grade);
-  let w = 0, h = 0;
+  let w = 0, h = 0, q = 0;
   return {
     bloom, grade,
     render(scene, cam, W, H, t, behind = null) {
       const pr = renderer.getPixelRatio();
-      if (W !== w || H !== h) { w = W; h = H; composer.setPixelRatio(pr); composer.setSize(W, H); bloom.resolution.set(W * pr / 2, H * pr / 2); }
+      if (W !== w || H !== h || pr !== q) { w = W; h = H; q = pr; composer.setPixelRatio(pr); composer.setSize(W, H); bloom.resolution.set(W * pr / 2, H * pr / 2); }
       under.enabled = !!behind; rp.clear = !behind; rp.clearDepth = !!behind; if (behind) { under.scene = behind.scene; under.camera = behind.cam; } rp.scene = scene; rp.camera = cam; grade.uniforms.uT.value = t % 100;
       composer.render();
     },
