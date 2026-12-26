@@ -16,19 +16,22 @@ const N = BITES.length;
 export const RUIN_GLSL = `
   uniform vec4 uBite[${N}];
   float rh(vec3 p){ p = fract(p * 0.3183 + vec3(0.11, 0.17, 0.13)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-  float ruinCut(vec3 p, float keep){
+  float ruinCut(vec3 p0, float keep){
+    // walls come apart along their courses: judge whole blocks, laid in running bond, not a smooth outline
+    vec3 c = vec3(0.64, 0.36, 0.64); float row = floor(p0.y / c.y + 0.21); float sh = mod(row, 2.0) * 0.5;
+    vec3 id = vec3(floor(p0.x / c.x + 0.13 + sh), row, floor(p0.z / c.z + 0.37 + sh)), p = mix(p0, (id + 0.5 - vec3(0.13 + sh, 0.21, 0.37 + sh)) * c, 0.92);
     float m = 1e3;
     for (int i = 0; i < ${N}; i++) { vec4 b = uBite[i]; vec3 q = p - b.xyz; if (b.w > 0.0) q.y = min(q.y, 0.0) * 0.8; m = min(m, length(q) - abs(b.w)); }
     if (m > 6.0) return m;
-    float n = sin(p.x * 0.9 + p.y * 0.55) * 0.8 + sin(p.z * 1.1 - p.y * 0.8 + 1.7) * 0.7 + sin((p.x + p.z) * 2.1 + p.y * 1.7) * 0.45;
-    n += (rh(floor(vec3(p.x + p.z, p.y, p.x - p.z) / vec3(1.3, 0.75, 1.3))) - 0.5) * 1.3 + (rh(floor(vec3(p.x + p.z, p.y, p.z) / vec3(0.42, 0.25, 0.42))) - 0.5) * 0.35;
+    float n = sin(p.x * 0.7 + p.y * 0.38) * 0.9 + sin(p.z * 0.9 - p.y * 0.5 + 1.7) * 0.8 + sin((p.x + p.z) * 1.7 + p.y * 0.9) * 0.5;
+    n += (rh(id) - 0.5) * 1.1 + (rh(floor(p0 / 0.09)) - 0.5) * 0.10;
     return m + n + keep;
   }`;
 const uBite = { value: BITES.map((b) => new THREE.Vector4(...b)) };
 // the same test, roughly, for things placed from script (a fire can't burn in a window that is gone)
 export const inBite = (p, pad = 1) => BITES.some(([x, y, z, r]) => Math.hypot(p.x - x, r > 0 ? Math.min(0, p.y - y) * 0.8 : p.y - y, p.z - z) < Math.abs(r) + pad);
 // add the cut to a material (after whatever patch it already has). keep: how much further into the bite this part survives.
-export function ruinable(mat, { keep = 0, inside = null, soot = 1 } = {}) {
+export function ruinable(mat, { keep = 0, inside = null, soot = 1, band = 0 } = {}) {
   const prev = mat.onBeforeCompile, pk = mat.customProgramCacheKey();
   mat.onBeforeCompile = (sh, r) => {
     prev && prev.call(mat, sh, r); sh.uniforms.uBite = uBite;
@@ -40,16 +43,51 @@ export function ruinable(mat, { keep = 0, inside = null, soot = 1 } = {}) {
       vRW = (modelMatrix * rwp).xyz;`);
     sh.fragmentShader = `varying vec3 vRW; ${RUIN_GLSL}\n` + sh.fragmentShader
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        float rk = ruinCut(vRW, ${keep.toFixed(2)}); if (rk < 0.0) discard;`)
+        float rk = ruinCut(vRW, ${keep.toFixed(2)}); if (rk < 0.0 ${band ? `|| rk > ${band.toFixed(2)}` : ''}) discard;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float rso = (1.0 - smoothstep(0.0, 3.6, rk)) * ${soot.toFixed(2)};
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.24, 0.22, 0.21), rso * 0.85);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.32, 0.30), (1.0 - smoothstep(0.0, 0.28, rk)) * 0.75);   // the fresh broken edge
         ${inside ? 'if (!gl_FrontFacing) { float fl = fract((vRW.y - 5.2) / 3.6); diffuseColor.rgb = mix(vec3(0.34, 0.31, 0.28), vec3(0.16, 0.14, 0.12), fl) * (0.7 + 0.6 * rh(floor(vRW / vec3(4.0, 3.6, 4.0)))); }' : ''}`);
   };
-  mat.customProgramCacheKey = () => 'ruin' + keep + !!inside + soot + pk;
+  mat.customProgramCacheKey = () => 'ruin' + keep + band + !!inside + soot + pk;
   if (inside) mat.side = THREE.DoubleSide;
   return mat;
+}
+// ---------- rooms behind the glass: the box is traced per pixel, so it has true parallax without any geometry ----------
+export function roomy(mat, { w = 1, h = 1, depth = 4, shop = false, broken = false } = {}) {
+  const prev = mat.onBeforeCompile, pk = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh, r) => {
+    prev && prev.call(mat, sh, r);
+    sh.vertexShader = 'varying vec3 vRP, vRE; varying vec2 vRS, vRU; varying float vRI;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      vec3 rax = normalize(instanceMatrix[0].xyz), ray2 = normalize(instanceMatrix[1].xyz), raz = normalize(instanceMatrix[2].xyz), rce = cameraPosition - instanceMatrix[3].xyz;
+      vRS = vec2(${w.toFixed(2)} * length(instanceMatrix[0].xyz), ${h.toFixed(2)} * length(instanceMatrix[1].xyz)); vRU = uv;
+      vRP = vec3((uv - 0.5) * vRS, 0.0); vRE = vec3(dot(rce, rax), dot(rce, ray2), dot(rce, raz)); vRI = dot(instanceMatrix[3].xyz, vec3(1.7, 3.1, 0.7));`);
+    sh.fragmentShader = `varying vec3 vRP, vRE; varying vec2 vRS, vRU; varying float vRI;
+      float qh(vec3 p){ p = fract(p * 0.3183 + vec3(0.11, 0.17, 0.13)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      vec3 room(out float lit){
+        float id = floor(vRI * 3.0), s1 = qh(vec3(id, 1.0, 2.0)), s2 = qh(vec3(id, 5.0, 3.0));
+        vec3 d = normalize(vRP - vRE), b = vec3(vRS * vec2(${shop ? '0.5, 0.5' : '1.1, 0.72'}), ${depth.toFixed(1)}); d += vec3(1e-4);
+        vec3 t3 = vec3((sign(d.x) * b.x - vRP.x) / d.x, (sign(d.y) * b.y - vRP.y) / d.y, -b.z / min(d.z, -1e-3));
+        float t = min(min(t3.x, t3.y), t3.z); vec3 h = vRP + d * t; float zf = -h.z / b.z;
+        vec3 wall = mix(vec3(0.42, 0.38, 0.32), vec3(0.30, 0.36, 0.38), s1), c = wall;
+        if (t == t3.y) c = d.y < 0.0 ? vec3(0.20, 0.15, 0.11) * (0.7 + 0.5 * qh(floor(h * vec3(5.0, 1.0, 1.2)))) : vec3(0.5);
+        ${shop ? `
+        // shelving along the back and the sides, stripped or still stocked
+        vec2 sp = t == t3.z ? h.xy : h.zy; if (t != t3.y) { float sy = (sp.y + b.y) / 0.52, fy = fract(sy); float dk = step(0.10, fy); vec3 cell = vec3(floor(sp.x / 0.17), floor(sy), id); float g = qh(cell); float tall = 0.25 + 0.6 * qh(cell + 3.0);
+          vec3 goods = mix(vec3(0.42, 0.20, 0.13), vec3(0.18, 0.28, 0.36), qh(cell + 9.0)) * (0.5 + 0.7 * g); c = dk < 0.5 ? vec3(0.40, 0.36, 0.30) : (g > 0.45 && fy < tall && floor(sy) < 6.0 ? goods * (0.7 + 0.3 * step(0.08, fract(sp.x / 0.17))) : c * 0.35); }
+        // a counter standing in the middle of the floor
+        { float tz = (-1.5 - vRP.z) / d.z; vec3 q = vRP + d * tz; float cx = (s2 - 0.5) * 1.2; if (tz > 0.0 && tz < t && abs(q.x - cx) < 0.75 && q.y < -b.y + 1.05) { c = vec3(0.24, 0.16, 0.10) * (q.y > -b.y + 0.98 ? 2.2 : 0.8 + 0.2 * step(0.5, fract(q.x * 2.0))); zf = 0.38; } }`
+        : `
+        if (t == t3.z) { vec2 q = h.xy - vec2((s2 - 0.5) * 0.9, 0.1); if (abs(q.x) < 0.42 && abs(q.y) < 0.3) c = mix(vec3(0.10), vec3(0.35, 0.22, 0.14), step(abs(q.x), 0.37) * step(abs(q.y), 0.25)); if (h.y < -0.55 && abs(h.x + 0.5) < 0.7) c = vec3(0.16, 0.10, 0.07); }`}
+        lit = step(${shop ? '0.72' : '0.90'}, s2); float amb = 0.18 * (1.0 - 0.75 * zf) + 0.03;
+        c *= amb + lit * vec3(1.0, 0.72, 0.42) * (0.5 / (0.5 + dot(h - vec3(0.0, b.y, -b.z * 0.45), h - vec3(0.0, b.y, -b.z * 0.45)) * 0.35));
+        return c;
+      }\n` + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        { vec2 u = vRU; ${shop ? 'float gm = step(0.022, u.x) * step(u.x, 0.978) * step(0.135, u.y) * step(u.y, 0.832) * step(0.011, abs(u.x - 0.5));' : 'float gm = step(0.055, u.x) * step(u.x, 0.945) * step(0.028, u.y) * step(u.y, 0.972) * step(0.02, abs(u.y - 0.5)) * step(0.024, abs(u.x - 0.5));'}
+          float lt; vec3 rm = room(lt); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012), gm); totalEmissiveRadiance = mix(totalEmissiveRadiance, rm * ${broken ? '1.0' : '0.85'}, gm); }`);
+  };
+  mat.customProgramCacheKey = () => 'room' + w + h + depth + shop + broken + pk; return mat;
 }
 // shadows need the same hole
 export function ruinDepth() {
@@ -149,16 +187,24 @@ export function roadMaterial(crackTex) {
 export function buildInteriors(root, blocks) {
   const slabs = [], walls = [], R = mulberry(77);
   const G = (l, w, h, d, x, y, z) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); l.push(g); };
+  const sheet = (l, w, d, x, y, z) => { const g = new THREE.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); g.translate(x, y, z); l.push(g); };
+  // the masonry has a thickness: sheets of rubble core just behind each face, seen only in the broken edge
+  const cores = [];
+  for (const b of blocks) for (let k = 1; k <= 5; k++) {
+    const o = k * 0.085, W = b.x1 - b.x0 - 2 * o, H = b.floors * 3.6, sg = b.side === 'N' ? -1 : 1, y = b.from + H / 2 + 0.3, zm = b.zFace + sg * b.depth / 2;
+    const f = new THREE.PlaneGeometry(W, H + 0.6); f.rotateY(b.side === 'N' ? 0 : Math.PI); f.translate((b.x0 + b.x1) / 2, y, b.zFace + sg * o); cores.push(f);
+    for (const e of [-1, 1]) { const g = new THREE.PlaneGeometry(b.depth - 2 * o, H + 0.6); g.rotateY(e * Math.PI / 2); g.translate(e < 0 ? b.x0 + o : b.x1 - o, y, zm); cores.push(g); }
+  }
   for (const b of blocks) {
     const W = b.x1 - b.x0, xm = (b.x0 + b.x1) / 2, sg = b.side === 'N' ? -1 : 1, zm = b.zFace + sg * b.depth / 2;
-    for (let f = 0; f <= b.floors; f++) G(slabs, W - 0.5, 0.32, b.depth - 0.5, xm, b.from + f * 3.6 + 0.05, zm);
+    for (let f = 0; f <= b.floors; f++) for (const dy of [-0.13, -0.04, 0.05, 0.14, 0.21]) sheet(slabs, W - 0.5, b.depth - 0.5, xm, b.from + f * 3.6 + dy, zm);
     for (let x = b.x0 + 5 + R() * 2; x < b.x1 - 3; x += 5 + R() * 3) G(walls, 0.18, b.floors * 3.6, b.depth - 0.7, x, b.from + b.floors * 1.8, zm);
     G(walls, W - 0.7, b.floors * 3.6, 0.18, xm, b.from + b.floors * 1.8, b.zFace + sg * 6.5);
   }
   const sm = new THREE.MeshStandardMaterial({ color: 0xb0aaa0, map: rockAlbedo(), roughness: 0.95 });
   const wm = new THREE.MeshStandardMaterial({ color: 0xc2ae92, roughness: 0.95 });
-  ruinable(sm, { keep: 1.9, soot: 0.55 }); ruinable(wm, { keep: 0.5, soot: 0.8 });
-  for (const [l, m] of [[slabs, sm], [walls, wm]]) { const me = new THREE.Mesh(mergeGeometries(l), m); me.receiveShadow = true; root.add(me); }
+  sm.side = THREE.DoubleSide; const cm = new THREE.MeshStandardMaterial({ color: 0xa08a76, map: rockAlbedo(), roughness: 0.95, side: THREE.DoubleSide }); ruinable(cm, { keep: 0.04, soot: 0.35, band: 1.4 }); ruinable(sm, { keep: 1.7, soot: 0.55 }); ruinable(wm, { keep: 0.5, soot: 0.8 });
+  for (const [l, m] of [[slabs, sm], [walls, wm], [cores, cm]]) { const me = new THREE.Mesh(mergeGeometries(l), m); me.receiveShadow = true; root.add(me); }
 }
 
 // ---------- broken concrete: chunks, bent rebar, and mounds of them ----------

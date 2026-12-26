@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry, canvasTex, fbm } from './util.js';
 import { safeBump } from './rock.js';
-import { ruinable, ruinDepth, buildInteriors, ashy, inBite } from './ruin.js';
+import { ruinable, ruinDepth, buildInteriors, ashy, inBite, roomy } from './ruin.js';
 
 const FONT = '"Noto Sans TC", "Michroma", system-ui, sans-serif';
 const GROUND = 5.2, STOREY = 3.6, BAY = 3.2, WIN_W = 1.25, WIN_H = 2.1, SILL = 0.85;
@@ -169,6 +169,7 @@ export function createClassicStreet(root, { cols, fireSpots, smokeSpots, shadow 
   const winMats = { glass: new THREE.MeshStandardMaterial({ map: sashTex('glass'), roughness: 0.08 }), lit: new THREE.MeshStandardMaterial({ map: sashTex('lit'), emissive: 0xffffff, emissiveMap: sashTex('lit'), emissiveIntensity: 1.1, roughness: 0.3 }), broken: new THREE.MeshStandardMaterial({ map: sashTex('broken'), roughness: 0.9 }) };
   const shopMats = { glass: new THREE.MeshStandardMaterial({ map: shopTex('glass', 1), roughness: 0.1 }), broken: new THREE.MeshStandardMaterial({ map: shopTex('broken', 2), roughness: 0.6 }), boarded: new THREE.MeshStandardMaterial({ map: shopTex('boarded', 3), roughness: 0.9 }) };
   for (const k in P) { ruinable(P[k].wall, { inside: true }); ashy(ruinable(P[k].trim, { keep: 0.15 }), 0.5); }
+  roomy(winMats.glass, { w: WIN_W, h: WIN_H, depth: 4.2 }); roomy(shopMats.glass, { shop: true, depth: 4.6 }); roomy(shopMats.broken, { shop: true, depth: 4.6, broken: true });
   ruinable(baseM); for (const k in winMats) ruinable(winMats[k], { keep: -0.5 }); for (const k in shopMats) ruinable(shopMats[k]);
   const cutDepth = ruinDepth(), blocks = [];
   const inst = { win: { glass: [], lit: [], broken: [] }, shop: { glass: [], broken: [], boarded: [] }, sur: new Map(), dent: new Map() };
