@@ -8,9 +8,13 @@ import * as THREE from 'three';
 import { smooth, lerp, clamp } from './util.js';
 import { createDoomSky, BH_DIR } from './doomsky.js';
 import { createPlayer } from './player.js';
-import { earthMaterial, atmosphereMaterial, siteQuaternion, SUN_LOCAL } from './earth.js';
+import { earthMaterial, siteQuaternion, SUN_LOCAL } from './earth.js';
+import { airShell } from './air.js';
+import { createGround } from './ground.js';
+import { createBreakup } from './breakup.js';
+import { loadAsteroids, asteroidMat } from './craft.js';
 import { VIS } from './flight.js';
-import { rockGeo, rockCracks } from './rock.js';
+import { rockGeo } from './rock.js';
 
 const RE = 6.371;
 export const FIN_LEN = 31;            // seconds of cutscene
@@ -31,13 +35,15 @@ export function createFinale(renderer) {
   // the real Earth (day map, night lights, clouds), fault lines opening where the tide pulls hardest
   const eMat = earthMaterial({ cracks: true }); eMat.uniforms.uA.value.copy(A); eMat.uniforms.uSun.value.copy(SUN_LOCAL);
   const earth = new THREE.Mesh(new THREE.SphereGeometry(RE, 256, 128), eMat); earth.quaternion.copy(siteQuaternion()); far.add(earth);
-  const aMat = atmosphereMaterial(); aMat.uniforms.uSun.value.copy(SUN_LOCAL);
-  const atm = new THREE.Mesh(new THREE.SphereGeometry(RE + 0.09, 128, 64), aMat); atm.matrixAutoUpdate = false; far.add(atm);
+  eMat.uniforms.uL2.value.copy(A); eMat.uniforms.uL2C.value.set(0.62, 0.42, 0.27);
+  // the same air, coast and cloud the climb ended with (its shaders think in kilometres)
+  const airS = airShell(RE, { mie: 30, mieC: [1, 0.86, 0.72] }), airB = airShell(RE, { mie: 34, mieC: [1, 0.80, 0.60], tint: [0.60, 0.43, 0.30], veil: false }); airS.material.uniforms.uSun.value.copy(SUN_LOCAL); airB.material.uniforms.uSun.value.copy(A); airS.renderOrder = 6; airB.renderOrder = 7; far.add(airS, airB);
+  const gRoot = new THREE.Group(); gRoot.scale.setScalar(0.001); far.add(gRoot); const ground = createGround(gRoot, RE * 1000); ground.U.uKm.value = 1000;
   const glowMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide,
     uniforms: { uK: { value: 0 }, uCam: { value: new THREE.Vector3() } },
     vertexShader: 'varying vec3 vN; varying vec3 vW; void main(){ vN = normalize(mat3(modelMatrix)*normal); vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }',
-    fragmentShader: 'varying vec3 vN; varying vec3 vW; uniform vec3 uCam; uniform float uK; void main(){ vec3 V = normalize(uCam - vW); float f = pow(1.0 - abs(dot(-vN, V)), 3.0); gl_FragColor = vec4(vec3(1.0, 0.4, 0.1) * f * uK, f); }',
+    fragmentShader: 'varying vec3 vN; varying vec3 vW; uniform vec3 uCam; uniform float uK; void main(){ vec3 V = normalize(uCam - vW); float f = pow(clamp(1.0 - abs(dot(-normalize(vN), V)), 0.0, 1.0), 3.0); gl_FragColor = vec4(vec3(1.0, 0.4, 0.1) * f * uK, f); }',
   });
   const glow = new THREE.Mesh(new THREE.SphereGeometry(RE * 1.08, 64, 32), glowMat); glow.matrixAutoUpdate = false; far.add(glow);
   // the same tidal stretch as the surface, for the shells around it
@@ -47,34 +53,9 @@ export function createFinale(renderer) {
     return out.multiply(new THREE.Matrix4().makeScale(scale, scale, scale));
   };
 
-  // fragments + dust, hidden until the crust lets go
-  // broken crust: jagged slabs of rock, sunlit on one face, the mantle still glowing through their fractures
-  const N = 240, rockM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, emissive: 0xff5a14, emissiveMap: rockCracks(), emissiveIntensity: 1.9, flatShading: true });
-  const frag = new THREE.InstancedMesh(rockGeo(907, { detail: 2, sharp: 1, flat: 0.15 }), rockM, N); frag.visible = false; far.add(frag);
-  const cc = new THREE.Color();
-  for (let i = 0; i < N; i++) { const v = 0.13 + Math.random() * 0.13; frag.setColorAt(i, cc.setRGB(v * 1.04, v * 0.97, v * 0.9)); }   // dark basalt and granite: lit faces stay rock-coloured, not chalk
-  const fr = [];
   const rnd = () => Math.random();
-  for (let i = 0; i < N; i++) {
-    const d = new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize().multiplyScalar(Math.cbrt(rnd()) * RE);
-    fr.push({ p0: d.clone(), p: d.clone(), v: new THREE.Vector3(), s: 0.1 + Math.pow(rnd(), 2.4) * 1.3, sh: new THREE.Vector3(0.7 + rnd() * 0.8, 0.35 + rnd() * 0.4, 0.6 + rnd() * 0.7), rot: new THREE.Euler(rnd() * 6, rnd() * 6, rnd() * 6), spin: new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5), along: d.dot(A) });
-  }
-  const P = 7000, pg = new THREE.BufferGeometry(), pp = new Float32Array(P * 3), pc = new Float32Array(P * 3), pv = [], p0 = [];
-  for (let i = 0; i < P; i++) {
-    const d = new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize().multiplyScalar(Math.cbrt(rnd()) * RE * 1.02);
-    p0.push(d); pv.push(new THREE.Vector3()); pp.set([d.x, d.y, d.z], i * 3);
-    const hot = rnd() < 0.55; pc.set(hot ? [1, 0.45 + rnd() * 0.3, 0.12] : [0.5, 0.42, 0.38], i * 3);
-  }
-  pg.setAttribute('position', new THREE.BufferAttribute(pp, 3)); pg.setAttribute('color', new THREE.BufferAttribute(pc, 3));
-  // points sized in screen pixels (clamped), so dust near the camera never balloons
-  const dustMat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uA: { value: 0.9 }, uScale: { value: 400 } },
-    vertexShader: 'attribute vec3 color; varying vec3 vC; varying float vF; uniform float uScale; void main(){ vC = color; vec4 mv = modelViewMatrix * vec4(position, 1.0); float d = -mv.z; gl_PointSize = clamp(0.09 * uScale / max(d, 1e-3), 1.0, 4.5); vF = smoothstep(0.02, 0.2, d); gl_Position = projectionMatrix * mv; }',
-    fragmentShader: 'varying vec3 vC; varying float vF; uniform float uA; void main(){ vec2 q = gl_PointCoord - 0.5; float a = smoothstep(0.5, 0.2, length(q)) * uA * vF; gl_FragColor = vec4(vC * a, a); }',
-  });
-  const dust = new THREE.Points(pg, dustMat); dust.visible = false; dust.frustumCulled = false; far.add(dust);
   const sun = new THREE.DirectionalLight(0xfff2e4, 2.2); sun.position.copy(SUN_LOCAL).multiplyScalar(100); far.add(sun);
-  far.add(new THREE.AmbientLight(0x402018, 0.5));
+  far.add(new THREE.AmbientLight(0x402018, 0.5)); const fBH = new THREE.DirectionalLight(0xffd8b0, 0.9); fBH.position.copy(A).multiplyScalar(100); far.add(fBH);
 
   // ---------- near layer: the hero, and in open space the rubble drifting around him ----------
   const hero = createPlayer(near, { noShadow: true }); hero.setSuit(true); hero.setRocket(true); hero.heal(); hero.st.mode = 'fly';
@@ -84,8 +65,8 @@ export function createFinale(renderer) {
   const nBH = new THREE.DirectionalLight(0xdce6ff, 0); nBH.position.copy(A).multiplyScalar(50); near.add(nBH, nBH.target);   // the hole's accretion glare
   const BOX = 520, RN = 80;
   const rubGeo = rockGeo(311, { detail: 2, sharp: 0.9, flat: 0.2 });
-  const rubMat = new THREE.MeshStandardMaterial({ color: 0x6e655c, roughness: 0.95, flatShading: true, emissive: 0xff5010, emissiveMap: rockCracks(), emissiveIntensity: 0.45 });
-  const rub = new THREE.InstancedMesh(rubGeo, rubMat, RN); rub.visible = false; rub.frustumCulled = false; near.add(rub);
+  const rubMat = asteroidMat({ color: 0x9a8c7e, hot: 0.8, tile: 0.9 });
+  const rub = new THREE.InstancedMesh(rubGeo, rubMat, RN); rub.visible = false; rub.frustumCulled = false; near.add(rub); loadAsteroids().then((g) => (rub.geometry = g[0])).catch(() => {});
   const rb = Array.from({ length: RN }, () => ({ p: new THREE.Vector3((rnd() - 0.5) * BOX, (rnd() - 0.5) * BOX, (rnd() - 0.5) * BOX), v: new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(3), s: 0.2 + Math.pow(rnd(), 3) * 7, r: new THREE.Euler(rnd() * 6, rnd() * 6, rnd() * 6), w: new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5), hit: false, near: false }));
   const UPV = new THREE.Vector3(0, 1, 0), sh = new THREE.Vector3();
   const CHEST = new THREE.Vector3(0, 1, 0), fwdV = new THREE.Vector3(), bu = new THREE.Vector3(), bw = new THREE.Vector3(), rel = new THREE.Vector3(), rvi = new THREE.Vector3();
@@ -113,13 +94,12 @@ export function createFinale(renderer) {
   const horiz = new THREE.Vector3(A.x, 0, A.z).normalize();
   const up2 = new THREE.Vector3(0, 1, 0).addScaledVector(A, -A.y).normalize();   // 'up' at right angles to the line to the hole
 
+  const brk = createBreakup(far, A, side, RE, SUN_LOCAL); let pxs = 400;
   function begin(altKm) {
     T = 0; broke = false; freeOn = false; hk = Math.max(100, altKm);
-    earth.visible = atm.visible = glow.visible = true; frag.visible = false; dust.visible = false; rub.visible = motes.visible = false;
+    earth.visible = glow.visible = true; brk.set(-1); eMat.uniforms.uBreak.value = 0; rub.visible = motes.visible = false;
     eMat.uniforms.uStretch.value = 0; eMat.uniforms.uCrack.value = 0; nSun.intensity = 0; nHemi.intensity = 1.1; rim.intensity = 2;
     nHemi.color.set(0xffb080); nHemi.groundColor.set(0x301008); nBH.intensity = 0;
-    for (let i = 0; i < P; i++) pp.set([p0[i].x, p0[i].y, p0[i].z], i * 3);
-    pg.attributes.position.needsUpdate = true;
   }
 
   // advance the break-up by sim-seconds `dt` (cutscene time)
@@ -127,40 +107,9 @@ export function createFinale(renderer) {
     T += dt;
     const stretch = 0.32 * smooth(7, BREAK, T), crack = smooth(5, BREAK - 0.5, T);
     eMat.uniforms.uStretch.value = stretch; eMat.uniforms.uCrack.value = crack;
-    glowMat.uniforms.uK.value = crack * crack * 0.9;
-    atm.matrix.copy(stretchM(stretch, 1, sm)); glow.matrix.copy(stretchM(stretch, 1, sm));
-    aMat.uniforms.uK.value = 1 - crack * 0.8;
-    if (!broke && T > BREAK) {
-      broke = true; earth.visible = atm.visible = glow.visible = false; frag.visible = true; dust.visible = true;
-      for (const f of fr) { // positions on the stretched body; tidal velocity grows with distance along the axis
-        const a = f.p0.dot(A); f.p.copy(f.p0).addScaledVector(A, a * stretch).addScaledVector(tmp.copy(f.p0).addScaledVector(A, -a), -stretch * 0.25);
-        f.v.copy(A).multiplyScalar(a * 0.55).addScaledVector(tmp.copy(f.p0).addScaledVector(A, -a), -0.05).add(new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(0.2));
-      }
-      for (let i = 0; i < P; i++) {
-        const d = p0[i], a = d.dot(A);
-        tmp.copy(d).addScaledVector(A, a * stretch); pp.set([tmp.x, tmp.y, tmp.z], i * 3);
-        pv[i].copy(A).multiplyScalar(a * (0.5 + rnd() * 0.25)).add(new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(0.35));
-      }
-    }
-    if (broke) {
-      const k = Math.min(1, (T - BREAK) / 2);
-      su.uFlash.value = Math.max(0, 0.6 - (T - BREAK) * 0.5);
-      for (let i = 0; i < N; i++) {
-        const f = fr[i];
-        if (f.along > 0) f.v.addScaledVector(A, 1.1 * dt);              // the near side keeps falling toward the hole
-        f.p.addScaledVector(f.v, dt);
-        f.rot.x += f.spin.x * dt; f.rot.y += f.spin.y * dt;
-        q.setFromEuler(f.rot); sc.copy(f.sh).multiplyScalar(f.s * (0.6 + 0.4 * k)); m4.compose(f.p, q, sc); frag.setMatrixAt(i, m4);
-      }
-      frag.instanceMatrix.needsUpdate = true;
-      rockM.emissiveIntensity = Math.max(0.5, 1.6 - (T - BREAK) * 0.06);
-      for (let i = 0; i < P; i++) {
-        const v = pv[i]; if (p0[i].dot(A) > 0) v.addScaledVector(A, 1.1 * dt);
-        pp[i * 3] += v.x * dt; pp[i * 3 + 1] += v.y * dt; pp[i * 3 + 2] += v.z * dt;
-      }
-      pg.attributes.position.needsUpdate = true;
-      dustMat.uniforms.uA.value = Math.max(0.35, 0.95 - (T - BREAK) * 0.03);
-    }
+    glowMat.uniforms.uK.value = crack * crack * 0.07;
+    glow.matrix.copy(stretchM(stretch, 1, sm));
+    if (T > BREAK) { const tau = T - BREAK; broke = true; glow.visible = false; eMat.uniforms.uBreak.value = smooth(0, 3.4, tau); earth.visible = tau < 3.5; eMat.uniforms.uTau.value = tau; brk.set(tau, stretch, su.uT.value, pxs); su.uFlash.value = 0; }
   }
 
   function update(dt, t) {
@@ -173,7 +122,7 @@ export function createFinale(renderer) {
     // wide shot from the side, so the sunlit half shows (oceans, clouds, continents) with the night half burning;
     // the camera aims between the planet and the hole so both are in frame
     // framed in the Earth-hole plane: the line from the planet to the hole runs across the screen
-    const wide = A.clone().multiplyScalar(-16 - T * 0.2).addScaledVector(side, -(24 + 2 * Math.sin(T * 0.05))).addScaledVector(up2, 6);   // on the sun's side: a three-quarter-lit Earth, oceans and cloud, the night limb burning
+    const wide = A.clone().multiplyScalar(-16 - T * 0.2 + 12 * smooth(13, 25, T)).addScaledVector(side, -(24 + 2 * Math.sin(T * 0.05) + 26 * smooth(13, 26, T))).addScaledVector(up2, 6);   // on the sun's side: a three-quarter-lit Earth, oceans and cloud, the night limb burning
     const shot1Look = hero0.clone().addScaledVector(horiz, 1).add(new THREE.Vector3(0, Math.tan(Math.asin(A.y) - 0.05), 0));   // the cracking limb along the bottom, the hole high above it
     const camPos = hero0.clone().addScaledVector(horiz, -0.004).add(new THREE.Vector3(0, 0.0015, 0)).lerp(wide, pull);
     camFar.position.copy(camPos);
@@ -181,7 +130,9 @@ export function createFinale(renderer) {
     camFar.up.set(0, 1, 0).lerp(up2, pull).normalize();
     camFar.lookAt(new THREE.Vector3().lerpVectors(shot1Look, wideLook, pull));
     camFar.fov = camNear.fov = lerp(82, 62, pull);
-    glowMat.uniforms.uCam.value.copy(camFar.position); aMat.uniforms.uCam.value.copy(camFar.position);
+    glowMat.uniforms.uCam.value.copy(camFar.position);
+    const ag = 1 - smooth(6, 9.5, T); airS.visible = airB.visible = ag > 0.01; for (const o of [airS, airB]) { const u = o.material.uniforms; u.uC.value.copy(camFar.position).multiplyScalar(1 / RE); u.uV.value = ag; } airS.material.uniforms.uGain.value = 1.1 * ag; airB.material.uniforms.uGain.value = 0.42 * ag;
+    const gf = 1 - smooth(0.004, 0.10, pull); gRoot.visible = gf > 0.01; ground.U.uFade.value = gf; if (gRoot.visible) ground.update(t, hk, 0.02);
     // near layer: the hero, only in the first shot
     hero.root.visible = pull < 0.15;
     if (hero.root.visible) {
@@ -265,7 +216,7 @@ export function createFinale(renderer) {
   function setFov(f) { camFar.fov = camNear.fov = f; }
   function render(w, h) {
     camFar.aspect = camNear.aspect = w / h; camFar.updateProjectionMatrix(); camNear.updateProjectionMatrix();
-    dustMat.uniforms.uScale.value = h / (2 * Math.tan(camFar.fov * Math.PI / 360));
+    brk.U.uPx.value = pxs = h / (2 * Math.tan(camFar.fov * Math.PI / 360));
     const t = performance.now() / 1000;
     if (hero.root.visible || freeOn) post.render(near, camNear, w, h, t, { scene: far, cam: camFar }); else post.render(far, camFar, w, h, t);
   }

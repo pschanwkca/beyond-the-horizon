@@ -38,7 +38,7 @@ void main(){
   col = mix(col, smokeC, smoke * smoothstep(-0.03, 0.15, el) * 0.85);
   // round stars in three sizes of cell, few bright and many faint, each with the colour of its own heat
   vec3 st = vec3(0.0); float px = length(fwidth(d));
-  for (int l = 0; l < 3; l++) { float N = l == 0 ? 40.0 : (l == 1 ? 95.0 : 170.0); vec3 p = d * N, c = floor(p), o = vec3(h13(c), h13(c + 5.1), h13(c + 9.7)) * 0.6 + 0.2; float q = length(p - c - o) / N, m = pow(h13(c + 2.7), l == 0 ? 46.0 : 60.0), rad = max(px * (0.62 + 0.7 * m), 1e-5);
+  for (int l = 0; l < 3; l++) { float N = l == 0 ? 40.0 : (l == 1 ? 95.0 : 170.0); vec3 p = d * N, c = floor(p), o = vec3(h13(c), h13(c + 5.1), h13(c + 9.7)) * 0.6 + 0.2; float q = length(p - c - o) / N, m = pow(h13(c + 2.7), l == 0 ? 46.0 : 60.0), rad = max(px * (0.50 + 0.55 * m), 1e-5);
     st += mix(vec3(1.0, 0.78, 0.58), vec3(0.70, 0.84, 1.0), h13(c + 13.3)) * exp(-q * q / (rad * rad)) * m * (l == 0 ? 3.4 : (l == 1 ? 1.2 : 0.6)); }
   float stars = mix(smoothstep(mix(-0.02, 0.15, air), mix(0.1, 0.6, air), el), 1.0, uSpace) * (1.0 - smoke);
   col += st * stars * mix(1.5, 0.35, air);
@@ -83,7 +83,7 @@ void main(){
   col = mix(col, moonC, disk);
   float bow = 0.04 * sin(clamp(s, 0.0, 1.0) * 3.14159);
   float head = clamp(uProg * 1.6, 0.0, 1.02);
-  float wdt = mix(rm * 0.95, 0.005, smoothstep(0.0, 1.0, s)) * (0.7 + 0.9 * uProg);
+  float wdt = mix(rm * 0.52, 0.004, smoothstep(0.0, 1.0, s)) * (0.7 + 0.9 * uProg);
   float dist = abs(off - bow);
   float clump = fbm3(vec3(s * 36.0 - uT * 0.02, off * 260.0, 7.0));
   float stream = smoothstep(wdt, wdt * 0.2, dist) * smoothstep(-0.03, 0.02, s) * smoothstep(head, head - 0.1, s) * smoothstep(0.02, 0.1, uProg) * smoothstep(rE * 1.35, rE * 2.5, a);   // the stream joins the arch, it does not cross the shadow

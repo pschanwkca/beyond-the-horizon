@@ -37,17 +37,18 @@ export function earthMaterial({ cracks = false } = {}) {
   const t = earthTextures();
   return new THREE.ShaderMaterial({
     uniforms: { uDay: { value: t.day }, uNight: { value: t.night }, uClouds: { value: t.clouds }, uSun: { value: SUN_LOCAL.clone() }, uT: { value: 0 },
-      uCrack: { value: 0 }, uStretch: { value: 0 }, uA: { value: new THREE.Vector3(0, 1, 0) } },
-    vertexShader: `uniform float uStretch; uniform vec3 uA; varying vec2 vUv; varying vec3 vN; varying vec3 vP; varying vec3 vWA;
+      uCrack: { value: 0 }, uStretch: { value: 0 }, uA: { value: new THREE.Vector3(0, 1, 0) }, uBreak: { value: 0 }, uTau: { value: 0 }, uL2: { value: new THREE.Vector3(0, 1, 0) }, uL2C: { value: new THREE.Vector3() }, uHz: { value: new THREE.Vector4(0, 0, 0, 0) } },
+    vertexShader: `uniform float uStretch, uTau; uniform vec3 uA; varying vec2 vUv; varying vec3 vN; varying vec3 vP; varying vec3 vWA; varying float vDc;
       void main(){ vUv = uv; vP = normalize(position);
         vec3 wn = normalize(mat3(modelMatrix) * normal); vN = wn;
         vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz; vec3 c = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz; vec3 r = wp - c;
-        ${cracks ? 'r += uA * dot(r, uA) * uStretch - (r - uA * dot(r, uA)) * uStretch * 0.25;' : ''}
-        vWA = normalize(r);
-        gl_Position = projectionMatrix * viewMatrix * vec4(c + r, 1.0); }`,
-    fragmentShader: `${GLSL_NOISE} uniform sampler2D uDay, uNight, uClouds; uniform vec3 uSun, uA; uniform float uT, uCrack;
+        ${cracks ? 'r += uA * dot(r, uA) * uStretch - (r - uA * dot(r, uA)) * uStretch * 0.25; if (uTau > 0.0) { float a0 = dot(normalize(wp - c), uA) * 6.371; vec3 pe = r - uA * dot(r, uA); r = pe / (1.0 + 0.10 * uTau) + uA * (dot(r, uA) + a0 * 0.42 * uTau + step(0.0, a0) * 0.42 * uTau * uTau * smoothstep(-0.5, 6.4, a0)) + normalize(wp - c) * 0.10 * uTau; }' : ''}
+        vWA = normalize(r); vDc = 0.0;
+        gl_Position = projectionMatrix * viewMatrix * vec4(c + r, 1.0); vDc = length(c + r - cameraPosition); }`,
+    fragmentShader: `${GLSL_NOISE} uniform sampler2D uDay, uNight, uClouds; uniform vec3 uSun, uA; uniform float uT, uCrack, uBreak; uniform vec3 uL2, uL2C; uniform vec4 uHz; varying float vDc;
       varying vec2 vUv; varying vec3 vN; varying vec3 vP; varying vec3 vWA;
       void main(){
+        float bk = 1.0; ${cracks ? 'if (uBreak > 0.0) { bk = fbm3(vP * 7.0) * 0.62 + vn3(vP * 23.0) * 0.38 + 0.12 * vn3(vP * 70.0) - uBreak * 1.05 - 0.02; if (bk < 0.0) discard; }' : ''}
         vec3 N = normalize(vN);
         float l = dot(N, uSun);
         float dayK = smoothstep(-0.08, 0.18, l);
@@ -62,15 +63,15 @@ export function earthMaterial({ cracks = false } = {}) {
         // sunrise/sunset band: the light reddens along the terminator
         col *= mix(vec3(1.0), vec3(1.0, 0.62, 0.42), smoothstep(0.28, 0.0, abs(l)) * dayK * 0.6);
         // night side: half the grids have failed; fires and impact glows everywhere
-        vec3 night = texture2D(uNight, vUv).rgb;
-        float alive = 0.35 + 0.65 * smoothstep(0.42, 0.58, fbm3(vP * 160.0));   // failed grids as soft regions: a hashed 40 km cell would show as a lit tile
-        // up close the map's 20 km pixels would show as tiles: break each into scattered towns and lamps
-        vec3 q = vP * 3200.0; float fq = length(fwidth(q)), detail = 1.0 - smoothstep(0.35, 1.2, fq);
-        vec3 qf = fract(q) - 0.5; float town = step(0.62, h13(floor(q))) * exp(-dot(qf, qf) * 9.0);
-        float lights = night.r * mix(1.0, town * 3.2, detail);
-        col += vec3(1.0, 0.74, 0.42) * lights * alive * (1.0 - dayK) * 1.3 * (1.0 - cl * 0.7);
-        vec3 fp = vP * 900.0; vec3 ff = fract(fp) - 0.5;
-        float fire = step(0.986, h13(floor(fp))) * exp(-dot(ff, ff) * 18.0) * (1.0 - cl) * landK;
+        float nl = pow(texture2D(uNight, vUv).r, 1.9);
+        float alive = smoothstep(0.40, 0.60, fbm3(vP * 160.0));                     // failed grids go out in soft regions
+        float grain = 0.45 + 1.1 * vn3(vP * 2600.0) * vn3(vP * 900.0 + 4.0) * 2.0;    // break the map's pixels into towns
+        col += vec3(1.0, 0.66, 0.34) * nl * grain * alive * (1.0 - dayK) * 0.55 * (1.0 - cl * 0.8);
+        // the Wanderer's own light, low and warm, raking across cloud tops and coasts
+        if (uL2C.x > 0.0) { float l2 = dot(N, uL2), w2 = smoothstep(-0.02, 0.10, l2); float dens = cl; float relief = clamp(1.0 + (texture2D(uClouds, vUv).r - texture2D(uClouds, vUv + vec2(0.0012, 0.0006)).r) * 5.0, 0.3, 2.2);
+          vec3 g2 = mix(vec3(0.010, 0.017, 0.024), day * 0.75 + 0.012, landK); col += uL2C * (g2 * (l2 * 0.9 + 0.16) + vec3(0.80) * dens * relief * (l2 * 0.75 + 0.20)) * w2 * (1.0 - smoke * 0.6); }
+        vec3 fp = vP * 900.0; vec3 ff = fract(fp) - 0.5 - (vec3(h13(floor(fp) + 1.0), h13(floor(fp) + 2.0), h13(floor(fp) + 3.0)) - 0.5) * 0.5;
+        float fire = step(0.986, h13(floor(fp))) * exp(-dot(ff, ff) * 60.0) * (1.0 - cl) * landK;
         col += vec3(1.0, 0.42, 0.1) * fire * mix(0.5, 1.6, 1.0 - dayK);
         ${cracks ? `float r1 = 1.0 - abs(fbm3(vP * 5.0) * 2.0 - 1.0), r2 = 1.0 - abs(fbm3(vP * 13.0 + 7.0) * 2.0 - 1.0);
         float pull = abs(dot(vWA, uA));
@@ -79,6 +80,8 @@ export function earthMaterial({ cracks = false } = {}) {
         col = mix(col, col * 0.4, smoothstep(0.6, 1.0, uCrack) * pull * 0.5);                   // dust thrown up dims the surface
         col += vec3(1.0, 0.32, 0.06) * crack * (0.5 + 1.1 * uCrack);
         col += vec3(0.5, 0.1, 0.02) * uCrack * uCrack * 0.08 * pull;` : ''}
+        ${cracks ? 'if (uBreak > 0.0) { float eg = smoothstep(0.05, 0.0, bk); col = col * (1.0 - 0.8 * eg) + vec3(1.6, 0.55, 0.10) * eg * eg * 1.5; }' : ''}
+        col = mix(col, uHz.rgb, 1.0 - exp(-vDc * uHz.w));
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
