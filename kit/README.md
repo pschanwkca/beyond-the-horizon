@@ -12,7 +12,7 @@
 | `ground.js` | 無縫地面：碎石、裂岩、鵝卵石、山脊、冰、霜、熔岩、沙波。可以攞高度俾角色踩，又可以變貼圖 | `data/tiles/<名>.bin`（每個約 1 MB） |
 | `sound.js` | 腳步（塵、沙、石、冰、濕地、金屬）、呼吸、風、海、雨、裂冰、引擎，同埋循環音樂 | `snd/` |
 
-**點搬：** 保持資料夾位置唔變（`kit/`、`js/motion.js`、`mdl/`、`tex/paris/`、`data/tiles/`、`snd/`）。你嘅頁要有 `three` 嘅 import map。r160 同 r170 都用得。每個檔案頂部有用法。
+**點搬：** 保持資料夾位置唔變（`kit/`、`js/motion.js`、`mdl/`、`tex/paris/`、`data/tiles/`、`snd/`）。你嘅頁要有 `three` 嘅 import map。喺 r160 試過。如果你嘅頁係用 `<script>` 載入 three（`window.THREE`），import map 將 `three` 指去 `./kit/three-global.js`。每個檔案頂部有用法。
 
 ```js
 import { loadHuman } from './kit/human.js';
