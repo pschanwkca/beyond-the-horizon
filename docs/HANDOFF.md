@@ -9,7 +9,7 @@
 | 玩 | https://pschanwkca.github.io/beyond-the-horizon/ |
 | 程式碼 | https://github.com/pschanwkca/beyond-the-horizon （`main`，推上去就自動出街） |
 | 平台 | 瀏覽器。手機打橫、電腦都得。Three.js r160，純 ES modules，冇 build 步驟 |
-| 版本 | v0.21（2026 年 12 月 26 日） |
+| 版本 | v0.22（2026 年 12 月 26 日） |
 | 之後 | 網頁版做到滿意先轉 Unreal Engine。Steam 暫時唔理 |
 
 ## 做呢隻 game 嘅規矩
@@ -21,7 +21,8 @@
 5. **人要似人。** 動作用真人錄低嘅動作做底，腳要踩實地。
 6. **故事同畫面都係原創。** 可以有《星際啟示錄》嘅精神，唔可以抄佢嘅場面、角色、對白、音樂。
 7. **每次更新，GitHub 同 Claude artifact 兩邊一齊更新。**
-8. 同 Jason 講嘢用繁體中文（廣東話口語），短啲，講結果。
+8. **電話一定係打橫玩。** 直揸電話，`index.html` 開頭嗰段 `STAGE` 會自己將成個畫面轉 90 度；新加嘅字、掣、觸控都要用返 `innerWidth／innerHeight` 同 CSS 嘅 vw／vh，唔好自己讀 `screen`。
+9. 同 Jason 講嘢用繁體中文（廣東話口語），短啲，講結果。
 
 ## 故事（有劇透）
 
@@ -50,7 +51,10 @@
 |---|---|
 | `index.html` | 頁、選單、HUD、樣式、章節之間點跳（`openWorlds`、`world`、`heard`、`MASTS`） |
 | `js/game.js` | 序章同第一章嘅主循環、檢查點、暫停、鏡頭、`EYE` 第一人稱 |
-| `js/city.js` `js/paris.js` `js/classic.js` `js/nasa.js` | 地球條街：真實樓面同街道嘢（`paris.js`）、太空衣舖、發射站 |
+| `js/city.js` `js/paris.js` `js/classic.js` | 地球條街：真實樓面同街道嘢（`paris.js`） |
+| `js/rooms.js` | 讀入同畫出「預先計好光」嘅地方（太空衣舖、07 號樓、發射站、海角、熔岩管） |
+| `js/lab.js` `js/site.js` | 07 號樓實驗室；發射站空地、倒數鐘、火、液氧霧、濕地、會塌嘅發射架。`js/nasa.js` 係後備 |
+| `js/lights.js` | 場景可以有三十盞燈，但係每格畫面只揀最緊要嗰幾盞真係計，手機先行得順 |
 | `js/ruin.js` | 樓房損毀、瓦礫、樹、車、馬路 |
 | `js/plss.js` | 主角背囊 |
 | `js/merge.js` | 將唔郁嘅嘢合埋一齊畫，手機先行得順 |
@@ -92,6 +96,16 @@
 - 點由原始數據整出嚟：`tools/jezero.py`。
 - 站嘅地面磨平咗半徑 96 米，嗰度高度 = 0。所有嘢問高度都用 `groundH(x, z)`。
 - 改顏色、石頭、霧：`js/world/sites.js` 嘅 `jezero`。
+
+### 預先計好光嘅地方（`tools/rooms/`）
+
+電影同 The Last of Us 嘅室內靚，係因為光係預先計好：每盞燈、每扇窗嘅光彈完幾次先落到牆度。呢度用返同一個方法。
+
+1. 每個地方一個 Python 檔：`shop.py`、`lab.py`、`yard.py`（空地）、`cape.py`（遠景）、`tube.py`（熔岩管）。用 `kit.py` 嘅 `box`、`bar`、`tube`、`panel` 砌，用 `props.py` 擺 NASA 真模型。
+2. 物料由 `tex.py` 生成（`python3 tex.py <資料夾> [名]`），招牌海報由 `art.py` 畫。
+3. 睇樣：`stage.py` 嘅 `shoot`，用 Blender（`pip install bpy`）影一張。
+4. 計光同打包：`python3 bake.py lab <貼圖資料夾> <game 資料夾> 144 96`。出 `mdl/lab.bin` 同 `tex/rooms/lab_*.jpg`。光分三組（主光、火、閃燈），喺 game 入面可以各自變暗、閃。
+5. `js/rooms.js` 嘅 `createRoom(renderer, root, 'lab')` 擺入場景。牆唔使計任何燈；真燈只照人。
 
 ### 加一個新世界
 

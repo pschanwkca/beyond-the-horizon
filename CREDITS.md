@@ -53,3 +53,9 @@
 - **Human motion** (`mdl/motion.bin`): from the CMU Graphics Lab Motion Capture Database, mocap.cs.cmu.edu, created with funding from NSF EIA-0196217. Free for all uses, including in products that are sold. The motion data itself may not be resold, even converted: keep it inside a game.
 - **Score, sound effects** (`snd/`): original, made from code in `tools/score/`. No recordings or samples from anyone else.
 - **The ship AI's voice** is the speech voice already on the player's device. It is not shipped with the game.
+
+## 太空衣舖同 NASA 發射站 (v0.22)
+
+- **NASA 3D Resources** (public domain; https://github.com/nasa/NASA-3D-Resources): Vehicle Assembly Building, Mobile Launcher, Crawler, Saturn V, Jupiter-C, Agena, Mercury capsule, 34 m Deep Space Network antenna, Space Exploration Vehicle, Orbital Replacement Unit, Crew Lock Bag, Pistol Grip Tool, astronaut glove and helmet. Simplified, re-coloured, agency emblems left out, set in ruins. NASA does not endorse this game.
+- **Shelves, cartons, desk, computer, pallet truck**: from AWS RoboMaker [small-warehouse](https://github.com/aws-robotics/aws-robomaker-small-warehouse-world) and [bookstore](https://github.com/aws-robotics/aws-robomaker-bookstore-world) worlds, MIT-0. Simplified; all print replaced by our own.
+- The buildings, everything else in them, every sign and poster, and all seamless materials are our own (`tools/rooms/`). Light is computed in Blender Cycles. Lettering: Noto Sans CJK, SIL OFL 1.1.

@@ -487,7 +487,7 @@ export function createPlayer(scene, opts = {}) {
   }
   const lerpC = (a, b, k) => a + (b - a) * k;
   return {
-    root, st, update, damage, setSuit, setRocket, setHelmet, setVisorUp, setVisorGlow, shadow, animate, setShield, rig, setCutter,
+    root, st, rocket: rj, update, damage, setSuit, setRocket, setHelmet, setVisorUp, setVisorGlow, shadow, animate, setShield, rig, setCutter,
     heal() { st.healed = true; },
     headPos(v) { return v.set(st.pos.x, st.pos.y + 1.62, st.pos.z); },
     place(p, yaw = 0) { st.pos.copy(p); st.yaw = yaw; st.vy = 0; st.onGround = true; st.knock.set(0, 0, 0); st.fell = false; st.thrown = false; st.stagger = 0; st.getUp = false; st.lastSafe.copy(p); root.position.copy(p); },

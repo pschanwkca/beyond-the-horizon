@@ -11,6 +11,9 @@ import { haveParis, createParis, parisTex } from './paris.js';
 import { mergeStatic } from './merge.js';
 import { roadMaterial, ashy, tornTower, cutAttr, buildRubble, buildTrees, createCars, haveCars, createLift, buildInteriors, ruinDepth } from './ruin.js';
 import { buildNasa } from './nasa.js';
+import { room, createRoom } from './rooms.js';
+import { haveSite, buildSite, gantry } from './site.js';
+import { inLab, labCeiling } from './lab.js';
 import { createPlayer } from './player.js';
 import { bakeSkinned } from './body.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -188,7 +191,7 @@ function dressStreet(PS, { col, R, rr, planters }) {
   for (const [x, z, rz, yaw] of [[26.2, -14.7, 0, 1.57], [32.2, 14.7, 0.32, -1.57], [102.4, 14.8, 0, 1.57], [134.6, -14.7, -0.5, 1.57], [94.2, -14.9, 0.12, -1.57]]) P('sign', x, Y, z, { yaw, rz, s: 1.05 });
 }
 
-export function buildCity(scene) {
+export function buildCity(scene, renderer) {
   const root = new THREE.Group(); scene.add(root);
   const colliders = [], pits = [], updaters = [], fireSpots = [], smokeSpots = [];
   const col = (x0, y0, z0, x1, y1, z1, extra = {}) => { const c = { min: [x0, y0, z0], max: [x1, y1, z1], on: true, ...extra }; colliders.push(c); return c; };
@@ -232,7 +235,8 @@ export function buildCity(scene) {
     const m = new THREE.Mesh(g, mat); m.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2); m.receiveShadow = true; root.add(m); return m;
   };
   const FX0 = 96, FX1 = 99;   // fissure: 3 m wide, right across the corridor
-  ground(-1200, -1200, FX0, 1200, road); ground(FX1, -1200, 1200, 1200, road);
+  const SITE = haveSite();
+  ground(-1200, -1200, FX0, 1200, road); if (SITE) { ground(FX1, -1200, 156, 1200, road); } else ground(FX1, -1200, 1200, 1200, road);
   ground(FX0, 24, FX1, 1200, road); ground(FX0, -1200, FX1, -24, road);
   // lane markings + crossings
   const lineM = new THREE.MeshStandardMaterial({ map: lineTex(), transparent: true, depthWrite: false, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -1 });
@@ -362,10 +366,10 @@ export function buildCity(scene) {
   for (let i = 0; i < 46; i++) {
     const ang = rr(0, Math.PI * 2), dist = rr(240, 720);
     const x = 80 + Math.cos(ang) * dist, z = Math.sin(ang) * dist;
-    if (Math.abs(Math.atan2(z, x - 80)) < 0.22 || Math.hypot(x - 320, z - 42) < 60) continue;   // keep the sky above the boulevard's end clear, and room for the collapsing tower
+    if (Math.abs(Math.atan2(z, x - 80)) < 0.22 || Math.hypot(x - 320, z - 42) < 60 || (SITE && x > 236 && Math.abs(z) < 640)) continue;   // keep the sky above the boulevard's end clear, and room for the collapsing tower
     const w = rr(22, 46), d = rr(22, 46), h = rr(70, 230);
     const m = box(x - w / 2, 0, z - d / 2, x + w / 2, h, z + d / 2, wrapT(towerFacades[i % towerFacades.length]), false, FT);
-    const cut = h * rr(-0.12, 0.42); cutAttr(m.geometry, R() < 0.14 ? 1e4 : cut, R() * 6);
+    const cut = h * rr(-0.12, 0.42); cutAttr(m.geometry, R() < 0.14 ? h * 0.44 : cut, R() * 6);
     if (x > 100 && Math.abs(z) < 420) if (Math.abs(z) > 30) liftFrom.push([x, cut + h / 2 - 12, z, w * 0.55, 14, 3.4]);
     towers.push({ m, x, z, w, d, h });
     if (R() < 0.3) { fireSpots.push([new THREE.Vector3(x - w / 2 - 0.5, h * rr(0.4, 0.85), z), rr(7, 14)]); smokeSpots.push([new THREE.Vector3(x, h, z), 0.8, 50]); }
@@ -373,10 +377,11 @@ export function buildCity(scene) {
     col(x - w / 2, 0, z - d / 2, x + w / 2, h * m.scale.y, z + d / 2, { fly: true });   // only matters in the air
   }
   // the set piece: a tall tower NW of the shop leans and collapses as you run past it
-  const fall = { x: 320, z: 42, h: 150, w: 30 };       // framed in the far end of the street canyon, right of the black hole, so it can be seen going
-  const fallPivot = new THREE.Group(); fallPivot.position.set(fall.x, 0, fall.z - fall.w / 2); root.add(fallPivot);
-  const fallM = new THREE.Mesh(boxUV(new THREE.BoxGeometry(fall.w, fall.h, fall.w), fall.w, fall.h, fall.w, FT), wrapT(towerFacades[0])); cutAttr(fallM.geometry, 58, 2.2); fallM.position.set(0, fall.h / 2, fall.w / 2); fallPivot.add(fallM);
-  fireSpots.push([new THREE.Vector3(fall.x - fall.w / 2 - 0.5, fall.h * 0.55, fall.z), 16]);
+  const fall = SITE ? { x: 330, z: 48, h: 118, w: 14 } : { x: 320, z: 42, h: 150, w: 30 };       // framed in the far end of the street canyon, right of the black hole, so it can be seen going
+  const fallPivot = new THREE.Group(); fallPivot.position.set(fall.x, 0, fall.z - fall.w / 2); fallPivot.userData.live = true; root.add(fallPivot);
+  if (SITE) fallPivot.add(gantry());
+  else { const fallM = new THREE.Mesh(boxUV(new THREE.BoxGeometry(fall.w, fall.h, fall.w), fall.w, fall.h, fall.w, FT), wrapT(towerFacades[0])); cutAttr(fallM.geometry, 58, 2.2); fallM.position.set(0, fall.h / 2, fall.w / 2); fallPivot.add(fallM); }
+  fireSpots.push([new THREE.Vector3(fall.x - fall.w / 2 - 0.5, SITE ? 5 : fall.h * 0.55, fall.z), SITE ? 13 : 16]);
   const collapse = { on: false, t: 0, done: false };
 
   // ---------- cars: a traffic jam, doors flung open, some burning ----------
@@ -503,57 +508,69 @@ export function buildCity(scene) {
   // indoors the burning sky shouldn't tint the white shop pink: the room is lit by its own panels
   white.envMapIntensity = 0.25; tiles.envMapIntensity = 0.45;
   tiles.map.repeat.set(3, 3);
-  // shell
-  box(sx0, 0, sz0, sx0 + 0.5, SH, sz1, white, true); box(sx1 - 0.5, 0, sz0, sx1, SH, sz1, white, true); box(sx0, 0, sz0, sx1, SH, sz0 + 0.5, white, true);
-  if (!PR) { box(sx0, 0, sz1 - 0.5, 45, SH, sz1, white, true); box(53, 0, sz1 - 0.5, sx1, SH, sz1, white, true); }
-  else {      // two display windows: a stone sill, slim dark frames, and the lit shop behind the glass
-    col(sx0, 0, sz1 - 0.5, 45, SH, sz1); col(53, 0, sz1 - 0.5, sx1, SH, sz1); const fm = new THREE.MeshStandardMaterial({ color: 0x1d2023, roughness: 0.45, metalness: 0.7 }), st = new THREE.MeshStandardMaterial({ color: 0xc8c2b8, map: PX.con3, normalMap: PX.con3_n, roughness: 0.85 });
-    for (const [a, b] of [[sx0, 45], [53, sx1]]) { box(a, 0, sz1 - 0.42, b, 0.42, sz1 + 0.02, st, false, 2.4); box(a, 0.42, sz1 - 0.44, b, 0.47, sz1 + 0.08, st, false, 2.4); box(a, 3.5, sz1 - 0.3, b, SH, sz1, white, false); for (let k = 0; k <= 3; k++) { const x = a + 0.05 + (b - a - 0.1) * k / 3; box(x - 0.035, 0.47, sz1 - 0.12, x + 0.035, 3.5, sz1 + 0.04, fm, false); } box(a, 0.47, sz1 - 0.1, b, 0.53, sz1 + 0.03, fm, false); box(a, 2.86, sz1 - 0.1, b, 2.91, sz1 + 0.03, fm, false); }
-    for (const x of [sx0 - 0.45, sx1 - 0.35]) box(x, 0, sz1 - 0.2, x + 0.8, SH, sz1 + 0.12, st, false, 2.4);
+  const SHOP = room('shop') && createRoom(renderer, root, 'shop'), SF = SHOP ? 0.17 : 0;      // built and lit in Blender: tools/rooms/shop.py. Without it the plain room below stands in
+  let shopLights, shopDim = null;
+  if (SHOP) {
+    for (const [x0, z0, x1, z1] of [[sx0, sz0, sx0 + 0.5, sz1], [sx1 - 0.5, sz0, sx1, sz1], [sx0, sz0, sx1, sz0 + 0.5], [sx0, sz1 - 0.5, 45, sz1], [53, sz1 - 0.5, sx1, sz1]]) col(x0, 0, z0, x1, SH, z1);
+    for (const b of SHOP.solid) col(b[0], b[1], b[2], b[3], b[4], b[5]);
+    // for people only: the room already carries its light. The ring over the counter side is on its way out
+    shopLights = [[49, 3.5, -30.4, 0xf2f5ff, 11], [49, 3.3, -23.6, 0xeef3ff, 11], [49, 2.2, -32.6, 0xffcfa4, 4]].map(([x, y, z, c, k]) => { const l = new THREE.PointLight(c, k, 15, 2); l.position.set(x, y, z); l.userData.k = k; root.add(l); return l; });
+    shopDim = SHOP.dim; shopDim.x = 1.3; updaters.push((dt, t) => { const f = Math.sin(t * 23) * Math.sin(t * 3.1) > 0.55 ? 0.08 : Math.sin(t * 61) > 0.93 ? 0.6 : 1; shopDim.y = f; shopLights[1].intensity = 11 * f; });
+  } else {
+    // shell
+    box(sx0, 0, sz0, sx0 + 0.5, SH, sz1, white, true); box(sx1 - 0.5, 0, sz0, sx1, SH, sz1, white, true); box(sx0, 0, sz0, sx1, SH, sz0 + 0.5, white, true);
+    if (!PR) { box(sx0, 0, sz1 - 0.5, 45, SH, sz1, white, true); box(53, 0, sz1 - 0.5, sx1, SH, sz1, white, true); }
+    else {      // two display windows: a stone sill, slim dark frames, and the lit shop behind the glass
+      col(sx0, 0, sz1 - 0.5, 45, SH, sz1); col(53, 0, sz1 - 0.5, sx1, SH, sz1); const fm = new THREE.MeshStandardMaterial({ color: 0x1d2023, roughness: 0.45, metalness: 0.7 }), st = new THREE.MeshStandardMaterial({ color: 0xc8c2b8, map: PX.con3, normalMap: PX.con3_n, roughness: 0.85 });
+      for (const [a, b] of [[sx0, 45], [53, sx1]]) { box(a, 0, sz1 - 0.42, b, 0.42, sz1 + 0.02, st, false, 2.4); box(a, 0.42, sz1 - 0.44, b, 0.47, sz1 + 0.08, st, false, 2.4); box(a, 3.5, sz1 - 0.3, b, SH, sz1, white, false); for (let k = 0; k <= 3; k++) { const x = a + 0.05 + (b - a - 0.1) * k / 3; box(x - 0.035, 0.47, sz1 - 0.12, x + 0.035, 3.5, sz1 + 0.04, fm, false); } box(a, 0.47, sz1 - 0.1, b, 0.53, sz1 + 0.03, fm, false); box(a, 2.86, sz1 - 0.1, b, 2.91, sz1 + 0.03, fm, false); }
+      for (const x of [sx0 - 0.45, sx1 - 0.35]) box(x, 0, sz1 - 0.2, x + 0.8, SH, sz1 + 0.12, st, false, 2.4);
+    }
+    box(45, 3.6, sz1 - 0.5, 53, SH, sz1, white, false);
+    box(sx0, SH - 0.12, sz0, sx1, SH, sz1, white, false);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(sx1 - sx0 - 1, sz1 - sz0 - 1), tiles); floor.rotation.x = -Math.PI / 2; floor.position.set((sx0 + sx1) / 2, 0.02, (sz0 + sz1) / 2); root.add(floor);
+    // accent light strips along the walls + ceiling light panels
+    box(sx0 + 0.5, 3.2, sz0 + 0.5, sx1 - 0.5, 3.28, sz0 + 0.56, trim, false);
+    box(sx0 + 0.5, 3.2, sz0 + 0.5, sx0 + 0.56, 3.28, sz1 - 0.5, trim, false); box(sx1 - 0.56, 3.2, sz0 + 0.5, sx1 - 0.5, 3.28, sz1 - 0.5, trim, false);
+    const panelM = new THREE.MeshBasicMaterial({ color: 0xf2f6ff });
+    const panels = [];
+    for (let x = 43; x < 57; x += 4.5) for (let z = -33; z < -20; z += 5) { const p = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.06, 1.2), panelM.clone()); p.position.set(x + 1.3, SH - 0.16, z + 0.6); root.add(p); panels.push(p); }
+    panels[4].rotation.z = 0.5; panels[4].position.y -= 0.8;     // one fell and hangs by a wire
+    shopLights = [[44.5, -22], [53.5, -22], [49, -31]].map(([x, z]) => { const l = new THREE.PointLight(0xeef3ff, 40, 16, 2); l.position.set(x, SH - 0.5, z); root.add(l); return l; });
+    updaters.push((dt, t) => { shopLights[1].intensity = Math.sin(t * 23) * Math.sin(t * 3.1) > 0.55 ? 3 : 40; panels[4].material.color.setScalar(shopLights[1].intensity > 10 ? 1 : 0.25); });
   }
-  box(45, 3.6, sz1 - 0.5, 53, SH, sz1, white, false);
-  box(sx0, SH - 0.12, sz0, sx1, SH, sz1, white, false);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(sx1 - sx0 - 1, sz1 - sz0 - 1), tiles); floor.rotation.x = -Math.PI / 2; floor.position.set((sx0 + sx1) / 2, 0.02, (sz0 + sz1) / 2); root.add(floor);
-  // accent light strips along the walls + ceiling light panels
-  box(sx0 + 0.5, 3.2, sz0 + 0.5, sx1 - 0.5, 3.28, sz0 + 0.56, trim, false);
-  box(sx0 + 0.5, 3.2, sz0 + 0.5, sx0 + 0.56, 3.28, sz1 - 0.5, trim, false); box(sx1 - 0.56, 3.2, sz0 + 0.5, sx1 - 0.5, 3.28, sz1 - 0.5, trim, false);
-  const panelM = new THREE.MeshBasicMaterial({ color: 0xf2f6ff });
-  const panels = [];
-  for (let x = 43; x < 57; x += 4.5) for (let z = -33; z < -20; z += 5) { const p = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.06, 1.2), panelM.clone()); p.position.set(x + 1.3, SH - 0.16, z + 0.6); root.add(p); panels.push(p); }
-  panels[4].rotation.z = 0.5; panels[4].position.y -= 0.8;     // one fell and hangs by a wire
-  const shopLights = [[44.5, -22], [53.5, -22], [49, -31]].map(([x, z]) => { const l = new THREE.PointLight(0xeef3ff, 40, 16, 2); l.position.set(x, SH - 0.5, z); root.add(l); return l; });
-  updaters.push((dt, t) => { shopLights[1].intensity = Math.sin(t * 23) * Math.sin(t * 3.1) > 0.55 ? 3 : 40; panels[4].material.color.setScalar(shopLights[1].intensity > 10 ? 1 : 0.25); });
   // storefront glass (some panes gone) and the sign
   const glassM = new THREE.MeshStandardMaterial({ color: 0x9fc0d8, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.18, side: THREE.DoubleSide });
-  for (const [x0, x1] of [[40.5, 45], [53, 57.5]]) { const g = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, 3.4), glassM); g.position.set((x0 + x1) / 2, 1.9, sz1 + 0.02); root.add(g); }
+  for (const [x0, x1] of SHOP ? [[40.5, 45]] : [[40.5, 45], [53, 57.5]]) { const g = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, SHOP ? 2.88 : 3.4), glassM); g.position.set((x0 + x1) / 2, SHOP ? 2.07 : 1.9, sz1 + (SHOP ? -0.1 : 0.02)); root.add(g); }
   const shards = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.3, 0.2), new THREE.MeshStandardMaterial({ color: 0x9fb8c8, roughness: 0.05, metalness: 0.9, transparent: true, opacity: 0.5, side: THREE.DoubleSide }), 70);
-  for (let i = 0; i < 70; i++) { p3.set(rr(41, 57), 0.03, rr(-21, -14)); e.set(-Math.PI / 2, 0, rr(0, 6)); q.setFromEuler(e); s3.set(rr(0.4, 1.4), rr(0.4, 1.4), 1); m4.compose(p3, q, s3); shards.setMatrixAt(i, m4); }
+  for (let i = 0; i < 70; i++) { p3.set(rr(41, 57), 0.03, rr(-21, -14)); p3.y = SF + (p3.z > -18.6 && SF ? 0.0 : 0) + 0.012; e.set(-Math.PI / 2, 0, rr(0, 6)); q.setFromEuler(e); s3.set(rr(0.4, 1.4), rr(0.4, 1.4), 1); m4.compose(p3, q, s3); shards.setMatrixAt(i, m4); }
   root.add(shards);
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(14, 2.6), new THREE.MeshBasicMaterial({ map: signTex([['星環太空衣', 118, 100, '#eef6ff', 400], ['STELLAR SUITS', 42, 196, '#8ec9ff', 300]], { bg: null, glow: true }), transparent: true, toneMapped: false }));
   sign.position.set(49, 4.5, sz1 + 0.35); root.add(sign);
   const signBack = box(42, 3.4, sz1 + 0.05, 56, 5.6, sz1 + 0.3, new THREE.MeshStandardMaterial({ color: 0x0a0d12, roughness: 0.4, metalness: 0.5 }), false);
   const decal = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.1), new THREE.MeshBasicMaterial({ map: signTex([['EVA-9 新款到貨', 92, 90, '#ffc27a', 500], ['撤離季　全場免費', 64, 186, '#ffffff', 300]], { bg: null, w: 1024, h: 280 }), transparent: true, toneMapped: false }));
   decal.position.set(42.8, 2.6, sz1 + 0.04); root.add(decal);
-  // posters on the back wall
-  [['EVA-9', '去火星，著得舒服啲', '#c6702e'], ['ORBIT 3', '輕過羽毛嘅頭盔', '#3a7cc0'], ['STELLAR', '公元 3385 年夏季系列', '#8a5ac8']].forEach(([a, b, c], i) => {
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 3.6), new THREE.MeshBasicMaterial({ map: posterTex(a, b, c), toneMapped: false })); p.position.set(43.5 + i * 5.5, 2.3, sz0 + 0.52); root.add(p);
-  });
-  // helmet wall: shelves with helmets on both side walls
-  const helmM = new THREE.MeshStandardMaterial({ color: 0xd8dce2, roughness: 0.3, metalness: 0.05 });
-  const visorM = new THREE.MeshStandardMaterial({ color: 0xd9b072, roughness: 0.08, metalness: 0.95, envMapIntensity: 1.4 });
-  const ringM = new THREE.MeshStandardMaterial({ color: 0x5a5e66, roughness: 0.4, metalness: 0.7 });
-  const helmGeo = mergeGeometries([new THREE.SphereGeometry(0.19, 28, 20).toNonIndexed()]), visGeo = new THREE.SphereGeometry(0.193, 28, 16, Math.PI * 0.08, Math.PI * 0.84, Math.PI * 0.28, Math.PI * 0.38);
-  const neckGeo = new THREE.TorusGeometry(0.13, 0.035, 10, 28).rotateX(Math.PI / 2).translate(0, -0.17, 0);
-  const helmet = (x, y, z, yaw, tilt = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.set(tilt, yaw, 0); root.add(g);
-    for (const [geo, m] of [[helmGeo, helmM], [visGeo, visorM], [neckGeo, ringM]]) { const o = new THREE.Mesh(geo, m); o.castShadow = true; g.add(o); } return g; };
-  for (const xw of [sx0 + 0.9, sx1 - 0.9]) for (let lvl = 0; lvl < 3; lvl++) {
-    box(xw - 0.4, 0.9 + lvl * 0.9, -34, xw + 0.4, 0.96 + lvl * 0.9, -27, white, false);
-    for (let k = 0; k < 5; k++) { if (R() < 0.2) continue; helmet(xw, 1.17 + lvl * 0.9 + 0.04, -33.4 + k * 1.4, (xw < 49 ? Math.PI / 2 : -Math.PI / 2) + rr(-0.25, 0.25)); }
+  if (!SHOP) {
+    // posters on the back wall
+    [['EVA-9', '去火星，著得舒服啲', '#c6702e'], ['ORBIT 3', '輕過羽毛嘅頭盔', '#3a7cc0'], ['STELLAR', '公元 3385 年夏季系列', '#8a5ac8']].forEach(([a, b, c], i) => {
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 3.6), new THREE.MeshBasicMaterial({ map: posterTex(a, b, c), toneMapped: false })); p.position.set(43.5 + i * 5.5, 2.3, sz0 + 0.52); root.add(p);
+    });
+    // helmet wall: shelves with helmets on both side walls
+    const helmM = new THREE.MeshStandardMaterial({ color: 0xd8dce2, roughness: 0.3, metalness: 0.05 });
+    const visorM = new THREE.MeshStandardMaterial({ color: 0xd9b072, roughness: 0.08, metalness: 0.95, envMapIntensity: 1.4 });
+    const ringM = new THREE.MeshStandardMaterial({ color: 0x5a5e66, roughness: 0.4, metalness: 0.7 });
+    const helmGeo = mergeGeometries([new THREE.SphereGeometry(0.19, 28, 20).toNonIndexed()]), visGeo = new THREE.SphereGeometry(0.193, 28, 16, Math.PI * 0.08, Math.PI * 0.84, Math.PI * 0.28, Math.PI * 0.38);
+    const neckGeo = new THREE.TorusGeometry(0.13, 0.035, 10, 28).rotateX(Math.PI / 2).translate(0, -0.17, 0);
+    const helmet = (x, y, z, yaw, tilt = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.set(tilt, yaw, 0); root.add(g);
+      for (const [geo, m] of [[helmGeo, helmM], [visGeo, visorM], [neckGeo, ringM]]) { const o = new THREE.Mesh(geo, m); o.castShadow = true; g.add(o); } return g; };
+    for (const xw of [sx0 + 0.9, sx1 - 0.9]) for (let lvl = 0; lvl < 3; lvl++) {
+      box(xw - 0.4, 0.9 + lvl * 0.9, -34, xw + 0.4, 0.96 + lvl * 0.9, -27, white, false);
+      for (let k = 0; k < 5; k++) { if (R() < 0.2) continue; helmet(xw, 1.17 + lvl * 0.9 + 0.04, -33.4 + k * 1.4, (xw < 49 ? Math.PI / 2 : -Math.PI / 2) + rr(-0.25, 0.25)); }
+    }
+    [[44, -24, 0.4], [45.2, -23.4, 2.1], [52.5, -20.5, 4.0]].forEach(([x, z, a]) => helmet(x, 0.17, z, a, 1.2));     // knocked off the shelves
+    // counter with a till screen
+    box(50.5, 0, -24, 55.5, 1.05, -23, white, true); box(50.4, 1.05, -24.1, 55.6, 1.12, -22.9, new THREE.MeshStandardMaterial({ color: 0x20242a, roughness: 0.3, metalness: 0.5 }), false);
+    const till = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.38), new THREE.MeshBasicMaterial({ color: 0x5aa8ff })); till.position.set(53, 1.42, -23.45); till.rotation.x = -0.3; root.add(till);
   }
-  [[44, -24, 0.4], [45.2, -23.4, 2.1], [52.5, -20.5, 4.0]].forEach(([x, z, a]) => helmet(x, 0.17, z, a, 1.2));     // knocked off the shelves
-  // counter with a till screen
-  box(50.5, 0, -24, 55.5, 1.05, -23, white, true); box(50.4, 1.05, -24.1, 55.6, 1.12, -22.9, new THREE.MeshStandardMaterial({ color: 0x20242a, roughness: 0.3, metalness: 0.5 }), false);
-  const till = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.38), new THREE.MeshBasicMaterial({ color: 0x5aa8ff })); till.position.set(53, 1.42, -23.45); till.rotation.x = -0.3; root.add(till);
   // display suits: on podiums with spot lights; any of them can be taken
   const suitW = new THREE.MeshStandardMaterial({ color: 0xd2d6dc, roughness: 0.55 });
   const orange = new THREE.MeshStandardMaterial({ color: 0xc6702e, roughness: 0.5 });
@@ -577,19 +594,19 @@ export function buildCity(scene) {
   })();
   function suit(x, z, yaw, podium = true) {
     const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = yaw; root.add(g);
-    if (podium) { const pd = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.68, 0.3, 24), white); pd.position.y = 0.15; g.add(pd); const ring = new THREE.Mesh(new THREE.TorusGeometry(0.64, 0.025, 6, 32), trim); ring.rotation.x = Math.PI / 2; ring.position.y = 0.3; g.add(ring);
+    if (podium && !SHOP) { const pd = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.68, 0.3, 24), white); pd.position.y = 0.15; g.add(pd); const ring = new THREE.Mesh(new THREE.TorusGeometry(0.64, 0.025, 6, 32), trim); ring.rotation.x = Math.PI / 2; ring.position.y = 0.3; g.add(ring);
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.9, 8), new THREE.MeshStandardMaterial({ color: 0x9aa0a8, metalness: 0.8, roughness: 0.3 })); post.position.set(0, 0.75, -0.18); g.add(post); }
-    const body = new THREE.Group(); body.position.y = podium ? 0.3 : 0; body.rotation.y = 0; g.add(body);    // face the shop floor
+    const body = new THREE.Group(); body.position.y = podium ? (SHOP ? 0.43 : 0.3) : 0; body.rotation.y = 0; g.add(body);    // face the shop floor
     for (const [geo, mat] of suitBake) { const m = new THREE.Mesh(geo, mat); m.castShadow = true; body.add(m); }
     col(x - 0.6, 0, z - 0.6, x + 0.6, 2.2, z + 0.6);
     suits.push(g); return g;
   }
   suit(44, -33.2, 0); suit(49, -33.2, 0); suit(54, -33.2, 0); suit(44.5, -27.5, 0.6); suit(53.5, -27.8, -0.6);
-  const knocked = suit(47, -21.5, 0, false); knocked.rotation.z = Math.PI / 2; knocked.position.y = 0.3; colliders.pop(); suits.pop();
-  suits.forEach((g) => { const sp = new THREE.SpotLight(0xffffff, 70, 7, 0.45, 0.6, 2); sp.position.set(g.position.x, SH - 0.3, g.position.z + 0.6); sp.target.position.copy(g.position); root.add(sp, sp.target); });
+  const knocked = suit(47, -21.5, 0, false); knocked.rotation.z = Math.PI / 2; knocked.position.y = 0.3 + SF; colliders.pop(); suits.pop();
+  suits.forEach((g) => { const sp = new THREE.SpotLight(0xffffff, SHOP ? 24 : 70, 7, 0.45, 0.6, 2); sp.position.set(g.position.x, SH - 0.3, g.position.z + 0.6); sp.target.position.copy(g.position); root.add(sp, sp.target); });
 
   // ---------- NASA east-coast launch site and the RJ-7 lab ----------
-  const { rocketProp } = buildNasa(root, { col, fireSpots, smokeSpots, updaters, signTex, burnt, metal });
+  const NS = SITE ? buildSite(root, renderer, { col, fireSpots, smokeSpots, updaters }) : buildNasa(root, { col, fireSpots, smokeSpots, updaters, signTex, burnt, metal }), { rocketProp } = NS;
 
   // ---------- evacuation launches in the distance (the last ships leaving) ----------
   const launches = [{ t0: 6, x: 520, z: 420 }, { t0: 32, x: 640, z: -380 }].map((L) => {
@@ -610,7 +627,7 @@ export function buildCity(scene) {
   const shadowFollow = (p) => { const on = Math.abs(p.x - 49) < 30; if (on !== suitsOn) { suitsOn = on; for (const g of suits) for (const c of g.children) { c.visible = on; c.traverse((o) => { if (o.isMesh) o.castShadow = false; }); } } glow.target.position.set(Math.round(p.x), 0, Math.round(p.z)); glow.position.copy(glow.target.position).addScaledVector(BH_DIR, 200); };
   // under a roof the open-sky ambient goes: ease the hemisphere light down inside the lab (the eye adjusts over a second)
   let indoorK = 0; const HEMI0 = 1.75;
-  const indoor = (p, dt) => { const inLab = p.x > 200.5 && p.x < 231.5 && p.z > -14.5 && p.z < 14.5; indoorK += ((inLab ? 1 : 0) - indoorK) * Math.min(1, dt * 1.5); hemi.intensity = HEMI0 * (1 - 0.62 * indoorK); };
+  const indoor = (p, dt) => { const inside = SITE ? inLab(p.x, p.z, 0.5) : p.x > 200.5 && p.x < 231.5 && p.z > -14.5 && p.z < 14.5; if (SITE) { NS.near(p.x, p.z); if (!collapse.on && p.x > 128) { collapse.on = collapse.done = true; fallPivot.rotation.x = 1.43; } } indoorK += ((inside ? 1 : 0) - indoorK) * Math.min(1, dt * 1.5); hemi.intensity = HEMI0 * (1 - 0.62 * indoorK); };
 
   // ---------- sky ----------
   const sky = createDoomSky(1500); scene.add(sky); const skyMat = sky.material;
@@ -629,7 +646,7 @@ export function buildCity(scene) {
   // floor height under a point (stand on low rubble, cars, the pedestal; pits drop away)
   function floorAt(x, z, y, r = 0.3) {
     for (const p of pits) if (x > p.x0 + r * 0.5 && x < p.x1 - r * 0.5 && z > p.z0 && z < p.z1) return -60;
-    const az = Math.abs(z); let f = x > -30 && x < 160 && az > 14 && az < 18.6 ? 0.165 : 0;      // up on the pavement
+    const az = Math.abs(z); let f = (x > -30 && x < 160 && az > 14 && az < 18.6) || (SF && x > sx0 && x < sx1 && z > sz0 && z < -18) ? 0.165 : 0;      // up on the pavement, and in the shop
     for (const c of colliders) {
       if (!c.on || c.invisible || c.max[1] > y + 0.5) continue;
       if (x > c.min[0] - r * 0.4 && x < c.max[0] + r * 0.4 && z > c.min[2] - r * 0.4 && z < c.max[2] + r * 0.4) f = Math.max(f, c.max[1]);
@@ -637,8 +654,9 @@ export function buildCity(scene) {
     return f;
   }
   function ceilingAt(x, z) {
-    if (x > sx0 && x < sx1 && z > sz0 && z < sz1 - 0.3) return SH - 0.3;
-    if (x > 200 && x < 232 && z > -15 && z < 15) return (x > 210 && x < 222 && z > -6 && z < 6) ? 400 : 12 - 0.3;   // the lab ceiling, open under the hole
+    if (x > sx0 && x < sx1 && z > sz0 && z < sz1 - 0.3) return SHOP ? 4.1 : SH - 0.3;
+    if (SITE && inLab(x, z)) return labCeiling(x, z);
+    if (!SITE && x > 200 && x < 232 && z > -15 && z < 15) return (x > 210 && x < 222 && z > -6 && z < 6) ? 400 : 12 - 0.3;   // the lab ceiling, open under the hole
     return 400;
   }
   const inShop = (x, z) => x > sx0 && x < sx1 && z > sz0 && z < sz1 - 0.2;
@@ -649,18 +667,19 @@ export function buildCity(scene) {
     // nearest display suit within reach (any of them can be taken)
     suitNear(p, reach = 2.1) { let best = null, bd = reach; for (const g of suits) { if (!g.visible) continue; const d = Math.hypot(g.position.x - p.x, g.position.z - p.z); if (d < bd) { bd = d; best = g; } } return best; },
     startCollapse() { if (!collapse.on) { collapse.on = true; collapse.t = 0; } },
-    get collapsing() { return collapse.on && !collapse.done; },
+    get collapsing() { return collapse.on && !collapse.done; }, site: SITE,
     update(dt, t, prog, secsLeft, smoke) {
       skyMat.uniforms.uT.value = t; skyMat.uniforms.uProg.value = prog;
       paintBillboard(secsLeft);
-      for (const u of updaters) u(dt, t);
+      for (const u of updaters) u(dt, t, secsLeft);
       // the tower: leans slowly, then goes, sinking into its own dust
       if (collapse.on && !collapse.done) {
         collapse.t += dt; const k = collapse.t;
+        if (SITE) { fallPivot.rotation.x = 1.43 * Math.min(1, Math.pow(k / 9.5, 3.4)); if (smoke && k > 8.8 && k < 12.5 && Math.random() < dt * 40) smoke.puff(new THREE.Vector3(fall.x + (Math.random() - 0.5) * 34, 2 + Math.random() * 8, fall.z + Math.random() * 120), 44, 5, 12); if (k > 14) collapse.done = true; } else {
         fallPivot.rotation.x = 0.55 * Math.pow(Math.min(1, k / 11), 2.2);
         fallPivot.position.y = -Math.max(0, k - 4) * 9;
-        if (smoke && Math.random() < dt * 14) smoke.puff(new THREE.Vector3(fall.x + (Math.random() - 0.5) * 60, Math.random() * 20, fall.z + (Math.random() - 0.5) * 40), 60, 6, 16);
-        if (k > 14) { collapse.done = true; fallPivot.visible = false; }
+        if (smoke && Math.random() < dt * 14) smoke.puff(new THREE.Vector3(fall.x + (Math.random() - 0.5) * 60, Math.random() * 20, fall.z + (Math.random() - 0.5) * 40), 60, 6, 16); }
+        if (k > 14 && !SITE) { collapse.done = true; fallPivot.visible = false; }
       }
       // evacuation launches: a bright point climbing on a bending column of smoke
       for (const L of launches) {

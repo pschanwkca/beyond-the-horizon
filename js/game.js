@@ -5,6 +5,8 @@
 import { loadBodies } from './body.js';
 import { loadCars } from './ruin.js';
 import { loadParis } from './paris.js';
+import { loadRoom } from './rooms.js';
+import { poolLights } from './lights.js';
 import { createPost } from './post.js';
 import * as THREE from 'three';
 import { clamp, lerp, smooth, damp, dampAngle } from './util.js';
@@ -25,7 +27,7 @@ import { createShip } from './ship.js';
 import { createVoyage } from './voyage.js';
 import { createMars, groundH } from './mars.js';
 import { prepareJezero, jezero } from './jezero.js';
-await Promise.all([loadBodies().catch((e) => console.warn('bodies', e)), loadCars().catch((e) => console.warn('cars', e)), loadParis().catch((e) => console.warn('street', e))]);   // if they cannot load, the simple figures stand in
+await Promise.all([loadBodies().catch((e) => console.warn('bodies', e)), loadCars().catch((e) => console.warn('cars', e)), loadParis().catch((e) => console.warn('street', e)), ...['shop', 'lab', 'yard', 'cape'].map((n) => loadRoom(n).catch((e) => console.warn('room', n, e)))]);   // if they cannot load, the simple figures stand in
 // // suits, faces and clothes, before anything that wears them is built
 
 const $ = (id) => document.getElementById(id);
@@ -65,7 +67,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0x574a44, 0.0060);   // smoke lit by fires: far things fade to a warm haze
   const camera = new THREE.PerspectiveCamera(62, 1, 0.08, 3000);
-  const city = buildCity(scene);
+  const city = buildCity(scene, renderer);
   // reflections of a burning dawn: smoke-dark overhead, fire-orange round the horizon, the black hole's disc low in the sky
   scene.environment = makeEnv(renderer, { zenith: 0x4a4a50, horizon: 0xb87a50, ground: 0x2c2622, sun: BH_DIR, sunColor: 0xffd0a0, sunK: 0.35, band: 0.35, gain: 0.65 });
   const sparks = makeSparks(scene), fires = makeFires(scene), smoke = makeSmoke(scene), ash = makeAsh(scene);
@@ -83,7 +85,8 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
   }
   const player = createPlayer(scene);
   const meteors = createMeteors(scene, { sparks, fires, smoke, floorAt: city.floorAt });
-  const fill = new THREE.PointLight(0xd8c8c0, 10, 12, 2); scene.add(fill);
+  const fill = new THREE.PointLight(0xd8c8c0, 10, 12, 2); fill.userData.keep = true; scene.add(fill);
+  const PL = poolLights(scene, { points: 5, spots: 2 });
 
   const fl = new FreeFlight();
   const S = createSkyScene(renderer);
@@ -446,10 +449,10 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
         ui.say('萊拉', '哥，你仲喺地球？最後幾班撤離船都走得七七八八……', 4.2, meta);
         ui.say('萊拉', 'NASA 東岸發射站仲有部 RJ-7。你當年試飛過，你識用。快啲走！我喺火星等你。', 6, meta);
       }
-      if (p.x > 62 && once('tower')) { city.startCollapse(); setTimeout(() => ui.say('維加', '……嗰棟大廈塌緊！', 2.5), 1500); camShake(0.6); }
+      if (p.x > 62 && once('tower')) { city.startCollapse(); setTimeout(() => ui.say('維加', city.site ? '……發射架塌緊！' : '……嗰棟大廈塌緊！', 2.5), 1500); camShake(0.6); }
       if (p.x > 80 && once('fissure')) { ui.say('六分儀', '前面條路裂開咗，下面係岩漿。助跑，跳過去。', 4); ui.hint(T ? '推盡搖桿助跑，再撳「跳」' : '按住 R 助跑，再撳空白鍵跳', 6); }
       if (p.x > 154 && once('gate')) { ui.say('六分儀', 'RJ-7 實驗室喺入面，屋頂俾隕石撞穿咗。', 3.5); ui.obj('入實驗室拎 RJ-7 火箭背包'); }
-      if (p.x > 201 && p.x < 231 && Math.abs(p.z) < 15) { G.step = 'rocket'; ui.obj('行近台上嘅 RJ-7，背上佢'); }
+      if (p.x > 201 && p.x < 235 && Math.abs(p.z) < 15) { G.step = 'rocket'; ui.obj('行近台上嘅 RJ-7，背上佢'); }
     }
     const gs = gScaleAt(G.timeLeft);
     if (gs < 0.62 && player.st.hasSuit && once('tide1')) ui.say('六分儀', `重力得返 ${gs.toFixed(2)} g。流浪者嘅潮汐力扯緊成個地球，你會跳得高啲。`, 5);
@@ -734,7 +737,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
         const pit = city.pits[0]; player.place(pit.safe, Math.PI / 2); ui.hint('跌咗落裂縫。助跑再跳！', 4);
       }
       walkStory(dt);
-      const pp = player.st.pos, inLab = pp.x > 199 && pp.x < 233 && Math.abs(pp.z) < 16;
+      const pp = player.st.pos, inLab = pp.x > 199 && pp.x < 237 && Math.abs(pp.z) < 16;
       const indoor = city.ceilingAt(pp.x, pp.z) < 20 || inLab || city.inShop(pp.x, pp.z);
       const aim = out.copy(player.st.pos).addScaledVector(player.st.vel, 1.6);
       meteors.update(dt, G.t, { intensity: 0.4 + 0.6 * (1 - G.timeLeft / TOTAL), aim, allowThreats: G.step !== 'wake' && !indoor && !G.dead && G.step !== 'shop', camPos: player.st.pos, skyRate: 9 + 8 * prog });
@@ -749,7 +752,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
       if (Math.random() < dt * prog * 0.5) camShake(0.15 + prog * 0.3);    // quakes as the crust is stressed
       if (player.st.dead && !G.dead) fail('hp');
       if (G.timeLeft <= 0 && !G.dead) fail('earth');
-      drawCity(indoor);
+      PL.update(player.st.pos, camera, dt); drawCity(indoor);
     } else if (G.mode === 'fly') {
       // ---- flying over the city ----
       const boost = flyControls(dt);
@@ -770,7 +773,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
       scene.fog.density = lerp(lerp(0.0062, 0.0024, smooth(12, 160, fl.h)), 0.03, smooth(320, CITY_DOWN, fl.h));
       G.dust = smooth(330, CITY_DOWN, fl.h);
       pivot.set(fl.pos.x, fl.pos.y + 1, fl.pos.z); ray.copy(camOff).normalize();
-      placeCamera(pivot, ray, camOff.length(), fl.h < 10.5);
+      placeCamera(pivot, ray, camOff.length(), fl.h < 12.5); PL.update(fl.pos, camera, dt);
       camera.fov = G.fov; camera.updateProjectionMatrix(); eyes(camera, scene, player, ray, dt, { ahead: 0.24, allow: !G.dead });
       const air = meteors.air.map((m) => ({ p: m.head.position, tc: Math.max(0, m.lead - m.t) })).filter((x) => x.tc > 0 && x.tc < 2.6).sort((a, b) => a.tc - b.tc);
       markers(camera, air);

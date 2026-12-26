@@ -4,11 +4,11 @@ A physics-based, half sci-fi space exploration game that runs in the browser (Th
 
 **Play:** https://pschanwkca.github.io/beyond-the-horizon/
 
-## What's in it (v0.21)
+## What's in it (v0.22)
 
 **The story**
 
-1. **Prologue, Earth, 3385.** A ruined masonry street under meteor fire, the spacesuit shop, the NASA lab, the RJ-7 rocket pack. Free flight over the burning coast and up through the clouds to 100 km, then Earth is drawn out into a stream toward the hole.
+1. **Prologue, Earth, 3385.** A ruined masonry street under meteor fire, the spacesuit shop, NASA's east-coast launch site with its rocket garden and countdown clock, the hangar where the RJ-7 rocket pack hangs under a hole in the roof. Free flight over the burning coast and up through the clouds to 100 km, then Earth is drawn out into a stream toward the hole.
 2. **Chapter 1, Mars.** The Morning Star's bridge, a weightless flip at the midpoint, orbit, then one unbroken shot from 400 km up, through a sheath of plasma, down along the dry river to Lyra's station on the measured floor of Jezero crater, where Perseverance landed. A reunion cut like a film, then on foot across the plain and into a lava tube. What lives there is met, not hunted: stand still, let it look at you, knock the rhythm back.
 3. **Chapter 2, eight relay masts.** Lyra left one on each of eight worlds. Fall from space to the ground on every one of them, walk, listen, find out who is answering.
 4. **Epilogue, home.** The Earth that is gone, one morning, from first light to sunrise.
@@ -36,7 +36,7 @@ A physics-based, half sci-fi space exploration game that runs in the browser (Th
 - **Down to Earth:** fly low over Lower Manhattan (773 real buildings), San Francisco and Mount Fuji, each at three stages of the end.
 - **Along the horizon:** a flight through the disc of the hole at the galaxy's centre, with two clocks that drift apart by the real formula.
 
-Desktop: WASD, mouse, Space, Shift, E, B for first person. Phones get on-screen controls; landscape is best.
+Desktop: WASD, mouse, Space, Shift, E, B for first person. Phones get on-screen controls and always play in landscape: held upright, the picture turns itself.
 
 ## Running it locally
 
@@ -54,7 +54,10 @@ Three.js r160 loads from jsDelivr through the import map in `index.html`.
 |---|---|
 | `index.html` | Page, HUD, styles, import map |
 | `js/game.js` | Game flow, prologue, checkpoints, HUD |
-| `js/city.js`, `js/classic.js`, `js/nasa.js` | Earth street, shop, launch site |
+| `js/city.js`, `js/classic.js` | Earth street |
+| `js/rooms.js`, `js/lab.js`, `js/site.js` | Places built and lit offline: the shop, building 07, the launch site and the cape behind it (`js/nasa.js` is the plain fallback) |
+| `js/lights.js` | Many lamps, few real lights: the ones that matter most follow you |
+| `tools/rooms/` | The places themselves, in Python: geometry, materials, signs, and the Blender Cycles bake |
 | `js/flight.js`, `js/meteors.js`, `js/finale.js` | Ascent, meteors, Earth's destruction |
 | `js/ship.js`, `js/voyage.js` | The Morning Star and the trip to Mars |
 | `js/mars.js`, `js/explore.js`, `js/cave.js` | Chapter 1: the fall from orbit, landing, the reunion, the station, the lava tube |
