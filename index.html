@@ -139,6 +139,7 @@ body.v-observe #scrim{opacity:.85}
   .cn{font-size:clamp(40px,13vw,64px)}
   .line{margin-bottom:28px}
   #clocks{right:auto;left:calc(var(--sl) + 7vw);text-align:left}
+  #clocks::before{right:auto;left:-7vw;background:radial-gradient(ellipse 100% 100% at 0 0,rgba(4,6,9,.6),rgba(4,6,9,.3) 45%,transparent 75%)}
   .clk{justify-content:flex-start;flex-direction:row-reverse}
   #readout{left:7vw;right:7vw;bottom:calc(var(--sb) + 4vh)}
   #dial{right:calc(var(--sr) + 12px);top:38%;height:34vh}
@@ -473,6 +474,31 @@ body.touch .keys{display:none}
 }
 @keyframes fadeAway{to{opacity:0}}
 
+/* ---------- 真實太陽系 ---------- */
+body.solsys #scrim,body.solsys #clocks{display:none}
+#sol{position:fixed;inset:0;z-index:6;touch-action:none;text-shadow:0 0 12px rgba(0,0,0,.8),0 1px 2px rgba(0,0,0,.7)}
+#sol::before{content:'';position:absolute;left:0;right:0;bottom:0;height:190px;background:linear-gradient(0deg,rgba(0,0,0,.55),transparent);pointer-events:none}
+#soTop{position:absolute;left:calc(var(--sl) + 22px);top:calc(var(--st) + 16px);pointer-events:none}#soName{font-size:23px;font-weight:500;line-height:1.3}#soAlt{font-size:14px;margin-top:2px}#soTask{font-size:13px;margin-top:10px;color:#bfe3ff;min-height:18px}
+#soMenu{position:absolute;right:calc(var(--sr) + 14px);top:calc(var(--st) + 10px);width:44px;height:44px}#soMenu::before,#soMenu::after{content:'';position:absolute;top:14px;width:2px;height:16px;background:#fff}#soMenu::before{left:17px}#soMenu::after{left:25px}
+#soBot{position:absolute;left:calc(var(--sl) + 22px);right:calc(var(--sr) + 22px);bottom:calc(var(--sb) + 18px);display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+#soInfo{font-size:13px;line-height:1.7;pointer-events:none}#soV{display:block;font-size:19px;font-weight:500}#soBtns{display:flex;gap:10px}
+#soBtns button,#soLand{min-height:44px;padding:0 17px;border:1px solid rgba(255,255,255,.5);border-radius:22px;background:rgba(0,0,0,.42);font-size:15px;text-shadow:none}#soBtns button[aria-expanded=true]{background:#edebe6;color:#000}
+#soLand{position:absolute;left:50%;bottom:calc(var(--sb) + 92px);transform:translateX(-50%);background:#edebe6;color:#000;border:0;font-weight:500}
+#soSay{position:absolute;left:50%;top:21%;transform:translateX(-50%);width:min(560px,82vw);text-align:center;opacity:0;transition:opacity .7s;pointer-events:none}#soSay.on{opacity:1}#soSay::before{content:'';position:absolute;inset:-22px -50px;z-index:-1;background:radial-gradient(closest-side,rgba(0,0,0,.45),rgba(0,0,0,.25) 50%,transparent)}#soSay p{margin:0;font-size:clamp(17px,2vw,22px);font-weight:500;line-height:1.6;text-wrap:balance}
+#soNew{position:absolute;left:50%;top:calc(var(--st) + 20px);transform:translate(-50%,-8px);padding:9px 18px;border-radius:20px;background:rgba(237,235,230,.94);color:#000;font-size:14px;font-weight:500;text-shadow:none;opacity:0;transition:opacity .4s,transform .4s;pointer-events:none;white-space:nowrap}#soNew.on{opacity:1;transform:translate(-50%,0)}
+#soLab{position:absolute;inset:0;overflow:hidden;pointer-events:none}#soLab button{position:absolute;left:0;top:0;font-size:12.5px;padding:0 10px 0 2px;line-height:18px;opacity:.9;pointer-events:auto}
+#soStick{display:none;position:absolute;width:104px;height:104px;margin:-52px;border:1px solid rgba(255,255,255,.35);border-radius:50%;pointer-events:none}#soStick.on{display:block}#soKnob{position:absolute;left:32px;top:32px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.35)}
+#soBoost{display:none;position:absolute;right:calc(var(--sr) + 24px);bottom:calc(var(--sb) + 98px);width:78px;height:78px;border-radius:50%;border:1px solid rgba(255,255,255,.6);background:rgba(0,0,0,.28);font-size:18px}#soBoost:active{background:rgba(110,160,255,.45)}.touch #soBoost{display:block}
+#soSheet{position:absolute;right:0;top:0;bottom:0;width:min(420px,100vw);background:rgba(8,9,11,.93);transform:translateX(102%);visibility:hidden;transition:transform .35s cubic-bezier(.2,.7,.2,1),visibility .35s;display:flex;flex-direction:column;text-shadow:none;z-index:2;padding:calc(var(--st) + 16px) calc(var(--sr) + 24px) 0 24px}#soSheet.on{transform:none;visibility:visible}
+#soSheet header{display:flex;justify-content:space-between;align-items:center;padding-bottom:12px}#soHead{margin:0;font-size:22px;font-weight:500}#soX{min-width:44px;min-height:44px;font-size:15px;text-align:right}
+#soBody{overflow:auto;flex:1;padding-bottom:calc(var(--sb) + 28px);font-size:15px;line-height:1.75;touch-action:pan-y;overscroll-behavior:contain}#soBody p{margin:0 0 12px}#soBody .lead{font-size:17px;font-weight:500}#soBody .dim,#soBody .lock{color:#a9a59f;font-size:13.5px}#soBody h3{margin:24px 0 8px;font-size:15px;font-weight:500;color:#bfe3ff}
+#soBody dl{display:grid;grid-template-columns:auto 1fr;gap:7px 20px;margin:0 0 14px}#soBody dt{color:#a9a59f}#soBody dd{margin:0;text-align:right}#soBody ol,#soBody ul{list-style:none;margin:0;padding:0}#soBody ol li{display:grid;grid-template-columns:52px 1fr;margin-bottom:9px}#soBody ol b{font-weight:500}.src{display:flex;flex-direction:column;gap:6px}.src a{color:#edebe6;text-underline-offset:4px}#soBody .line{border:1px solid rgba(255,255,255,.5);border-radius:22px;min-height:44px;padding:0 18px;margin-bottom:10px}
+.dest button{display:grid;grid-template-columns:14px 1fr auto 30px;gap:12px;align-items:center;width:100%;min-height:46px;text-align:left;border-bottom:1px solid rgba(255,255,255,.09)}.dest .sub{padding-left:22px}.dest i{width:11px;height:11px;border-radius:50%}.dest .sub i{width:7px;height:7px;margin-left:2px}.dest em{font-style:normal;font-size:13px;color:#c9c5bf}.dest small{font-size:12px;color:#a9a59f;text-align:right}@media (hover:hover){.dest button:hover{background:rgba(255,255,255,.06)}}
+#soPause{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(0,0,0,.72)}#soPause h2{margin:0;font-weight:400;font-size:24px}#soPause p{max-width:420px;margin:0 24px 10px;text-align:center;font-size:14px;line-height:1.8}#soPause button{font-size:16px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.5)}#soDate{font-size:13px;color:#c9c5bf}
+#sol.cine #soTop,#sol.cine #soBot,#sol.cine #soBoost,#sol.cine #soMenu{opacity:0;pointer-events:none}#soTop,#soBot,#soBoost,#soMenu{transition:opacity 1.2s}
+@media (orientation:portrait){#soNew{top:calc(var(--st) + 100px)}#soSheet{left:0;width:auto;top:26%;padding-top:14px;border-radius:18px 18px 0 0;transform:translateY(102%)}#soSay{top:24%}}
+@media (max-height:520px) and (orientation:landscape){#soTask{margin-top:4px}#soBoost{bottom:calc(var(--sb) + 76px)}#soNew{top:calc(var(--st) + 14px)}#soLand{bottom:calc(var(--sb) + 18px)}}
+@media (max-width:430px){#soBtns button{padding:0 14px}}
 /* ---------- 貼住視界飛 ---------- */
 body.flyby #scrim,body.flyby #clocks{display:none}
 #flyby{position:fixed;inset:0;z-index:6;touch-action:none;text-shadow:0 0 14px rgba(0,0,0,.85),0 0 5px rgba(0,0,0,.7),0 1px 2px rgba(0,0,0,.7)}
@@ -520,6 +546,7 @@ body.flyby #scrim,body.flyby #clocks{display:none}
   <nav id="menu" aria-label="主選單">
     <button id="bStart">開始旅程<span class="e">序章</span></button>
     <button id="bNew" class="hidden">由頭開始</button>
+    <button id="bSol">真實太陽系<span class="e">由地球出發　17 個世界</span></button>
     <button id="bFly">貼住視界飛<span class="e">銀河中心　試飛</span></button>
     <button id="bObserve">觀測黑洞</button>
     <button id="bHud">頭盔 HUD 預覽</button>
@@ -711,6 +738,17 @@ body.flyby #scrim,body.flyby #clocks{display:none}
   </div>
 </section>
 
+<section id="sol" class="hidden" aria-label="真實太陽系">
+  <div id="soLab"></div>
+  <div id="soTop"><div id="soName"></div><div id="soAlt" class="num"></div><div id="soTask" aria-live="polite"></div></div>
+  <div id="soSay" aria-live="polite"><p id="soTxt"></p></div><div id="soNew" aria-live="polite"></div>
+  <div id="soStick"><div id="soKnob"></div></div>
+  <button id="soLand" class="hidden">降落火星</button>
+  <div id="soBot"><div id="soInfo" class="num"><span id="soV"></span><span id="soE"></span></div><div id="soBtns"><button id="soDoc" aria-expanded="false">檔案</button><button id="soMap" aria-expanded="false">目的地</button></div></div>
+  <button id="soBoost">衝</button><button id="soMenu" aria-label="暫停"></button>
+  <aside id="soSheet" class="sheet"><header><h2 id="soHead"></h2><button id="soX">閂埋</button></header><div id="soBody"></div></aside>
+  <div id="soPause" class="hidden"><h2>暫停</h2><p id="soDate" class="num"></p><button id="soRate">真實時間</button><p>星球嘅大細、距離、位置同方向都係真嘅。飛船嘅速度就係虛構，冇嘢可以快過光。</p><button id="soResume">繼續</button><button id="soQuit">返回標題</button></div>
+</section>
 <section id="flyby" class="hidden" aria-label="貼住視界飛">
   <div id="fbHurt"></div>
   <div id="fbTop"><span id="fbGoal">信標 0 / 5</span><i><b id="fbHull"></b></i></div>
@@ -922,7 +960,7 @@ function paintStart(){
 }
 paintStart();
 let gameMod = null, booting = false;
-async function launch(fresh){
+async function launch(fresh, at){
   if (booting) return; booting = true;
   try { window.__bthAC = window.__bthAC || new (window.AudioContext || window.webkitAudioContext)(); window.__bthAC.resume(); } catch (e) {}
   if (fresh) store.set('cp2', null);
@@ -932,9 +970,10 @@ async function launch(fresh){
   titleRun = false; $('toast').classList.remove('on');
   $('game').classList.remove('hidden'); document.body.classList.add('ingame');
   try {
-    gameMod.startGame({ quality: S.q, audioCtx: window.__bthAC, onExit: restart => {
+    gameMod.startGame({ at, quality: S.q, audioCtx: window.__bthAC, onExit: restart => {
       $('game').classList.add('hidden'); booting = false;
       if (restart === 'fly') { document.body.classList.remove('ingame'); fly(); return; }
+      if (at) { document.body.classList.remove('ingame'); }
       if (restart) { launch(true); return; }
       show('title'); paintStart(); titleRun = true; last = performance.now(); requestAnimationFrame(frame);
     } });
@@ -945,6 +984,17 @@ async function launch(fresh){
 }
 $('bStart').addEventListener('click', () => launch(false));
 $('bNew').addEventListener('click', () => launch(true));
+let solMod = null;
+async function solar(opt = {}){
+  if (booting) return; booting = true;
+  try { window.__bthAC = window.__bthAC || new (window.AudioContext || window.webkitAudioContext)(); window.__bthAC.resume(); } catch (e) {}
+  toast('載入緊……');
+  const back = () => { document.body.classList.remove('solsys'); booting = false; }, title = () => { back(); show('title'); titleRun = true; last = performance.now(); requestAnimationFrame(frame); };
+  try { solMod = solMod || await import('./js/sol.js'); titleRun = false; $('title').classList.add('hidden'); document.body.classList.add('solsys');
+    window.SOL = await solMod.startSol({ renderer: REN, onExit: title, onLand: () => { back(); launch(false, 'marsx'); }, ...opt }); $('toast').classList.remove('on'); }
+  catch (e) { console.error(e); $('sol').classList.add('hidden'); title(); toast('開唔到：' + e.message); }
+}
+$('bSol').addEventListener('click', () => solar());
 let flyMod = null;
 async function fly(){
   if (booting || !GA) return; booting = true;

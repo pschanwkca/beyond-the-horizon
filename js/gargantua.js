@@ -280,10 +280,11 @@ void main(){
     vec2 px = 1.6 / uFull; c = texture(uT, vUv).rgb; vec3 n1 = texture(uT, vUv + vec2(0.0, px.y)).rgb, s1 = texture(uT, vUv - vec2(0.0, px.y)).rgb, e1 = texture(uT, vUv + vec2(px.x, 0.0)).rgb, w1 = texture(uT, vUv - vec2(px.x, 0.0)).rgb;
     vec3 lo = min(c, min(min(n1, s1), min(e1, w1))), hi = max(c, max(max(n1, s1), max(e1, w1))); c = clamp(c + (c - (n1 + s1 + e1 + w1) * 0.25) * 1.1, lo, hi); }
   // glare: a tight glow, then the widest one as a cool veil over everything, the shadow included, the way a real lens fails
-  vec3 wide = texture(uW, vUv).rgb; c += texture(uB, vUv).rgb * vec3(1.08, 0.95, 0.84) * uBloom * 0.85 + mix(wide, vec3(dot(wide, vec3(0.333))) * vec3(0.74, 0.94, 1.22), 0.9) * uBloom * 0.95;
-  // the iris: metered from the widest glow. Far off it opens and the thin gas shines; close in it stops down and the threads come back
   float m = 0.0; for (int i = 0; i < 9; i++) m += dot(texture(uW, vec2(float(i % 3), float(i / 3)) * 0.36 + 0.14).rgb, vec3(0.2126, 0.7152, 0.0722)); m /= 9.0;
-  c *= uExpo * clamp(1.75 / (0.70 + m * 0.50 + m * m * 0.22), 0.07, 1.75);
+  float gk = 1.0 / (1.0 + m * 0.55);          // when the whole frame is bright the veil would only be fog: let it go
+  vec3 wide = texture(uW, vUv).rgb * gk; c += texture(uB, vUv).rgb * vec3(1.08, 0.95, 0.84) * uBloom * 0.85 * gk + mix(wide, vec3(dot(wide, vec3(0.333))) * vec3(0.74, 0.94, 1.22), 0.9) * uBloom * 0.95;
+  // the iris: metered from the widest glow. Far off it opens and the thin gas shines; close in it stops down and the threads come back
+  c *= uExpo * clamp(1.75 / (0.70 + m * 0.50 + m * m * 1.0 + m * m * m * 0.25), 0.02, 1.75);
   vec2 v = vUv - 0.5; c *= 1.0 - 0.34 * smoothstep(0.12, 0.62, dot(v, v) * 1.5);
   // film response: bright gas goes to cream and white instead of flat orange
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = mix(c, vec3(l) * vec3(1.04, 1.0, 0.93), smoothstep(2.0, 16.0, l) * 0.4);

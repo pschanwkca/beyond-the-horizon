@@ -40,7 +40,7 @@ let sharedRenderer = null;
 // local gravity as the Wanderer closes in: tidal lift ~ 1/d³ (0.7 g at the moment the crust fails)
 export const gScaleAt = (secsLeft) => 1 - 0.7 * Math.pow(D0 / (D0 + VREL * Math.max(0, secsLeft)), 3);
 
-export function startGame({ onExit, quality = 1, audioCtx = null }) {
+export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
   const canvas = $('gc');
   const renderer = sharedRenderer || (sharedRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -125,7 +125,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null }) {
   for (let i = 0; i < 3; i++) { const m = $('rockWarn').cloneNode(); m.removeAttribute('id'); m.className = 'rockMark'; $('rockWarn').after(m); marks.push(m); }
 
   // ---------------- checkpoints ----------------
-  function saveCP(cp) { G.cp = cp; store.set('cp2', { cp, timeLeft: G.timeLeft }); }
+  function saveCP(cp) { G.cp = cp; if (at) return; store.set('cp2', { cp, timeLeft: G.timeLeft }); }
   function placeAt(p, yaw) { player.place(p, yaw); G.camYaw = yaw + Math.PI; G.camPitch = 0.14; }
   function hudSuit(on) { $('ghud').classList.toggle('hidden', !on); requestAnimationFrame(() => $('ghud').classList.toggle('on', on)); }
   function flightHud(on, space = false) {
@@ -855,7 +855,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null }) {
   if (!window.__bthBound) { bindSurface($('touchSurface'), { joyBase: $('joyBase'), joyKnob: $('joyKnob') }); bindButtons($('game')); window.__bthBound = true; }
   document.body.classList.add('ingame'); document.body.classList.toggle('touch', T);
   audio.start(audioCtx);
-  const sv = saved && saved.cp ? saved : { cp: 'wake', timeLeft: TOTAL };
+  const sv = at ? { cp: at, timeLeft: 0 } : saved && saved.cp ? saved : { cp: 'wake', timeLeft: TOTAL };
   applyCP(sv.cp, sv.timeLeft);
   if (sv.cp === 'wake') { $('chapter').classList.add('on'); setTimeout(() => $('chapter').classList.remove('on'), 4600); }
   requestAnimationFrame((t) => { last = t; frame(t); });

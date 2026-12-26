@@ -8,3 +8,20 @@
 ## City street (v0.13)
 - **Cars** (`mdl/car.bin`): decimated geometry of *Car Concept*, © Khronos Group sample assets, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), based on a public-domain model by Unity Fan. Changed: logos, plate and textures removed, reduced to about 11,000 triangles, resized, new materials. Source: https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept
 - **Asphalt** (`tex/asph_c.jpg`, `tex/asph_r.jpg`): *Asphalt 02*, Poly Haven, CC0.
+
+## 真實太陽系 (v0.16)
+
+- Orbits: JPL Solar System Dynamics, "Approximate Positions of the Planets" (Table 1) and "Planetary Satellite Mean Elements". Poles and rotation: IAU WGCCRE. Bulk data: NASA NSSDC Planetary Fact Sheet. Moon counts: NASA, June 2026.
+- Stars: Hipparcos data via [d3-celestial](https://github.com/ofrohn/d3-celestial), © 2015 Olaf Frohn, BSD-3-Clause.
+- Planet and moon maps from [CelestiaContent](https://github.com/CelestiaProject/CelestiaContent), resized and re-encoded:
+  - Jupiter: Askaniy Anpilogov; NASA/JPL-Caltech/SSI/SwRI/MSSS/ASI/INAF/JIRAM/Björn Jónsson, CC BY 3.0
+  - Saturn: Askaniy Anpilogov; NASA/JPL-Caltech/Björn Jónsson, CC BY 3.0
+  - Ganymede, Triton: Askaniy Anpilogov; NASA/JPL-Caltech/ASI/USGS and others, CC BY 3.0
+  - Io: ItzImcool, AstroChara; NASA/JPL/SwRI/MSSS/USGS and others, CC BY 4.0
+  - Titan: Gordan Ugarković, Kevin M. Gill, ShadowDragon777, AstroChara, CC BY 4.0
+  - Neptune: ItzImcool; NASA/JPL, CC BY 4.0
+  - Mercury, Venus, Moon, Mars, Europa, Callisto, Enceladus, Saturn's rings and the normal maps: FarGetaNik, John van Vliet, Askaniy, Björn Jónsson, from USGS/NASA/JPL data. **These files carry no licence note of their own. Confirm with the authors, or replace them with USGS/NASA originals, before any paid release.**
+- Uranus: our own colour gradient. The available photo-based maps of Uranus, Pluto and Charon are non-commercial, so they are not used.
+- Earth: Blue Marble, water mask and topography from [three-globe](https://github.com/vasturiano/three-globe) examples (MIT; NASA imagery); clouds and night lights from the [three.js](https://github.com/mrdoob/three.js) examples (NASA data).
+- Asteroid shapes (Eros, Itokawa, Bennu): NASA 3D Resources, simplified.
+- The spacecraft 夜隼號 MS-07 is our own design.
