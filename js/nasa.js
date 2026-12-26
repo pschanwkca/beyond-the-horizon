@@ -101,7 +101,7 @@ export function buildNasa(root, { col, fireSpots, smokeSpots, updaters, signTex,
   const darkPanel = new THREE.MeshStandardMaterial({ color: 0x1c1e22, roughness: 0.6, metalness: 0.4 });
   const white = new THREE.MeshStandardMaterial({ color: 0xe4e2dc, roughness: 0.6 });
   const redCab = new THREE.MeshStandardMaterial({ color: 0x9a1e18, roughness: 0.45, metalness: 0.4 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x9fb8c8, roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x1a2226, roughness: 0.03, metalness: 0, envMapIntensity: 3.2, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false });
   const haz = new THREE.MeshStandardMaterial({ map: hazardTex(), roughness: 0.7 });
   const apronT = apronTex(); apronT.repeat.set(1, 1);
   const apron = new THREE.MeshStandardMaterial({ map: apronT, bumpMap: apronT, bumpScale: 0.8, roughness: 0.88 }); apron.onBeforeCompile = safeBump;
