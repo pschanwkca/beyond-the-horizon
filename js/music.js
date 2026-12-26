@@ -12,7 +12,7 @@ const fetchBuf = (f) => fetch(DIR + f).then((r) => { if (!r.ok) throw new Error(
 // decoded at a lower rate than the output: a third of the memory, and nothing in these files lives up there
 const decode = (ab, ch, rate) => new Promise((res, rej) => { const c = audio.ctx(); let o; try { o = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(ch, 1, rate); } catch (e) { o = c; } const p = o.decodeAudioData(ab, res, rej); if (p && p.catch) p.catch(rej); });
 function ready() { const c = audio.ctx(); if (!c) return false; if (!bus) { bus = c.createGain(); bus.gain.value = opts.music ? 0.95 : 0; bus.connect(audio.out()); fxBus = c.createGain(); fxBus.gain.value = 1; fxBus.connect(audio.out()); } return true; }
-function piece(n) { if (bufs.has(n)) { const b = bufs.get(n); bufs.delete(n); bufs.set(n, b); return b; } const p = fetchBuf(n + '.m4a').then((ab) => decode(ab, 2, 32000)).catch((e) => { bufs.delete(n); console.warn('music', e.message || e); return null; }); bufs.set(n, p); while (bufs.size > 3) { const k = bufs.keys().next().value; if (live.some((l) => l.n === k)) { const v = bufs.get(k); bufs.delete(k); bufs.set(k, v); if (bufs.size <= 4) break; } else bufs.delete(k); } return p; }
+function piece(n) { if (bufs.has(n)) { const b = bufs.get(n); bufs.delete(n); bufs.set(n, b); return b; } const p = fetchBuf(n + '.mp3').then((ab) => decode(ab, 2, 32000)).catch((e) => { bufs.delete(n); console.warn('music', e.message || e); return null; }); bufs.set(n, p); while (bufs.size > 3) { const k = bufs.keys().next().value; if (live.some((l) => l.n === k)) { const v = bufs.get(k); bufs.delete(k); bufs.set(k, v); if (bufs.size <= 4) break; } else bufs.delete(k); } return p; }
 function pump() { const c = audio.ctx(); if (!c) return; if (want && ready()) { const w = want; want = null; music.play(...w); } const t = c.currentTime; for (const l of live) { if (l.end && t > l.end) { l.g.disconnect(); l.src.forEach((s) => { try { s.stop(); } catch (e) { /* already */ } }); l.dead = true; continue; } if (l.next != null && t > l.next - 3 && !l.end) { const s = c.createBufferSource(); s.buffer = l.b; s.connect(l.g); s.start(Math.max(t, l.next)); l.src = l.src.slice(-1).concat(s); l.next += LEN[l.n]; } } live = live.filter((l) => !l.dead); }
 function begin() { if (!timer) timer = setInterval(pump, 700); }
 
@@ -34,7 +34,9 @@ function fadeOut(f) { const c = audio.ctx(); if (!c) return; const t = c.current
 
 // ---- single sounds and beds ----
 let fxP = null;
-export function loadFx() { return fxP || (fxP = Promise.all([fetchBuf('fx.m4a'), fetch(DIR + 'fx.json').then((r) => r.json())]).then(async ([ab, ix]) => { while (!audio.ctx()) await new Promise((r) => setTimeout(r, 250)); ready(); fxBuf = await decode(ab, 1, 24000); fxIx = ix; }).catch((e) => { fxP = null; console.warn('fx', e.message || e); })); }
+// some decoders keep the encoder's lead-in and some cut it off: find where the first sound really starts and move the index to match
+function line(ix) { const d = fxBuf.getChannelData(0), on = ix._on || 0; let i = 0; while (i < d.length && Math.abs(d[i]) < 0.01) i++; const off = i / fxBuf.sampleRate - on, o = {}; for (const k in ix) if (k !== '_on') o[k] = Math.abs(off) < 0.25 ? [ix[k][0] + off, ...ix[k].slice(1)] : ix[k]; return o; }
+export function loadFx() { return fxP || (fxP = Promise.all([fetchBuf('fx.mp3'), fetch(DIR + 'fx.json').then((r) => r.json())]).then(async ([ab, ix]) => { while (!audio.ctx()) await new Promise((r) => setTimeout(r, 250)); ready(); fxBuf = await decode(ab, 1, 24000); fxIx = line(ix); }).catch((e) => { fxP = null; console.warn('fx', e.message || e); })); }
 let last = {};
 export const fx = {
   play(name, { vol = 0.5, rate = 1, pan = 0, lp = 0, delay = 0, any = 0 } = {}) {

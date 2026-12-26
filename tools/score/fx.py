@@ -71,4 +71,4 @@ def tick(k):
 S+=[('tick',tick(1)),('tock',tick(0))]
 gap=N(.08); buf=[np.zeros(N(.1))]; ix={}; p=N(.1)
 for k,x in S: ix[k]=[round(p/SR,5),round(len(x)/SR,5)]; buf+=[x,np.zeros(gap)]; p+=len(x)+gap
-y=np.concatenate(buf); out=sys.argv[1]; subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','-','-c:a','aac','-b:a','72k','-movflags','+faststart',out+'/fx.m4a'],input=(np.clip(y,-1,1)*32767).astype('<i2').tobytes(),check=True); json.dump(ix,open(out+'/fx.json','w'),separators=(',',':')); np.save('/tmp/fx.npy',y.astype(np.float32)); print(len(S),'sounds',round(p/SR,1),'s',os.path.getsize(out+'/fx.m4a')//1024,'KB')
+y=np.concatenate(buf); out=sys.argv[1]; subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','1','-i','-','-c:a','libmp3lame','-b:a','80k',out+'/fx.mp3'],input=(np.clip(y,-1,1)*32767).astype('<i2').tobytes(),check=True); json.dump(ix,open(out+'/fx.json','w'),separators=(',',':')); np.save('/tmp/fx.npy',y.astype(np.float32)); print(len(S),'sounds',round(p/SR,1),'s',os.path.getsize(out+'/fx.m4a')//1024,'KB')

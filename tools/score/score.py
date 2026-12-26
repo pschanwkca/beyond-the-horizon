@@ -171,6 +171,6 @@ def render(name,syn,out):
     # glue: a slow, gentle compressor, then level and a soft ceiling
     e=sosfiltfilt(butter(1,1.5,fs=SR,output='sos'),(y**2).mean(1)); e=np.sqrt(np.maximum(e,1e-10)); ref=np.sqrt((y**2).mean()); g=np.minimum(1.35,(np.maximum(e,ref*.25)/ref)**-.28); y*=g[:,None]
     f=int(1.5*SR); y[-f:]*=np.cos(np.linspace(0,np.pi/2,f))[:,None]**2; y*=10**((s.lufs-lufs(y))/20); pk=np.abs(y).max(); y=np.where(np.abs(y)>.72,np.sign(y)*(.72+.24*np.tanh((np.abs(y)-.72)/.24)),y)
-    raw=(np.clip(y,-1,1)*32767).astype('<i2').tobytes(); fn=f'{out}/{name}.m4a'; subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','2','-i','-','-ar','32000','-c:a','aac','-b:a','96k','-movflags','+faststart',fn],input=raw,check=True); np.save(f'/tmp/mus_{name}.npy',y.astype(np.float32)); print(f'{name:8s} loop {s.L}s + {s.tail}s notes {len(s.e)} peak before ceiling {pk:.2f} lufs {lufs(y):.1f} {os.path.getsize(fn)//1024} KB',flush=True)
+    raw=(np.clip(y,-1,1)*32767).astype('<i2').tobytes(); fn=f'{out}/{name}.mp3'; subprocess.run(['ffmpeg','-y','-loglevel','error','-f','s16le','-ar',str(SR),'-ac','2','-i','-','-ar','32000','-c:a','libmp3lame','-b:a','112k',fn],input=raw,check=True); np.save(f'/tmp/mus_{name}.npy',y.astype(np.float32)); print(f'{name:8s} loop {s.L}s + {s.tail}s notes {len(s.e)} peak before ceiling {pk:.2f} lufs {lufs(y):.1f} {os.path.getsize(fn)//1024} KB',flush=True)
 if __name__=='__main__':
     for k in (sys.argv[3:] or TR): render(k,sys.argv[1],sys.argv[2])
