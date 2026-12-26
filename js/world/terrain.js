@@ -55,6 +55,11 @@ float smap(vec3 w, vec3 n){ if (uSOn < 0.5) return 1.0; vec4 c = uSMat * vec4(w 
   for (int i = 0; i < 9; i++) { float a = r + float(i) * 2.399963, q = sqrt((float(i) + 0.5) / 9.0) * 1.7; s += step(p.z - 0.0009, unpk(texture2D(uSM, p.xy + vec2(cos(a), sin(a)) * q * uSPx))); } return mix(s / 9.0, 1.0, smoothstep(0.42, 0.5, ed)); }
 // bare worlds: old broken ground sends light back the way it came, so it is flat toward the limb and flares round your own shadow
 vec3 bare(vec3 alb, float mu0, float mu, float cp){ float a = acos(clamp(cp, -1.0, 1.0)), ls = 2.0 * mu0 / (mu0 + max(mu, 0.02) + 0.02); return alb * mix(mu0, ls * 0.5, 0.55) * (0.50 + 0.50 * exp(-a * 1.0)) * (1.0 + 0.45 * exp(-a * 11.0)) * 1.55; }
+#ifdef LAMPS
+uniform vec3 uLp, uLd, uLc; uniform vec4 uPp[6]; uniform vec3 uPc[6];
+vec3 lamps(vec3 alb, vec3 P, vec3 N, vec3 Vd, float gl){ vec3 d = uLp - P; float r2 = dot(d, d) + 0.05; vec3 l = d * inversesqrt(r2); float k = smoothstep(0.70, 0.94, dot(-l, uLd)) / (1.0 + r2 * 0.030); vec3 c = alb * uLc * k * max(dot(N, l), 0.0); vec3 h = normalize(l + Vd); c += uLc * k * gl * pow(max(dot(N, h), 0.0), 50.0) * 0.35;
+  for (int i = 0; i < 6; i++) { vec3 q = uPp[i].xyz - P; float s2 = dot(q, q); vec3 m = q * inversesqrt(s2 + 1e-3); float w = uPp[i].w; c += alb * uPc[i] * max(dot(N, m) * 0.75 + 0.25, 0.0) / (1.0 + s2 / (w * w)); } return c; }
+#endif
 vec3 lit(vec3 alb, vec3 N, vec3 G, vec3 U, vec3 Vd, float sun, float sky, float gloss){
   float mu0 = max(dot(N, uSun), 0.0), mu = max(dot(G, Vd), 0.0), cp = dot(uSun, Vd); vec3 c;
   if (uKind < 0.5) c = bare(alb, mu0, mu, cp) * uSunC * sun; else c = alb * mu0 * uSunC * sun;
@@ -104,12 +109,12 @@ export async function createTerrain(renderer, cfg, { sun, q = 1, globe = null, f
   function dent(d, x, z) { const r = Math.hypot(x - d[0], z - d[1]) / d[2]; if (r > 3) return 0; const rim = d[3] * 0.22; return r < 1 ? -d[3] + (d[3] + rim) * Math.pow(r, 2.4) : rim * (Math.pow(r, -3) - 0.037); }
   const _g = { x: 0, z: 0 }; function slope(x, z, e = 0.5) { _g.x = (height(x + e, z, e) - height(x - e, z, e)) / (2 * e); _g.z = (height(x, z + e, e) - height(x, z - e, e)) / (2 * e); return _g; }
   // how much of the Sun reaches a point (1 = all): one walk along the light over the same ground
-  function sunAt(x, y, z) { const hz = Math.hypot(sun.x, sun.z) || 1e-6, te = sun.y / hz, dx = sun.x / hz, dz = sun.z / hz; let m = -9, t = 0.6; while (t < 60000) { const hh = height(x + dx * t, z + dz * t, Math.max(0.25, t * 0.06)) - t * t / (2 * R); m = Math.max(m, (hh - y) / t); if (m > te + 0.06) return 0; t = t * 1.17 + 0.25; } return 1 - ss(te - 0.03, te + 0.03, m); }
+  function sunAt(x, y, z) { if (cfg.dark) return 0; const hz = Math.hypot(sun.x, sun.z) || 1e-6, te = sun.y / hz, dx = sun.x / hz, dz = sun.z / hz; let m = -9, t = 0.6; while (t < 60000) { const hh = height(x + dx * t, z + dz * t, Math.max(0.25, t * 0.06)) - t * t / (2 * R); m = Math.max(m, (hh - y) / t); if (m > te + 0.06) return 0; t = t * 1.17 + 0.25; } return 1 - ss(te - 0.03, te + 0.03, m); }
 
   // ---------------- shaders ----------------
   const f1 = (v) => { const s = String(v); return /[.e]/.test(s) ? s : s + '.0'; };
   const uni = { uC: { value: new V3() }, uR: { value: R }, uSun: { value: sun.clone() }, uSunC: { value: new V3(...cfg.sunC) }, uAmb: { value: new V3(...(cfg.amb || [0, 0, 0])) }, uBounce: { value: new V3(...(cfg.bounce || [0, 0, 0])) }, uSkyC: { value: new V3(...(cfg.skyC || [0, 0, 0])) }, uShine: { value: new V3(0, 1, 0) }, uShineC: { value: new V3() }, uFog: { value: new V4(...(cfg.fog || [0, 1, 0, 0])) }, uFogC: { value: new V3(...(cfg.fogC || [1, 1, 1])) }, uKind: { value: cfg.lambert ? 1 : 0 }, uT: { value: 0 },
-    uSM: { value: null }, uSMat: { value: new THREE.Matrix4() }, uSOn: { value: 0 }, uSPx: { value: 1 / 2048 }, uNz: { value: nT }, uGlobe: { value: globe }, uBE: { value: frame ? frame.E : new V3(1, 0, 0) }, uBN: { value: frame ? frame.N : new V3(0, 1, 0) }, uBU: { value: frame ? frame.U : new V3(0, 0, 1) }, uUV: { value: L.map(() => new V2()) }, uDust: { value: new V4(0, 0, 0, 0) } };
+    uSM: { value: null }, uSMat: { value: new THREE.Matrix4() }, uSOn: { value: 0 }, uSPx: { value: 1 / 2048 }, uNz: { value: nT }, uGlobe: { value: globe }, uBE: { value: frame ? frame.E : new V3(1, 0, 0) }, uBN: { value: frame ? frame.N : new V3(0, 1, 0) }, uBU: { value: frame ? frame.U : new V3(0, 0, 1) }, uUV: { value: L.map(() => new V2()) }, uDust: { value: new V4(0, 0, 0, 0) }, uLp: { value: new V3() }, uLd: { value: new V3(0, 0, -1) }, uLc: { value: new V3() }, uPp: { value: [0, 1, 2, 3, 4, 5].map(() => new V4(0, 0, 0, 1)) }, uPc: { value: [0, 1, 2, 3, 4, 5].map(() => new V3()) } };
   names.forEach((n, i) => { T[n].i = i; uni['uH' + i] = { value: T[n].ht }; uni['uS' + i] = { value: T[n].rt.texture }; });
   Object.assign(uni, cfg.uniforms || {});
   const decl = `precision highp float; precision highp sampler2D; uniform vec3 uC; uniform float uR; uniform sampler2D uNz; uniform vec2 uUV[${L.length}]; ${names.map((n, i) => `uniform sampler2D uH${i};`).join(' ')}
@@ -147,17 +152,21 @@ void main(){ vec2 W = uC.xz + vG, s = vec2(0.0); float vis = 1.0, sky = 1.0, sto
   vec3 N = normalize(U - X * s.x - Z * s.y), G = normalize(U - X * sG.x - Z * sG.y); float gloss = 0.0; vec3 glow = vec3(0.0);
   vec3 alb = ground(W, pH, s, stones, dot(N, U), px, gloss, glow);
   ${near ? 'vis *= smap(vP + uC, N);' : ''}
-  vec3 c = lit(alb, N, G, U, Vd, vis, sky, gloss) + glow; ${cfg.post || ''}
+  vec3 c = lit(alb, N, G, U, Vd, vis, sky, gloss) + glow;
+#ifdef LAMPS
+  c += lamps(alb, vP, N, Vd, gloss) * mix(0.35, 1.0, sky);
+#endif
+  ${cfg.post || ''}
   c = air(c, vP, uC.y); ${(cfg.fogGL || '').replace(/@/g, 'c')}
   gl_FragColor = vec4(c, 1.0); }`;
-  const mk = (near) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS(near), uniforms: uni });
+  const defs = cfg.dark ? { LAMPS: 1 } : {}, mk = (near) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS(near), uniforms: uni, defines: defs });
   const base = [mk(true), mk(false)];
 
   // ---------------- rings ----------------
   const n = [44, 64, 96][q], half = n / 2;
   const grid = (hole) => { const p = new Float32Array((n + 1) * (n + 1) * 3), ix = []; for (let j = 0, i = 0; j <= n; j++) for (let k = 0; k <= n; k++, i++) { p[i * 3] = k - half; p[i * 3 + 2] = j - half; } const a = n / 4 + 1, b = n * 3 / 4 - 1; for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) { if (hole && j >= a && j < b && k >= a && k < b) continue; const v = j * (n + 1) + k; if ((j + k) & 1) ix.push(v, v + n + 1, v + 1, v + 1, v + n + 1, v + n + 2); else ix.push(v, v + n + 2, v + 1, v, v + n + 1, v + n + 2); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(ix); return g; };
   const G0 = grid(false), G1 = grid(true), NR = 20, rings = [], nearG = new THREE.Group(), farG = new THREE.Group();
-  for (let i = 0; i < NR; i++) { const u = { uLv: { value: new V4() }, uIn: { value: new V4() }, uHalf: { value: half }, uLast: { value: 0 } }; const m = [0, 1].map((k) => { const x = new THREE.ShaderMaterial({ vertexShader: base[k].vertexShader, fragmentShader: base[k].fragmentShader }); x.uniforms = { ...uni, ...u }; return x; }); const a = new THREE.Mesh(i ? G1 : G0, m[0]), b = new THREE.Mesh(i ? G1 : G0, m[1]); a.frustumCulled = b.frustumCulled = false; nearG.add(a); farG.add(b); rings.push({ a, b, u }); }
+  for (let i = 0; i < NR; i++) { const u = { uLv: { value: new V4() }, uIn: { value: new V4() }, uHalf: { value: half }, uLast: { value: 0 } }; const m = [0, 1].map((k) => { const x = new THREE.ShaderMaterial({ vertexShader: base[k].vertexShader, fragmentShader: base[k].fragmentShader, defines: { ...defs } }); x.uniforms = { ...uni, ...u }; return x; }); const a = new THREE.Mesh(i ? G1 : G0, m[0]), b = new THREE.Mesh(i ? G1 : G0, m[1]); a.frustumCulled = b.frustumCulled = false; nearG.add(a); farG.add(b); rings.push({ a, b, u }); }
   const st = { c0: 0.2, count: 0 };
   // cam: camera position in site metres · split: how far the near picture reaches
   function update(cam, split, fine = 0.2) {

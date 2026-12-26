@@ -25,13 +25,16 @@ void main(){ vec3 N = normalize(vN), G = N, U = vec3(0.0, 1.0, 0.0), Vd = normal
   vec3 alb = mix(uCol * tone, uDst, up * 0.62); float hg = vP.y + uC.y - vI.w, ao = smoothstep(-0.05, 0.28, hg), dist = length(vP);
   float sun = vI.x * smap(vP + uC, G);
   vec3 col = lit(alb, N, G, U, Vd, sun, ao, uGl);
+#ifdef LAMPS
+  col += lamps(alb, vP, N, Vd, uGl) * mix(0.35, 1.0, ao);
+#endif
   col = air(col, vP, uC.y); /*FOG*/
   gl_FragColor = vec4(col, 1.0); }`;
 
 /* sets: [{cell m, reach m, size [lo,hi], pow, per cell, detail, sink}] */
-export function createStones(scene, T, { sets, color, dust, gloss = 0, tex = 'regolith', texK = 0.9, seed = 1, skip = null, kinds = 4, round = 16, rough = 0.10, where = null, fogGL = '' , decl = ''}) {
+export function createStones(scene, T, { sets, color, dust, gloss = 0, tex = 'regolith', texK = 0.9, seed = 1, skip = null, kinds = 4, round = 16, rough = 0.10, where = null, fogGL = '' , decl = '', dark = false}) {
   const u = { ...T.uni, uCol: { value: new THREE.Vector3(...color) }, uDst: { value: new THREE.Vector3(...dust) }, uTx: { value: T.T[tex] ? T.T[tex].rt.texture : Object.values(T.T)[0].rt.texture }, uGl: { value: gloss }, uTS: { value: texK } };
-  const mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS.replace('/*FOG*/', fogGL.replace(/@/g, 'col')).replace('void main(){', decl + '\nvoid main(){') }); mat.uniforms = u;
+  const mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS.replace('/*FOG*/', fogGL.replace(/@/g, 'col')).replace('void main(){', decl + '\nvoid main(){'), defines: dark ? { LAMPS: 1 } : {} }); mat.uniforms = u;
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler();
   const all = sets.map((s, si) => {
     const cells = new Map(), rc = Math.ceil(s.reach / s.cell), cap = Math.ceil((2 * rc + 1) ** 2 * s.per * 0.85) + 8, ms = [];

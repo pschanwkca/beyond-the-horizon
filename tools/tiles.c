@@ -130,7 +130,14 @@ static void t_lava(void){                                       // cooled crust:
   for (int k=0;k<3600;k++) stone(R()*N,R()*N,1.8f*powf(1-R()*.97f,-.44f),RR(.5f,.9f),RR(0,.4f),.05f,.9f,.2f);
   for (int y=0;y<N;y++) for (int x=0;x<N;x++) H[y][x] += .5f*fb((F)x/N,(F)y/N,110,3,.7f,33); }
 
+static void t_ripple(void){                                     // wind ripples: long crests with forks, a gentle and a steep side, finer ripples between, grit in the troughs
+  for (int y=0;y<N;y++) for (int x=0;x<N;x++){ F u=(F)x/N,v=(F)y/N; F w = 1.05f*fb(u,v,2,4,.5f,3)+.42f*fb(u,v,6,4,.5f,9), ph = 9*(u+0.0f)+2*v + w; ph -= floorf(ph); F s = ph < .68f ? ph/.68f : (1-ph)/.32f; s = powf(s,1.35f); F am = .45f+.9f*ss(-.45f,.5f,fb(u,v,3,4,.5f,31)); H[y][x] = 15*am*s + 4*fb(u,v,3,6,.5f,17);
+    F w2 = 2.2f*fb(u,v,5,4,.5f,41); H[y][x] += .85f*sinf(6.2831853f*(15*v+59*u*.0f+61*(u*.15f)*0+ 44*u + w2*1.3f))*ss(.15f,.6f,fb(u,v,4,4,.55f,43)+.3f); K[y][x] = ss(.30f,.02f,s)*ss(-.2f,.3f,fb(u,v,5,4,.55f,51)); }
+  diffuse(3,.2f); for (int k=0;k<9000;k++){ F x=R()*N,y=R()*N; if (R() > bil(K,x,y)+.05f) continue; stone(x,y,RR(1.0f,2.2f),RR(.6f,1),RR(0,.4f),.85f,.8f,.2f); }
+  for (int k=0;k<260;k++){ F x=R()*N,y=R()*N; if (R() > bil(K,x,y)+.04f) continue; stone(x,y,2.4f*powf(1-R()*.97f,-.42f),RR(.3f,.6f),RR(.1f,.5f),.1f,1,.8f); }
+  for (int y=0;y<N;y++) for (int x=0;x<N;x++) H[y][x] += .30f*fb((F)x/N,(F)y/N,170,2,.7f,33); }
+
 int main(int c, char **v){ const char *k = v[1]; if (c > 4) S ^= (unsigned long long)atoi(v[4])*2654435761ull;
-  if (!strcmp(k,"crater")) t_crater(); else if (!strcmp(k,"regolith")) t_regolith(); else if (!strcmp(k,"slab")) t_slab(); else if (!strcmp(k,"cobble")) t_cobble(); else if (!strcmp(k,"ridge")) t_ridge(); else if (!strcmp(k,"ice")) t_ice(); else if (!strcmp(k,"frost")) t_frost(); else if (!strcmp(k,"lava")) t_lava(); else return 1;
+  if (!strcmp(k,"crater")) t_crater(); else if (!strcmp(k,"regolith")) t_regolith(); else if (!strcmp(k,"slab")) t_slab(); else if (!strcmp(k,"cobble")) t_cobble(); else if (!strcmp(k,"ridge")) t_ridge(); else if (!strcmp(k,"ice")) t_ice(); else if (!strcmp(k,"frost")) t_frost(); else if (!strcmp(k,"lava")) t_lava(); else if (!strcmp(k,"ripple")) t_ripple(); else return 1;
   norm0(); for (int y=0;y<N;y++) for (int x=0;x<N;x++) H[y][x] /= N;
   FILE *f = fopen(v[2],"wb"); fwrite(H,1,sizeof H,f); fclose(f); f = fopen(v[3],"wb"); static unsigned char B[N][N]; for (int y=0;y<N;y++) for (int x=0;x<N;x++) B[y][x] = (unsigned char)(cl(K[y][x],0,1)*255+.5f); fwrite(B,1,sizeof B,f); fclose(f); return 0; }

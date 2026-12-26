@@ -496,11 +496,12 @@ body.onworld #scrim,body.onworld #clocks{display:none}
 #wdAct{position:absolute;left:50%;bottom:calc(var(--sb) + 146px);transform:translateX(-50%);min-height:46px;padding:0 22px;border-radius:23px;background:#edebe6;color:#000;font-size:16px;font-weight:500;text-shadow:none;opacity:0;visibility:hidden;transition:opacity .25s}#wdAct.on{opacity:1;visibility:visible}#wdAct kbd{font:inherit;margin-right:9px;padding:1px 8px;border-radius:5px;background:rgba(0,0,0,.13)}.touch #wdAct kbd{display:none}.touch #wdAct{bottom:calc(var(--sb) + 26px)}
 #wdMenu{position:absolute;right:calc(var(--sr) + 14px);top:calc(var(--st) + 10px);width:44px;height:44px;z-index:1}#wdMenu::before,#wdMenu::after{content:'';position:absolute;top:14px;width:2px;height:16px;background:#fff}#wdMenu::before{left:17px}#wdMenu::after{left:25px}
 #wdView{position:absolute;right:calc(var(--sr) + 66px);top:calc(var(--st) + 10px);min-width:44px;height:44px;padding:0 12px;font-size:14px;z-index:1}
+#wdBeat{position:absolute;left:50%;bottom:calc(var(--sb) + 210px);transform:translateX(-50%);display:flex;gap:14px;opacity:0;transition:opacity .4s;pointer-events:none}#wdBeat.on{opacity:1}#wdBeat i{width:11px;height:11px;border-radius:50%;border:1.5px solid #9fe8ff;transition:background .1s,box-shadow .1s}#wdBeat i.on{background:#cff6ff;box-shadow:0 0 14px #5fd4ff}.touch #wdBeat{bottom:calc(var(--sb) + 104px)}
 #wdPad{display:none}.touch #wdPad{display:block}#wdPad button{position:absolute;border-radius:50%;border:1px solid rgba(255,255,255,.55);background:rgba(0,0,0,.26);font-size:16px;text-shadow:none}#wdPad button.press{background:rgba(237,235,230,.45)}
 #wdUp{right:calc(var(--sr) + 24px);bottom:calc(var(--sb) + 96px);width:84px;height:84px}#wdDn{right:calc(var(--sr) + 30px);bottom:calc(var(--sb) + 22px);width:62px;height:62px}#wdBo{right:calc(var(--sr) + 118px);bottom:calc(var(--sb) + 40px);width:66px;height:66px}#wdPad .hide{display:none}
 #wdStick{position:absolute;left:0;top:0;width:124px;height:124px;border-radius:50%;border:1px solid rgba(255,255,255,.32);opacity:0;pointer-events:none}#wdStick.on{opacity:1}#wdKnob{position:absolute;left:40px;top:40px;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.34)}
-#wdCard{position:absolute;right:calc(var(--sr) + 22px);top:calc(var(--st) + 70px);width:min(360px,calc(100vw - 44px));max-height:calc(100% - var(--st) - var(--sb) - 110px);overflow:auto;padding:18px 20px 16px;background:rgba(8,9,11,.9);text-shadow:none;opacity:0;visibility:hidden;transform:translateY(8px);transition:opacity .3s,transform .3s,visibility .3s;touch-action:pan-y;z-index:2}#wdCard.on{opacity:1;visibility:visible;transform:none}#wdCard h3{margin:0 0 8px;font-size:18px;font-weight:500}#wdCard p{margin:0 0 10px;font-size:15px;line-height:1.75}#wdCard button{min-height:40px;font-size:15px;border-bottom:1px solid rgba(255,255,255,.5)}#wdCard small{display:block;font-size:12.5px;color:#a9a59f;margin-bottom:8px}
-#wdFade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;z-index:3}#wdHurt{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(transparent 45%,rgba(255,60,20,.5))}
+#wdCard{position:absolute;right:calc(var(--sr) + 22px);top:calc(var(--st) + 70px);width:min(360px,calc(100vw - 44px));max-height:calc(100% - var(--st) - var(--sb) - 110px);overflow:auto;padding:18px 20px 16px;background:rgba(8,9,11,.9);text-shadow:none;opacity:0;visibility:hidden;transform:translateY(8px);transition:opacity .3s,transform .3s,visibility .3s;touch-action:pan-y;z-index:2}#wdCard.on{opacity:1;visibility:visible;transform:none}#wdCard h3{margin:0 0 8px;font-size:18px;font-weight:500}#wdCard p{margin:0 0 10px;font-size:15px;line-height:1.75}#wdCard button{min-height:44px;font-size:15px;line-height:1.6;text-align:left;border-bottom:1px solid rgba(255,255,255,.5)}#wdCard small{display:block;font-size:12.5px;color:#a9a59f;margin-bottom:8px}
+#wdFade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;z-index:3;display:flex;align-items:center;justify-content:center}#wdFade p{margin:0;font-size:clamp(20px,2.6vw,30px);font-weight:400;text-shadow:none;animation:rise 1.6s both}#wdHurt{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(transparent 45%,rgba(255,60,20,.5))}
 #wdPause{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(0,0,0,.72)}#wdPause.hidden{display:none}#wdPause h2{margin:0;font-weight:400;font-size:24px}#wdPause p{max-width:430px;margin:0 24px 8px;text-align:center;font-size:14px;line-height:1.85}#wdPause button{font-size:16px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.5)}
 #wd.cine #wdTop,#wd.cine #wdFly,#wd.cine #wdPad,#wd.cine #wdMk,#wd.cine #wdView{opacity:0;pointer-events:none}#wdPad,#wdView{transition:opacity .8s}
 @media (max-height:520px) and (orientation:landscape){.touch #wdFly{top:auto;bottom:calc(var(--sb) + 20px);left:calc(var(--sl) + 22px)}.touch #wdSay{top:calc(var(--st) + 18%)}}
@@ -578,7 +579,7 @@ body.flyby #scrim,body.flyby #clocks{display:none}
   <nav id="menu" aria-label="主選單">
     <button id="bStart">開始旅程<span class="e">序章</span></button>
     <button id="bNew" class="hidden">由頭開始</button>
-    <button id="bLand">落地<span class="e">九個地方　由太空一路跌到地面</span></button>
+    <button id="bLand">落地<span class="e">十個地方　由太空一路跌到地面</span></button>
     <button id="bSol">真實太陽系<span class="e">由地球出發　17 個世界</span></button>
     <button id="bFly">貼住視界飛<span class="e">銀河中心　試飛</span></button>
     <button id="bObserve">觀測黑洞</button>
@@ -789,6 +790,7 @@ body.flyby #scrim,body.flyby #clocks{display:none}
   <div id="wdTop"><b id="wdName"></b><span id="wdEnv" class="num"></span><div id="wdObj" aria-live="polite"></div></div>
   <div id="wdFly" class="num"><span>高度</span><b id="wdA"></b><span id="wdVk">下降</span><b id="wdV"></b><span>橫移</span><b id="wdH"></b><span id="wdTk">時間</span><b id="wdT"></b></div>
   <div id="wdSay" aria-live="polite"><span id="wdWho"></span><p id="wdTxt"></p></div><div id="wdHint"></div>
+  <div id="wdBeat" aria-hidden="true"></div>
   <div id="wdStick"><div id="wdKnob"></div></div>
   <div id="wdPad"><button id="wdUp" data-act="jump">升</button><button id="wdDn" data-act="sink">降</button><button id="wdBo" data-act="dodge">衝</button></div>
   <button id="wdAct" data-act="interact"></button><button id="wdView" data-act="view">第一人稱</button><button id="wdMenu" aria-label="暫停"></button>
@@ -1049,9 +1051,9 @@ async function solar(opt = {}){
 }
 $('bSol').addEventListener('click', () => solar());
 window.BTHsurvey = (p, k) => { booting = false; return survey(p, k); };
-const PLACES = [['moon', '月球', '哈德利月溪', '1.62'], ['mercury', '水星', '晨昏線', '3.70'], ['venus', '金星', '金星 13 號着陸點', '8.87'], ['io', '木衛一', '洛基熔岩湖', '1.80'], ['europa', '木衛二', '康納馬拉混亂區', '1.31'], ['enceladus', '土衛二', '虎紋裂縫', '0.11'], ['titan', '土衛六', '惠更斯號着陸點', '1.35'], ['kraken', '土衛六', '克拉肯海北岸', '1.35'], ['triton', '海衛一', '希利噴泉', '0.78']];
+const PLACES = [['moon', '月球', '哈德利月溪', '1.62'], ['mars', '火星', '維多利亞隕石坑', '3.71'], ['mercury', '水星', '晨昏線', '3.70'], ['venus', '金星', '金星 13 號着陸點', '8.87'], ['io', '木衛一', '洛基熔岩湖', '1.80'], ['europa', '木衛二', '康納馬拉混亂區', '1.31'], ['enceladus', '土衛二', '虎紋裂縫', '0.11'], ['titan', '土衛六', '惠更斯號着陸點', '1.35'], ['kraken', '土衛六', '克拉肯海北岸', '1.35'], ['triton', '海衛一', '希利噴泉', '0.78']];
 function openWorlds(){
-  const pr = store.get('world', {}), key = { kraken: 'titan', titan: '' };
+  const pr = store.get('world', {}), key = { kraken: 'titan', titan: '', mars: '' };
   $('wGrid').innerHTML = PLACES.map(([id, n, p, g]) => `<button data-w="${id}"><img src="img/world/${id}.jpg" alt="" loading="lazy"><em>${(pr[key[id] ?? id] || {}).log ? '聽咗錄音' : ''}</em><span>${n}<small>${p}　重力 ${g}</small></span></button>`).join('');
   $('wGrid').querySelectorAll('button').forEach(b => b.onclick = () => { $('worlds').classList.add('hidden'); world(b.dataset.w); });
   $('worlds').classList.remove('hidden'); $('wGrid').querySelector('button').focus({ preventScroll: true });

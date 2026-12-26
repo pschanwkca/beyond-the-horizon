@@ -25,7 +25,7 @@ export async function preload(id) { const S = SITES[id]; if (!S) return; const {
 
 export async function startWorld({ renderer, id, onExit, onSpace, onNext, day = null, q = 1, at = 'fall' }) {
   const S = SITES[id], box = $('wd'); if (!S) throw new Error('no such place: ' + id);
-  $('wdFade').style.transition = 'none'; $('wdFade').style.opacity = 1; box.classList.remove('hidden'); box.classList.toggle('touch', input.touch); $('wdPause').classList.add('hidden'); $('wdName').textContent = `${S.name}　${S.place}`; $('wdEnv').textContent = ''; $('wdObj').textContent = ''; $('wdSay').classList.remove('on'); $('wdHint').classList.remove('on'); $('wdFly').classList.remove('on'); $('wdMk').innerHTML = ''; $('wdCard').classList.remove('on'); box.classList.remove('cine');
+  $('wdFade').style.transition = 'none'; $('wdFade').style.opacity = 1; box.classList.remove('hidden'); box.classList.toggle('touch', input.touch); $('wdPause').classList.add('hidden'); $('wdName').textContent = `${S.name}　${S.place}`; $('wdEnv').textContent = ''; $('wdObj').textContent = ''; $('wdSay').classList.remove('on'); $('wdHint').classList.remove('on'); $('wdFly').classList.remove('on'); $('wdMk').innerHTML = ''; $('wdBeat').className = ''; $('wdCard').classList.remove('on'); box.classList.remove('cine');
   audio.start(window.__bthAC);
   const tm0 = renderer.toneMapping, te0 = renderer.toneMappingExposure, sm0 = renderer.shadowMap.enabled, ac0 = renderer.autoClear; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = S.exposure || 1.25; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.autoClear = true;
   const [data] = await Promise.all([solData(), loadBodies().catch((e) => console.warn('bodies', e))]);
@@ -33,7 +33,7 @@ export async function startWorld({ renderer, id, onExit, onSpace, onNext, day = 
   // ---------------- the real sky at the real time ----------------
   const E = makeEphem(data); let d = day ?? daysNow(); const alt = (dd) => { const by = E.at(dd), B = by[S.body], F = E.local(B, S.lat, S.lon); return Math.asin(B.p.clone().negate().normalize().dot(F.U)) * 180 / Math.PI; };
   const sep = () => { if (!S.apart) return true; const by = E.by, B = by[S.body], F = E.local(B, S.lat, S.lon), o = B.p.clone().addScaledVector(F.U, B.R), a = by[S.apart[0]].p.clone().sub(o).normalize(); return a.dot(o.clone().negate().normalize()) < Math.cos(S.apart[1] * Math.PI / 180); };
-  if (S.elev) { let e0 = alt(d); for (let i = 0; i < 4000; i++) { const e1 = alt(d + S.step); if (e1 >= S.elev[0] && e1 <= S.elev[1] && (S.anyway || e1 > e0) && sep()) { d += S.step; break; } e0 = e1; d += S.step; } }
+  if (S.elev) { let e0 = alt(d); for (let i = 0; i < 4000; i++) { const e1 = alt(d + S.step); if (e1 >= S.elev[0] && e1 <= S.elev[1] && (S.anyway || (S.eve ? e1 < e0 : e1 > e0)) && sep()) { d += S.step; break; } e0 = e1; d += S.step; } }
   const by = E.at(d), B = by[S.body], F = E.local(B, S.lat, S.lon), obs = B.p.clone().addScaledVector(F.U, B.R), sun = F.to(obs.clone().negate()).normalize(), sunR = Math.asin(695700 / obs.length());
   if (S.sunAt) sun.set(...S.sunAt).normalize();
   const qi = B.q.clone().invert(), frame = { E: F.E.clone().applyQuaternion(qi), U: F.U.clone().applyQuaternion(qi), N: F.S.clone().negate().applyQuaternion(qi) };
@@ -47,7 +47,7 @@ export async function startWorld({ renderer, id, onExit, onSpace, onNext, day = 
   if (S.dome) far.add(S.dome({ THREE, T, sun, S }));
 
   // ---------------- light for things that are not ground ----------------
-  const key = new THREE.DirectionalLight(new THREE.Color(S.sunC[0], S.sunC[1], S.sunC[2]).multiplyScalar(1 / S.sunC[0]), Math.PI * S.sunC[0] * (S.suitK || 0.42)); key.castShadow = true; key.shadow.mapSize.set(q ? 2048 : 1024, q ? 2048 : 1024); key.shadow.bias = -0.0005; key.shadow.normalBias = 0.02; near.add(key, key.target);
+  const key = new THREE.DirectionalLight(S.sunC[0] > 0 ? new THREE.Color(S.sunC[0], S.sunC[1], S.sunC[2]).multiplyScalar(1 / S.sunC[0]) : new THREE.Color(1, 1, 1), Math.PI * S.sunC[0] * (S.suitK || 0.42)); key.castShadow = true; key.shadow.mapSize.set(q ? 2048 : 1024, q ? 2048 : 1024); key.shadow.bias = -0.0005; key.shadow.normalBias = 0.02; near.add(key, key.target);
   const bn = S.bounce || [0, 0, 0], ab = S.skyC || [0, 0, 0], hemi = new THREE.HemisphereLight(new THREE.Color(ab[0] + 0.02, ab[1] + 0.02, ab[2] + 0.022), new THREE.Color(bn[0], bn[1], bn[2]), Math.PI * (S.hemiK || 1)); near.add(hemi);
   const gc = S.envGround || [0.12, 0.115, 0.105]; near.environment = makeEnv(renderer, { zenith: S.envZen || 0x020203, horizon: S.envHor || 0x050506, ground: new THREE.Color(...gc), sun, sunColor: 0xffffff, sunK: S.air ? 0.4 : 1, band: S.air ? 0.4 : 0.02, gain: S.envGain || 1 });
   const lamp = new THREE.SpotLight(0xfff0dc, 0, 60, 0.55, 0.6, 1.6); near.add(lamp, lamp.target);
@@ -130,9 +130,10 @@ export async function startWorld({ renderer, id, onExit, onSpace, onNext, day = 
           mix(A.hp, 'x', -0.62 * u, w); mix(A.kn, 'x', 0.55 * u + 0.10, w); mix(A.an, 'x', 0.10 * u, w); mix(C.hp, 'x', 0.42 * u, w); mix(C.kn, 'x', 0.70 * u + 0.08, w); mix(C.an, 'x', 0.38 * u, w);
           const aL = st.side > 0 ? r.armL : r.armR, aR = st.side > 0 ? r.armR : r.armL; mix(aL.sh, 'x', 0.42 * u, w); mix(aR.sh, 'x', -0.55 * u, w); r.armL.sh.rotation.z = lerp(r.armL.sh.rotation.z, 0.34, w); r.armR.sh.rotation.z = lerp(r.armR.sh.rotation.z, -0.34, w); mix(aL.el, 'x', -0.75, w); mix(aR.el, 'x', -0.95, w); r.body.rotation.x = lerp(r.body.rotation.x, 0.10 + 0.10 * k, w * 0.25); r.hips.rotation.y *= 1 - w; r.neck.rotation.y *= 1 - w; }
       const s = st.settle; if (s > 0.01) { for (const l of [r.legL, r.legR]) { l.hp.rotation.x -= 0.65 * s; l.kn.rotation.x += 1.25 * s; l.an.rotation.x -= 0.55 * s; } r.body.position.y -= 0.20 * s; r.body.rotation.x += 0.16 * s; } }
+    if (S.swim && st.mode === 'fly') { const k = clamp(st.vel.length() / 2, 0.15, 1), a = Math.sin(st.t * (2.2 + 2.6 * k)), b = Math.cos(st.t * (2.2 + 2.6 * k)); r.legL.hp.rotation.x = 0.05 + a * 0.34 * k; r.legR.hp.rotation.x = 0.05 - a * 0.34 * k; r.legL.kn.rotation.x = 0.22 + Math.max(0, -b) * 0.5 * k; r.legR.kn.rotation.x = 0.22 + Math.max(0, b) * 0.5 * k; r.legL.an.rotation.x = r.legR.an.rotation.x = 0.55; r.armL.sh.rotation.set(-0.5 - 0.25 * b * k, 0, 0.42); r.armR.sh.rotation.set(-0.5 + 0.25 * b * k, 0, -0.42); }
     if (st.fpk > 0.5) { r.body.rotation.x *= 0.35; r.body.rotation.z *= 0.4; }
     for (const f of ctx.poses || []) f(dt, r); };
-  ctx.poses = [];
+  ctx.poses = []; ctx.lampP = V(); ctx.lampD = V(0, 0, -1);
 
   // ---------------- the eye ----------------
   const parts = hero.rig.real ? hero.rig.real.parts : null; let fpNow = false;
@@ -159,7 +160,7 @@ export async function startWorld({ renderer, id, onExit, onSpace, onNext, day = 
     for (const m of ctx.marks) { const vis = m.on && !st.cine; if (!vis) { m.el.classList.remove('on'); continue; } pj.set(m.x, m.y ?? T.height(m.x, m.z, 1) + (m.up || 2.2), m.z); const dd = pj.distanceTo(st.pos), hz = Math.hypot(m.x - camP.x, m.z - camP.z); pj.y -= hz * hz / (2 * S.R); pj.project(cam); let x = pj.x, y = pj.y; const bh = pj.z > 1; if (bh) { x = -x; y = -y; } const off = bh || Math.abs(x) > 0.92 || Math.abs(y) > 0.86; if (off) { const k = Math.max(Math.abs(x) / 0.92, Math.abs(y) / 0.82, 1e-3); x /= k; y /= k; if (bh && Math.abs(y) < 0.4) y = -0.6; } m.el.classList.toggle('on', dd > (m.hide ?? 5) && dd < (m.max || 1e9)); m.el.classList.toggle('off', off); m.el.style.transform = `translate(${(x + 1) / 2 * W}px, ${(1 - y) / 2 * H}px) translate(-50%, -100%)`; m.el.lastElementChild.textContent = fmt(dd); }
     let best = null, bd = 1e9; if (!st.frozen && !st.card) for (const o of ctx.things) { if (!o.on) continue; const e = Math.hypot(o.x - st.pos.x, (o.y ?? st.pos.y) - st.pos.y, o.z - st.pos.z); if (e < o.r && e < bd) { best = o; bd = e; } } ctx.near = best; const ac = $('wdAct'); ac.classList.toggle('on', !!best); if (best && ac.dataset.l !== best.label) { ac.dataset.l = best.label; ac.innerHTML = `<kbd>E</kbd>${best.label}`; }
   }
-  function sayTick(dt) { st.sayT -= dt; if (st.sayT <= 0) { const n = st.q.shift(), b = $('wdSay'); if (n) { $('wdWho').textContent = n[0]; $('wdTxt').textContent = n[1]; b.classList.add('on'); st.sayT = n[2]; ctx.voice && ctx.voice(n); } else { b.classList.remove('on'); st.sayT = 0; } } }
+  function sayTick(dt) { st.sayT -= dt; if (st.sayT <= 0) { const n = st.q.shift(), b = $('wdSay'); st.sayWho = n ? n[0] : ''; if (n) { $('wdWho').textContent = n[0]; $('wdTxt').textContent = n[1]; b.classList.add('on'); st.sayT = n[2]; ctx.voice && ctx.voice(n); } else { b.classList.remove('on'); st.sayT = 0; } } }
 
   // ---------------- frame ----------------
   let run = true, last = performance.now(), W = 0, H = 0, dyn = 1, fS = 0, fN = 0; const PQ = [0.62, 0.85, 1][q];
@@ -171,9 +172,10 @@ export async function startWorld({ renderer, id, onExit, onSpace, onNext, day = 
     // the hero
     const p = hero.st, flying = st.mode === 'fly'; p.pos.copy(st.pos); p.thrust = st.thrust; hero.root.position.copy(st.pos);
     if (flying) { const hv = Math.hypot(st.vel.x, st.vel.z); p.yaw = dampAngle(p.yaw, st.fp || hv < 3 ? st.yaw + Math.PI : Math.atan2(st.vel.x, st.vel.z), 4, dt); st.lean = damp(st.lean || 0, clamp((acc.x * Math.sin(p.yaw) + acc.z * Math.cos(p.yaw)) * 0.03, -0.35, 0.45), 4, dt); hero.root.rotation.set(st.lean, p.yaw, 0, 'YXZ'); } else if (st.mode === 'walk') hero.root.rotation.set(0, p.yaw, 0);
-    p.mode = flying ? 'fly' : st.mode === 'walk' ? 'walk' : p.mode; hero.animate(dt, st.t, st.mag || 0);
+    p.mode = flying ? (S.swim ? 'float' : 'fly') : st.mode === 'walk' ? 'walk' : p.mode; if (S.swim) p.thrust = 0; hero.animate(dt, st.t, st.mag || 0);
+    if (S.swim) { p.thrust = 0; if (flying) { p.mode = 'float'; const hv = Math.hypot(st.vel.x, st.vel.z); st.lean = damp(st.lean || 0, clamp(hv * 0.32, 0, 1.15), 2.5, dt); hero.root.rotation.set(st.lean, p.yaw, 0, 'YXZ'); } }
     if (st.glow != null) hero.setShield(st.glow, st.vel.lengthSq() > 1 ? st.vel : UP);
-    for (const f of ctx.tick) f(dt, st.t);
+    ctx.lampP.copy(headP); ctx.lampD.copy(look); for (const f of ctx.tick) f(dt, st.t);
     camera(dt);
     // sun and shadow follow him
     st.vis = damp(st.vis, T.sunAt(st.pos.x, st.pos.y + 1, st.pos.z), 5, dt); key.intensity = Math.PI * S.sunC[0] * (S.suitK || 0.42) * st.vis * (S.sunK ? S.sunK(st.pos.y) : 1);
@@ -182,7 +184,7 @@ export async function startWorld({ renderer, id, onExit, onSpace, onNext, day = 
     if (flying && st.h < 26) dust.jet(st.pos.x, st.pos.z, st.h, st.thrust, dt); if (stones) { const lo = st.h < 500; stones.show(lo); if (lo) stones.update(st.pos.x, st.pos.z, st.h > 60 ? 10 : 4, dt); }
     lamp.position.copy(headP); lamp.target.position.copy(headP).addScaledVector(look, 10); if (consume('lamp')) st.lamp = !st.lamp; lamp.intensity = damp(lamp.intensity, st.lamp ? (S.lampK || 60) : 0, 6, dt);
     // eyes: with sunlit ground in view there are no stars; look up and they come out
-    const gl = clamp(0.62 - look.y * 1.7, 0, 1) * (S.air ? 1 : 1), sf = Math.max(0, look.dot(sun)); st.exp = damp(st.exp, 1 - Math.max(gl * 0.97, smooth(0.55, 0.95, sf)), 1.3, dt); renderer.toneMappingExposure = (S.exposure || 1.25) * (S.air ? 1 : 1 + 0.75 * smooth(-0.3, 0.75, look.x * sun.x / (Math.hypot(sun.x, sun.z) || 1) + look.z * sun.z / (Math.hypot(sun.x, sun.z) || 1)) * (1 - smooth(0.90, 0.99, sf) * 0.6)); sky.set({ stars: (S.starK ?? 1) * (0.015 + 0.9 * st.exp * st.exp) * (S.starAt ? S.starAt(st.pos.y) : 1), px: renderer.getPixelRatio(), glare: st.visC * (S.sunK ? S.sunK(st.pos.y) : 1) * (st.fp ? 1.15 : 1), disc: S.sunK ? S.sunK(st.pos.y) : 1 }); st.visC = damp(st.visC ?? 1, S.starK === 0 && !S.sunK(st.pos.y) ? 0 : T.sunAt(camP.x, camP.y, camP.z), 12, dt);
+    const gl = clamp(0.62 - look.y * 1.7, 0, 1) * (S.air ? 1 : 1), sf = Math.max(0, look.dot(sun)); st.exp = damp(st.exp, 1 - Math.max(gl * 0.97, smooth(0.55, 0.95, sf)), 1.3, dt); renderer.toneMappingExposure = (S.exposure || 1.25) * (S.air ? 1 : 1 + 0.75 * smooth(-0.3, 0.75, look.x * sun.x / (Math.hypot(sun.x, sun.z) || 1) + look.z * sun.z / (Math.hypot(sun.x, sun.z) || 1)) * (1 - smooth(0.90, 0.99, sf) * 0.6)); sky.set({ stars: (S.starK ?? 1) * (0.015 + 0.9 * st.exp * st.exp) * (S.starAt ? S.starAt(st.pos.y) : 1), px: renderer.getPixelRatio(), glare: st.visC * (S.glareK ?? 1) * (S.sunK ? S.sunK(st.pos.y) : 1) * (st.fp ? 1.15 : 1), disc: S.sunK ? S.sunK(st.pos.y) : 1 }); st.visC = damp(st.visC ?? 1, S.starK === 0 && !S.sunK(st.pos.y) ? 0 : T.sunAt(camP.x, camP.y, camP.z), 12, dt);
     visor.update(st.fpk, cam, st, dt); const sp = st.vel.length(); audio.rumble(st.thrust * (rho(0) > 0.01 ? 0.5 : 0.32) + (ctx.rumble || 0)); audio.wind(clamp(Math.sqrt(rho(st.pos.y)) * sp / 60 + (S.wind || 0), 0, 1) * 0.6, 240 + sp * 4); audio.breath(true, st.t * (1.3 + hero.st.speed * 0.12)); audio.hum(0.22);
     hud(dt); $('wdHurt').style.opacity = st.hurt = Math.max(0, st.hurt - dt); if (st.landed && st.mode === 'fly' && st.pos.y > (S.exitAlt || S.alt0 * 0.55) && !st.leaving) { st.leaving = true; ui.say('六分儀', '晨星號喺上面等緊。返去喇。', 2.4); fade(1, 1.6, () => stop(() => onSpace(S.body))); }
   }
@@ -194,7 +196,7 @@ export async function startWorld({ renderer, id, onExit, onSpace, onNext, day = 
   function frameF(now) { if (!run) return; if (!window.__fbManual) requestAnimationFrame(frameF); const ms = now - last, dt = Math.min(ms / 1000, window.__bthDtMax || 0.05); last = now; if (consume('pause')) pause(!st.paused); if (st.paused) { endFrame(); return; } if (ms < 250 && !document.hidden) { fS += ms; fN++; if (fS > 1400) { const a = fS / fN; fS = fN = 0; if (a > 27) dyn = Math.max(0.55, dyn * 0.88); else if (a < 18.5) dyn = Math.min(1, dyn * 1.05); } } step(Math.max(dt, 1e-3)); dust.update(dt, 900); draw(); endFrame(); }
   function pause(p) { st.paused = p; $('wdPause').classList.toggle('hidden', !p); if (p) { audio.rumble(0); audio.wind(0); audio.hum(0); audio.breath(false, 0); input.held.clear(); ctx.music && ctx.music.duck(true); } else ctx.music && ctx.music.duck(false); }
   function fade(v, s, cb) { const f = $('wdFade'); f.style.transition = `opacity ${s}s`; void f.offsetWidth; f.style.opacity = v; if (cb) setTimeout(cb, s * 1000); }
-  ctx.fade = fade; ctx.stop = (cb) => stop(cb);
+  ctx.fade = fade; ctx.stop = (cb) => stop(cb); ctx.title = () => stop(onExit);
   const vis = () => { if (document.hidden && run) pause(true); };
   function stop(cb) { if (!run) return; run = false; document.removeEventListener('visibilitychange', vis); audio.rumble(0); audio.wind(0); audio.hum(0); audio.breath(false, 0); ctx.music && ctx.music.stop(); (ctx.dispose || []).forEach((f) => f()); T.dispose(); sky.dispose(); stones && stones.dispose(); dust.dispose(); globe.dispose(); for (const s of [near, far]) s.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh && o.geometry) o.geometry.dispose(); }); if (near.environment) near.environment.dispose(); renderer.toneMapping = tm0; renderer.toneMappingExposure = te0; renderer.shadowMap.enabled = sm0; renderer.autoClear = ac0; box.classList.add('hidden'); $('wdFade').style.opacity = 0; ui.card(null); input.held.clear(); cb && cb(); }
 
