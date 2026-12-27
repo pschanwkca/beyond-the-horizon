@@ -303,7 +303,7 @@ export function createVoyage(renderer, ctx) {
   const post = createPost(renderer); post.look({ bloom: 0.3, thr: 1.0, vig: 0.34, grain: 0.028, split: 0.55, tint: [1.02, 1.02, 1.02] });
   // Vega, helmet off
   const hero = createPlayer(inn, {});
-  hero.setSuit(true); hero.setHelmet(false); hero.heal(); hero.shadow.visible = false;
+  hero.setSuit(true); hero.setHelmet(false); hero.heal(); hero.groundAt = () => 0;
 
   // ---------------- state ----------------
   const V = { on: false, step: '', tau: 0, rate: 1, target: 0, gK: 1, flipK: 0, flipT: 0, seated: false, camYaw: Math.PI + 0.6, camPitch: 0.22, camDist: 3.2, beats: {}, arrT: 0, fv: new THREE.Vector3(), near: null, drawT: 0, orbitA: 0 };
@@ -568,7 +568,6 @@ export function createVoyage(renderer, ctx) {
     if (d < RAIL + 0.35 && st.pos.y < 1.1) { const k = (RAIL + 0.35) / Math.max(d, 1e-3); st.pos.x *= k; st.pos.z *= k; }
     st.yaw = dampAngle(st.yaw, yaw + Math.PI, 1.5, dt);
     hero.root.position.copy(st.pos); hero.root.rotation.set(0, st.yaw, 0);
-    hero.shadow.position.set(st.pos.x, 0.012, st.pos.z); hero.shadow.material.opacity = 0.4 / (1 + st.pos.y * 0.8);
     hero.animate(dt, G.t, 0);
   }
   function propsTick(dt, g) {

@@ -3,6 +3,7 @@
 // in the game drives them. tools/build_bodies.py makes the packs.
 import * as THREE from 'three';
 import { lifeSupport } from './plss.js';
+import { skin as skinLook, cloth, leather as leatherLook, soil } from './look.js';
 
 const url = (p) => new URL('../' + p, import.meta.url).href;
 let packs = null, T = null;
@@ -98,19 +99,18 @@ function mats() {
   const coat = new THREE.MeshPhysicalMaterial({ color: 0x4a3c2c, roughness: 0.86, normalMap: T.cloth, normalScale: new THREE.Vector2(0.55, 0.55), side: THREE.DoubleSide, sheen: 0.3, sheenRoughness: 0.7, sheenColor: new THREE.Color(0x8a7458) });
   const shirt = new THREE.MeshStandardMaterial({ color: 0x8d8a84, roughness: 0.92, normalMap: T.cloth, side: THREE.DoubleSide });
   const jeans = new THREE.MeshStandardMaterial({ color: 0x27303d, roughness: 0.9, normalMap: T.denim, normalScale: new THREE.Vector2(0.7, 0.7), side: THREE.DoubleSide });
-  // wear, grime and folds of shade: large soft variation so no garment is one flat colour
-  for (const [m, k, dirt] of [[coat, 1.0, '0.30, 0.25, 0.20'], [shirt, 0.6, '0.35, 0.3, 0.26'], [jeans, 1.2, '0.32, 0.30, 0.28']]) { m.name = 'cloth' + k; at(m, (s) => {
-    s.vertexShader = 'varying vec3 vO;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vO = position;');
-    s.fragmentShader = NOISE + 'varying vec3 vO;\n' + s.fragmentShader.replace('#include <map_fragment>', `float w1 = hv(vO * 9.0), w2 = hv(vO * 38.0), w3 = hv(vO * 170.0); diffuseColor.rgb *= 0.62 + 0.5 * w1 + 0.22 * w2 + 0.1 * w3;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${dirt}) * 0.22, smoothstep(0.62, 0.95, w1 * 0.7 + w2 * 0.45) * 0.45 * ${k.toFixed(1)});`); }); }
-  const leather = new THREE.MeshStandardMaterial({ map: T.sc, normalMap: T.sn, color: 0x7a5236, roughness: 0.55 });
+  // wear, folds, fibres, and the dirt of a street that has been burning for a week
+  coat.name = 'coat'; shirt.name = 'shirt'; jeans.name = 'jeans';
+  soil(cloth(coat, { fold: 1.2, drape: 1, fuzz: 0.8, wear: 1.05 }), { from: 0.62, to: 1.25, color: 0x5d5146, much: 0.55 }); cloth(shirt, { fold: 1.0, fuzz: 0.5, wear: 0.7 });
+  soil(cloth(jeans, { fold: 1.4, fuzz: 0.35, wear: 0.9, up: [0.8, 0.8, 0.8] }), { from: 0.05, to: 0.62, color: 0x665a4e, much: 0.8, spots: [[0.12, 0.50, 0.07, 0.11, 0.9], [-0.12, 0.50, 0.07, 0.11, 0.7]] });
+  const leather = new THREE.MeshStandardMaterial({ map: T.sc, normalMap: T.sn, color: 0x7a5236, roughness: 0.55 }); leather.name = 'boots'; soil(leatherLook(leather), { from: 0.0, to: 0.24, color: 0x665a4e, much: 0.8 });
   const eye = new THREE.MeshPhysicalMaterial({ map: T.eye, color: 0xe2dcd8, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 0.4 });
   const P = {}; for (const w of ['vega', 'lyra']) { const F = faceU(w), e = eye.clone(); e.name = 'eye';
     at(e, (s) => { Object.assign(s.uniforms, F); s.vertexShader = 'uniform vec4 uF, uEC;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       { vec3 c = vec3(position.x < 0.0 ? -uEC.x : uEC.x, uEC.yz), d = transformed - c; float a = uF.z, b = uF.w; d.xz = vec2(d.x * cos(a) + d.z * sin(a), d.z * cos(a) - d.x * sin(a)); d.yz = vec2(d.y * cos(b) + d.z * sin(b), d.z * cos(b) - d.y * sin(b)); transformed = c + d; }`); });
-    P[w] = { skin: skinMat(...T[w], F), hair: hairMat(), eye: e, F: F.uF.value, U: F }; }
+    P[w] = { skin: skinLook(skinMat(...T[w], F), { soft: 0.9 }), hair: hairMat(), eye: e, F: F.uF.value, U: F }; }
   P.lyra.hair.color.set(0x150d09);
-  const hand = new THREE.MeshPhysicalMaterial({ color: 0xb98a70, roughness: 0.6, normalMap: T.cloth, normalScale: new THREE.Vector2(0.12, 0.12) });
+  const hand = new THREE.MeshPhysicalMaterial({ color: 0xb98a70, roughness: 0.6, normalMap: T.cloth, normalScale: new THREE.Vector2(0.12, 0.12) }); hand.name = 'hand'; skinLook(hand);
   return (shared = { suit, bubble, gold, clear, coat, shirt, jeans, leather, eye, hand, P });
 }
 

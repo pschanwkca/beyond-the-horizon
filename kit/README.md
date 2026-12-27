@@ -6,6 +6,7 @@
 
 | 檔案 | 用嚟做咩 | 要一齊抄嘅嘢 |
 |---|---|---|
+| **[`character/`](character/README.md)** | **成個人點樣做：動作、皮膚、衫、泥、腳踩實地、光。** 有示範頁、GLB，同埋可以即刻加落你角色度嘅 `js/look.js` | 睇入面嘅 README |
 | `human.js` | 真人錄低嘅動作（企、講嘢、慢行、行、緩跑、跑、游水、由地下起身），自動套入任何人形骨架：Mixamo、Ready Player Me、Unreal 人形、VRM | `js/motion.js`、`mdl/motion.bin`（58 KB） |
 | `street.js` | 7 棟真實歐陸舊樓、17 件街道嘢（燈、垃圾桶、枱凳、路障、花盆、路牌、煙囪、天線），同埋佢哋嘅磚石、木、屋頂貼圖 | `mdl/paris.bin`（2 MB）、`tex/paris/`（7 MB） |
 | `sky.js` | 用真空氣散射計出嚟嘅天，由天未光到正午，連太陽色、環境光、霧色都計埋俾你 | 冇，一個檔案搞掂 |

@@ -7,6 +7,8 @@ import { clamp, damp, dampAngle, smooth, lerp, mulberry, canvasTex } from './uti
 import { createCombat } from './combat.js';
 import { reaperScout, blindWalker, guardian } from './creatures.js';
 import { createCave } from './cave.js';
+import { createTube } from './tube.js';
+import { room } from './rooms.js';
 import { createPost } from './post.js';
 import { oldMachine } from './jezero.js';
 
@@ -17,7 +19,7 @@ export function createExplore(renderer, w) {
   const $ = (id) => document.getElementById(id);
   const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3(), _d = new THREE.Vector3(), proj = new THREE.Vector3();
   const post = createPost(renderer);
-  const cave = createCave(renderer);
+  const cave = room('tube') ? createTube(renderer) : createCave(renderer);
   const X = { on: false, where: 'surface', phase: 'walk', flags: {}, rest: 'mast', beaconP: null, scanCd: 0, scanT: 0, fadeT: 0, cine: null, coldK: 0, beats: {}, lyraLine: 0 };
   const beat = (k) => (X.beats[k] ? false : (X.beats[k] = 1, true));
   const surfFloor = (x, z) => {
@@ -57,7 +59,7 @@ export function createExplore(renderer, w) {
     combat.C.enemies = where === 'cave' ? caveEnemies : surfEnemies;
     [scout, walker, boss].forEach((e) => e.bar && e.bar.classList.remove('on'));
     const sc = where === 'cave' ? cave.scene : ms;
-    sc.add(hero.root, combat.sparks); hero.shadow.visible = false; if (where !== 'cave') ms.add(hero.shadow);
+    sc.add(hero.root, combat.sparks, hero.shadow); hero.shadow.visible = true; hero.groundAt = floorNow;
     hero.setVisorGlow(where === 'cave' ? 0.025 : 0.18);
   }
 
@@ -443,7 +445,7 @@ export function createExplore(renderer, w) {
     X.coldK = Math.min(1, X.coldK + dt / 22); cave.setCold(X.coldK);
     // he raises it, holds it through the record, lowers it when the cold sets in
     c.hold = Math.min(smooth(0, 1.4, c.t), 1 - smooth(23.5, 26.5, c.t));
-    cave.lamp.intensity = 22;            // the shard is the light in this scene, not his helmet lamp
+    if (cave.dimLamp) cave.dimLamp(0.37); else cave.lamp.intensity = 22;            // the shard is the light in this scene, not his helmet lamp
     hero.animate(dt, t, 0);
     hero.root.updateMatrixWorld(true);
     const r = rec, fwd = _v.set(Math.sin(hero.st.yaw), 0, Math.cos(hero.st.yaw)), side = new THREE.Vector3(fwd.z, 0, -fwd.x);
@@ -479,7 +481,7 @@ export function createExplore(renderer, w) {
     cam.lookAt(look); cam.updateProjectionMatrix();
     if (c.t > 29) {
       X.phase = 'walk'; X.cine = null; $('game').classList.remove('cine');
-      r.shard.visible = false; r.sLight.intensity = 0; r.g.visible = r.beam.visible = false; hero.rig.pose = null; combat.setArmed(true); cave.lamp.intensity = 60;
+      r.shard.visible = false; r.sLight.intensity = 0; r.g.visible = r.beam.visible = false; hero.rig.pose = null; combat.setArmed(true); if (cave.dimLamp) cave.dimLamp(1); else cave.lamp.intensity = 60;
       objective(); ui.hint(input.touch ? '返天窗下面「互動」飛出去' : '返天窗下面按 E 飛出去', 4);
     }
   }
@@ -557,7 +559,7 @@ export function createExplore(renderer, w) {
       if (X.phase !== 'fin') { const dh = hero.st.pos.distanceTo(M.lyraP); if (dh < 8) M.lyraYaw = dampAngle(M.lyraYaw, Math.atan2(hero.st.pos.x - M.lyraP.x, hero.st.pos.z - M.lyraP.z), 3, dt); }
       lyra.root.position.copy(M.lyraP); lyra.root.rotation.set(0, M.lyraYaw, 0); lyra.st.pos.copy(M.lyraP); lyra.animate(dt, t, 0);
     }
-    if (X.where === 'cave') cave.update(dt, t, hero, cam);
+    if (X.where === 'cave') cave.update(dt, t, hero, cam, Math.min(...caveEnemies.map((e) => (e.root.visible ? Math.hypot(e.pos.x - hero.st.pos.x, e.pos.z - hero.st.pos.z) : 99))));
     // steam out of the skylight
     steam.forEach((s) => { s.t += dt; const k = (s.t % 6) / 6; s.s.position.set(Math.sin(s.t * 1.7) * 2, k * 14, Math.cos(s.t * 1.3) * 2); s.s.scale.setScalar(3 + k * 9); s.s.material.opacity = 0.16 * Math.sin(k * Math.PI) * (1 - X.coldK * 0.8); });
     beaconG.visible && (beaconG.userData.light.intensity = 6 + Math.sin(t * 3) * 2);

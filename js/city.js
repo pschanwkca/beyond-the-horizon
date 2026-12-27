@@ -12,7 +12,7 @@ import { mergeStatic } from './merge.js';
 import { roadMaterial, ashy, tornTower, cutAttr, buildRubble, buildTrees, createCars, haveCars, createLift, buildInteriors, ruinDepth } from './ruin.js';
 import { buildNasa } from './nasa.js';
 import { room, createRoom } from './rooms.js';
-import { haveSite, buildSite, gantry } from './site.js';
+import { haveSite, buildSite, gantry, thinFog } from './site.js';
 import { inLab, labCeiling } from './lab.js';
 import { createPlayer } from './player.js';
 import { bakeSkinned } from './body.js';
@@ -235,9 +235,10 @@ export function buildCity(scene, renderer) {
     const m = new THREE.Mesh(g, mat); m.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2); m.receiveShadow = true; root.add(m); return m;
   };
   const FX0 = 96, FX1 = 99;   // fissure: 3 m wide, right across the corridor
-  const SITE = haveSite();
-  ground(-1200, -1200, FX0, 1200, road); if (SITE) { ground(FX1, -1200, 156, 1200, road); } else ground(FX1, -1200, 1200, 1200, road);
-  ground(FX0, 24, FX1, 1200, road); ground(FX0, -1200, FX1, -24, road);
+  const SITE = haveSite(), QT = room('quarter');
+  if (QT) { const roadW = thinFog(roadMaterial(roadT), 0.5); ground(-36, -62, FX0, 62, road); ground(FX1, -62, SITE ? 156 : 1200, 62, road); ground(-960, -62, -36, 62, roadW); ground(-2600, -2600, SITE ? 156 : 2600, 2600, roadW).position.y = -2; } else {
+  ground(-1200, -1200, FX0, 1200, road); if (SITE) { ground(FX1, -1200, 156, 1200, road); } else ground(FX1, -1200, 1200, 1200, road); }
+  { const e = QT ? 62 : 1200; ground(FX0, 24, FX1, e, road); ground(FX0, -e, FX1, -24, road); }
   // lane markings + crossings
   const lineM = new THREE.MeshStandardMaterial({ map: lineTex(), transparent: true, depthWrite: false, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -1 });
   for (const z of [-7, 7]) { const l = new THREE.Mesh(new THREE.PlaneGeometry(180, 0.25), lineM.clone()); l.material.map = lineM.map.clone(); l.material.map.needsUpdate = true; l.material.map.repeat.set(180 / 7, 1); l.rotation.x = -Math.PI / 2; l.position.set(68, 0.01, z); root.add(l); }
@@ -358,12 +359,14 @@ export function buildCity(scene, renderer) {
 
   // mid-distance blocks and the skyline (far): this is where the city reads as a city
   const midSpots = [[-20, -160, 40], [60, -170, 34], [140, -190, 52], [230, -170, 30], [-10, 170, 46], [80, 160, 28], [180, 200, 60], [-110, -70, 30], [-120, 80, 42]];
-  midSpots.forEach(([x, z, h], i) => building(x - 14, z - 12, x + 14, z + 12, h, i % 3 === 0 ? 'burning' : i % 3 === 1 ? 'broken' : 'plain'));
+  if (!QT) midSpots.forEach(([x, z, h], i) => building(x - 14, z - 12, x + 14, z + 12, h, i % 3 === 0 ? 'burning' : i % 3 === 1 ? 'broken' : 'plain'));
   towerFacades.forEach((m, i) => { tornTower(m); m.envMapIntensity = 0.8; });
   const tornRoof = tornTower(new THREE.MeshStandardMaterial({ color: 0x3c3834, roughness: 0.95 }));
   const wrapT = (m) => [m, m, tornRoof, tornRoof, m, m];
   const towers = [], liftFrom = [];
-  for (let i = 0; i < 46; i++) {
+  // the town behind: a thousand houses and its towers, built and lit in tools/rooms/quarter.py
+  if (QT) { const Q = createRoom(renderer, root, 'quarter', {}); for (const o of Q.parts) o.receiveShadow = false; for (const k in Q.mats) thinFog(Q.mats[k], 0.5); for (const b of QT.H.solid) col(b[0], b[1], b[2], b[3], b[4], b[5], { fly: true }); for (const [x, y, z, k] of QT.H.fires) { fireSpots.push([new THREE.Vector3(x, y - 1.5, z), k]); if (k > 4.2 && Math.abs(z) < 330) smokeSpots.push([new THREE.Vector3(x, y + 2, z), 0.5, 22]); } for (const [x, y, z, w] of QT.H.tops) if (x > 40 && Math.abs(z) < 420) liftFrom.push([x, y - 12, z, w, 14, 3.4]); updaters.push((dt, t) => { Q.dim.y = 0.9 + 0.06 * Math.sin(t * 5.3) + 0.04 * Math.sin(t * 11.9); }); }
+  for (let i = 0; i < (QT ? 0 : 46); i++) {
     const ang = rr(0, Math.PI * 2), dist = rr(240, 720);
     const x = 80 + Math.cos(ang) * dist, z = Math.sin(ang) * dist;
     if (Math.abs(Math.atan2(z, x - 80)) < 0.22 || Math.hypot(x - 320, z - 42) < 60 || (SITE && x > 236 && Math.abs(z) < 640)) continue;   // keep the sky above the boulevard's end clear, and room for the collapsing tower
@@ -471,8 +474,10 @@ export function buildCity(scene, renderer) {
   const heaps = [[19, -16.8, 4.2, 1.9], [35.5, -17.6, 2.6, 1.2], [88, -15.8, 6, 2.7], [69, -17.4, 3, 1.2], [106.5, -16.4, 4.4, 2], [141, -16.2, 5, 2.3], [14, 17, 4, 1.8], [59, 16, 5.2, 2.4], [75, 17.2, 3, 1.3], [91, 16.6, 4.4, 1.9],
     [112, 16.2, 5, 2.3], [139, 16, 5.4, 2.5], [152, 17.4, 3, 1.2], [28.5, -25, 7, 4.4], [25, 25, 7, 4.2], [97, -29, 7, 3.6], [98, 29, 7, 3.8], [131, -25, 7.5, 4.8], [130, 25, 7.5, 4.6]];
   if (PR) heaps.push([-32, -11, 9, 6.2], [-34, 1, 10, 5.2], [-32, 12, 9, 6.6], [-26.5, -4, 4, 1.6], [-26.5, 7, 3.4, 1.3]);
-  buildRubble(root, heaps, { clear: (x, z) => (x > FX0 - 1.5 && x < FX1 + 1.5) || (x > 44 && x < 54 && z < -13) });
-  for (const [x, z, r, h] of heaps) if (Math.abs(z) < 18) col(x - r * 0.55, 0, z - r * 0.5, x + r * 0.55, h * 0.62, z + r * 0.5);
+  const RB = buildRubble(root, heaps, { clear: (x, z) => (x > FX0 - 1.5 && x < FX1 + 1.5) || (x > 44 && x < 54 && z < -13) });
+  // he climbs the low ones; the tall ones at the ends of the street stay walls. A slab as big as a door is in the way either way
+  for (const [x, z, r, h] of heaps) if (Math.abs(z) < 18 && h > 3) col(x - r * 0.55, 0, z - r * 0.5, x + r * 0.55, h * 0.62, z + r * 0.5);
+  for (const [x, y, z, k] of RB.big) if (x > -22) col(x - k * 0.36, y - k * 0.5, z - k * 0.32, x + k * 0.36, y + k * 0.24, z + k * 0.32);
   const lift = createLift(root, BH_DIR, liftFrom); updaters.push((dt, t) => lift(t, Math.min(1, t / 160)));
   // a smoking crater from an earlier impact
   const crater = new THREE.Mesh(new THREE.CircleGeometry(6, 28), new THREE.MeshBasicMaterial({ color: 0x050302, transparent: true, opacity: 0.92, depthWrite: false }));
@@ -646,7 +651,7 @@ export function buildCity(scene, renderer) {
   // floor height under a point (stand on low rubble, cars, the pedestal; pits drop away)
   function floorAt(x, z, y, r = 0.3) {
     for (const p of pits) if (x > p.x0 + r * 0.5 && x < p.x1 - r * 0.5 && z > p.z0 && z < p.z1) return -60;
-    const az = Math.abs(z); let f = (x > -30 && x < 160 && az > 14 && az < 18.6) || (SF && x > sx0 && x < sx1 && z > sz0 && z < -18) ? 0.165 : 0;      // up on the pavement, and in the shop
+    const az = Math.abs(z); let f = (x > -30 && x < 160 && az > 14 && az < 18.6) || (SF && x > sx0 && x < sx1 && z > sz0 && z < -18) ? 0.165 : SITE && inLab(x, z) ? 0.02 : 0; f = Math.max(f, RB.height(x, z));      // up on the pavement, in the shop, on the rubble
     for (const c of colliders) {
       if (!c.on || c.invisible || c.max[1] > y + 0.5) continue;
       if (x > c.min[0] - r * 0.4 && x < c.max[0] + r * 0.4 && z > c.min[2] - r * 0.4 && z < c.max[2] + r * 0.4) f = Math.max(f, c.max[1]);
@@ -663,7 +668,7 @@ export function buildCity(scene, renderer) {
   const packed = mergeStatic(root, (x, z) => (Math.abs(z) < 60 && x > -40 && x < 240 ? Math.floor((x + 40) / 56) : 9)); if (window.__bthInfo) console.log('merged', packed);
 
   return {
-    root, colliders, pits, spots, floorAt, ceilingAt, inShop, fireSpots, smokeSpots, rocketProp, suits, sky, skyMat, hemi, glow, shadowFollow, indoor,
+    root, colliders, pits, spots, floorAt, ceilingAt, loose: (x, z) => (RB.height(x, z) > 0.08 ? 1 : 0), inShop, fireSpots, smokeSpots, rocketProp, suits, sky, skyMat, hemi, glow, shadowFollow, indoor,
     // nearest display suit within reach (any of them can be taken)
     suitNear(p, reach = 2.1) { let best = null, bd = reach; for (const g of suits) { if (!g.visible) continue; const d = Math.hypot(g.position.x - p.x, g.position.z - p.z); if (d < bd) { bd = d; best = g; } } return best; },
     startCollapse() { if (!collapse.on) { collapse.on = true; collapse.t = 0; } },

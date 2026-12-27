@@ -58,6 +58,7 @@ def dusk(d, disc=False):
     y = d[..., 1:2]; up = 1.75 * hexc(0x8f9aa8) / math.pi; dn = 1.75 * hexc(0x4a3c32) / math.pi; L = np.where(y > 0, up, dn); g = .65; zen, hor, gnd = hexc(0x4a4a50) * g, hexc(0xb87a50) * g, hexc(0x2c2622) * g; yy = np.clip(y, 0, 1) ** .55
     e = np.where(y > 0, hor * (1 - yy) + zen * yy, hor * .6 + (gnd - hor * .6) * np.clip(-y / .25, 0, 1)); e = e + hor * .35 * np.exp(-np.abs(y) * 18); s = np.clip(d @ HOLE, 0, 1)[..., None]; e = e + hexc(0xffd0a0) * g * (s ** 24 * .5 + (s ** 600 * 10 if disc else 0)) * .35; return L + e
 SUNC = 2.9 * hexc(0xffbe8a)
-def sun(k=1.): c = SUNC / SUNC.max(); return light('SUN', (0, 0, 0), float(SUNC.max() * k), tuple(c), .02, to=-HOLE)
+def sun(k=1., d=None, c=None): c = SUNC if c is None else np.asarray(c, float); return light('SUN', (0, 0, 0), float(c.max() * k), tuple(c / c.max()), .02 if d is None else .006, to=-(HOLE if d is None else np.asarray(d)))
+def lit(M): world(getattr(M, 'sky', dusk)); return sun(d=getattr(M, 'SUND', None), c=getattr(M, 'SUNC', None))     # a place has its own sky and sun, or the prologue's
 def context(boxes):                                                    # what stands around and catches or blocks light but is not part of the room: (x0, y0, z0, x1, y1, z1, albedo)
     for i, (x0, y0, z0, x1, y1, z1, a) in enumerate(boxes): bpy.ops.mesh.primitive_cube_add(size=1, location=B(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2))); o = bpy.context.object; o.name = f'ctx{i}'; o.scale = (x1 - x0, z1 - z0, y1 - y0); o.data.materials.append(material(f'ctx{i}', dict(color=a, rough=1), '.'))

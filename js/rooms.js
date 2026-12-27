@@ -31,9 +31,10 @@ export function roomEnv(renderer, R) {
   sc.add(new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), m)); const pm = new THREE.PMREMGenerator(renderer), rt = pm.fromScene(sc, 0, 0.1, 50); pm.dispose(); m.dispose(); return rt.texture;
 }
 
-const LFB = THREE.ShaderChunk.lights_fragment_begin.replace('( NUM_POINT_LIGHTS > 0 )', '( 0 > 0 )').replace('( NUM_SPOT_LIGHTS > 0 )', '( 0 > 0 )');
-// one material of a room. sun: the scene's directional light still falls on it, with its shadows
-export function roomMaterial(R, d, { lit, env, sun = false, dim }) {
+const LFB = THREE.ShaderChunk.lights_fragment_begin.replace('( NUM_POINT_LIGHTS > 0 )', '( 0 > 0 )');
+// one material of a room. sun: the scene's directional light still falls on it, with its shadows; sunC, sunAt: in its own colour, inside [x, z, radius] only.
+// lamp: so do spot lights, for places somebody walks through with a lamp
+export function roomMaterial(R, d, { lit, env, sun = false, lamp = false, sunC = null, sunAt = null, amb = null, dim }) {
   const maps = d.tex && (d.tex.includes('.') ? [R.tx[d.tex]] : R.tx[d.tex]), c = d.color || [1, 1, 1], H = R.H, glow = d.show ?? d.emit ?? 0;
   const m = new THREE.MeshStandardMaterial({ map: maps ? maps[0] : null, normalMap: maps && maps[1] ? maps[1] : null, roughness: d.rough ?? 0.6, metalness: d.metal || 0, envMap: d.out ? null : env, envMapIntensity: 1, side: d.two ? THREE.DoubleSide : THREE.FrontSide }); m.color.setRGB(...c); if (d.blend) { m.transparent = true; m.depthWrite = false; } else if (d.clip) { m.alphaTest = 0.45; } if (d.glass) { m.transparent = true; m.opacity = d.glass; m.depthWrite = false; m.roughness = 0.04; m.side = THREE.DoubleSide; } if (d.offset) { m.polygonOffset = true; m.polygonOffsetFactor = d.offset; }
   const S = H.light.s, T = H.light.tint, B = H.env.box, EY = H.env.eye, nm = !!m.normalMap;
@@ -43,12 +44,13 @@ export function roomMaterial(R, d, { lit, env, sun = false, dim }) {
     let f = sh.fragmentShader; const rep = (a, b) => { if (!f.includes(a)) console.warn('room shader', a); f = f.replace(a, b); };
     rep('#include <map_fragment>', `#include <map_fragment>
       vec3 bk; vec2 bk2; ${lit === 'l' ? 'bk = texture2D(uL1, vL).rgb; bk2 = texture2D(uL2, vL).rg;' : 'bk = vL.rgb; bk2 = vec2(vL.a, vT.a);'}
-      bk = bk * bk * ${S[0].toFixed(4)} * uDim.x; bk2 = bk2 * bk2; bk += vec3(${T[0].map((v) => v.toFixed(3))}) * (bk2.x * ${S[1].toFixed(4)} * uDim.y) + vec3(${T[1].map((v) => v.toFixed(3))}) * (bk2.y * ${S[2].toFixed(4)} * uDim.z);
+      bk = bk * bk * ${S[0].toFixed(4)} * uDim.x; bk2 = bk2 * bk2; bk += vec3(${T[0].map((v) => v.toFixed(3))}) * (bk2.x * ${S[1].toFixed(4)} * uDim.y) + vec3(${T[1].map((v) => v.toFixed(3))}) * (bk2.y * ${S[2].toFixed(4)} * uDim.z)${amb ? ` + vec3(${amb.map((v) => v.toFixed(4))})` : ''};
       ${nm ? 'vec4 nr = texture2D(normalMap, vNormalMapUv);' : ''}`);
-    rep('#include <color_fragment>', 'diffuseColor.rgb *= vT.rgb * vT.rgb * 1.5;'); rep('#include <roughnessmap_fragment>', `float roughnessFactor = ${nm ? 'nr.b' : 'roughness'};`);
+    rep('#include <color_fragment>', `${d.big ? '{ vec3 c2 = texture2D(map, mat2(0.921, 0.389, -0.389, 0.921) * vMapUv * 0.31 + 0.37).rgb; diffuseColor.rgb = mix(diffuseColor.rgb, c2, 0.5); }' : ''}diffuseColor.rgb *= vT.rgb * vT.rgb * 1.5;`); rep('#include <roughnessmap_fragment>', `float roughnessFactor = ${nm ? (d.rmin ? `max(nr.b, ${d.rmin.toFixed(2)})` : 'nr.b') : 'roughness'};`);
     if (nm) rep('#include <normal_fragment_maps>', 'vec3 gN = normal; { vec3 q = vec3(nr.xy * 2.0 - 1.0, 0.0); q.z = sqrt(max(1.0 - dot(q.xy, q.xy), 0.0)); q.xy *= normalScale; normal = normalize(tbn * q); }');
     if (glow) rep('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * uGlow * ${d.dim ? 'uDim.' + d.dim : '1.0'};`);
-    let L = LFB; if (!sun) L = L.replace('( NUM_DIR_LIGHTS > 0 )', '( 0 > 0 )');
+    let L = LFB; if (!lamp) L = L.replace('( NUM_SPOT_LIGHTS > 0 )', '( 0 > 0 )'); if (!sun) L = L.replace('( NUM_DIR_LIGHTS > 0 )', '( 0 > 0 )');
+    if (sunC) { sh.uniforms.uSunC = { value: sunC }; L = L.replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight ); directLight.color = uSunC * step(length(vRW.xz - vec2(${sunAt[0].toFixed(3)}, ${sunAt[1].toFixed(3)})), ${sunAt[2].toFixed(2)});`); }
     L = L.replace('vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );', `vec3 irradiance = bk;${nm ? ' irradiance *= clamp(1.0 + 1.5 * dot(normal - gN, normalize((viewMatrix * vec4(0.25, 0.9, 0.2, 0.0)).xyz + gN)), 0.35, 1.6);' : ''}`).replace('( NUM_HEMI_LIGHTS > 0 )', '( 0 > 0 )'); rep('#include <lights_fragment_begin>', L);
     // reflections: the panorama is moved to where this point really sees the walls, and goes dark where the light does
     if (d.out) rep('#include <lights_fragment_maps>', '#ifdef USE_ENVMAP\n radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * clamp(0.18 + dot(bk, vec3(0.6)), 0.0, 1.0);\n#endif');
@@ -57,15 +59,15 @@ export function roomMaterial(R, d, { lit, env, sun = false, dim }) {
         radiance += textureCubeUV(envMap, dir, material.roughness).rgb * envMapIntensity * clamp(0.18 + dot(bk, vec3(0.6)), 0.0, 1.0) * uDim.w;
       #endif
     }`);
-    if (sun) rep('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(1.7));');   // a wet floor may glitter, not burn a hole in the picture
-    sh.fragmentShader = `uniform sampler2D uL1, uL2; uniform vec4 uDim; uniform vec3 uB0, uB1, uEye; uniform float uGlow; varying vec4 vT; varying ${lit === 'l' ? 'vec2' : 'vec4'} vL; varying vec3 vRW;\n` + f;
+    if (sun) rep('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(1.15));');   // a wet floor may glitter, not burn a hole in the picture
+    sh.fragmentShader = `${sunC ? 'uniform vec3 uSunC; ' : ''}uniform sampler2D uL1, uL2; uniform vec4 uDim; uniform vec3 uB0, uB1, uEye; uniform float uGlow; varying vec4 vT; varying ${lit === 'l' ? 'vec2' : 'vec4'} vL; varying vec3 vRW;\n` + f;
   };
-  m.customProgramCacheKey = () => ['room', H.room, lit, nm, sun, glow > 0, d.dim || '', d.out || 0].join('|'); return m;
+  m.customProgramCacheKey = () => ['room', H.room, lit, nm, sun, lamp, !!sunC, d.big || 0, d.rmin || 0, glow > 0, d.dim || '', d.out || 0].join('|'); return m;
 }
 
 // put a room into the scene. Returns { group, dim (x main, y second, z third, w reflections), mats, parts }
-export function createRoom(renderer, root, name, { sun = false, dress = null, cast = false } = {}) {
+export function createRoom(renderer, root, name, { sun = false, lamp = false, sunC = null, sunAt = null, amb = null, dress = null, cast = false } = {}) {
   const R = have.get(name); if (!R) return null; const env = R.pm || (R.pm = roomEnv(renderer, R)), dim = { value: new THREE.Vector4(1, 1, 1, 1) }, mats = {}, g = new THREE.Group(), parts = []; g.name = name;
-  for (const e of R.geo) { const k = e.m + '|' + e.k; let m = mats[k]; if (!m) { m = mats[k] = roomMaterial(R, R.H.mats[e.m], { lit: e.k, env, sun, dim }); dress && dress(m, e.m, e.k); } const o = new THREE.Mesh(e.g, m); o.receiveShadow = sun; o.castShadow = cast && !m.transparent; o.userData.live = true; if (m.transparent) o.renderOrder = 2; g.add(o); parts.push(o); }
+  for (const e of R.geo) { if (R.H.mats[e.m].ghost) continue; const k = e.m + '|' + e.k; let m = mats[k]; if (!m) { m = mats[k] = roomMaterial(R, R.H.mats[e.m], { lit: e.k, env, sun, lamp, sunC, sunAt, amb, dim }); dress && dress(m, e.m, e.k); } const o = new THREE.Mesh(e.g, m); o.receiveShadow = sun; o.castShadow = cast && !m.transparent; o.userData.live = true; if (m.transparent) o.renderOrder = 2; g.add(o); parts.push(o); }
   root.add(g); return { group: g, dim: dim.value, mats, parts, R, solid: R.H.solid };
 }

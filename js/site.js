@@ -8,10 +8,10 @@ import { mulberry } from './util.js';
 
 export const haveSite = () => !!(room('lab') && room('yard') && room('cape'));
 // far things sit in a thinner haze than the smoke of the street
-export function thinFog(m, k = 0.10) {
+export function thinFog(m, k = 0.10, warm = true) {
   const prev = m.onBeforeCompile, pk = m.customProgramCacheKey();
-  m.onBeforeCompile = (sh, r) => { prev && prev.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', `#ifdef USE_FOG\n float ff = 1.0 - exp(-fogDensity * fogDensity * ${k.toFixed(3)} * vFogDepth * vFogDepth); gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.42, 0.265, 0.165), ff);\n#endif`); };
-  m.customProgramCacheKey = () => 'thin' + k + pk; return m;
+  m.onBeforeCompile = (sh, r) => { prev && prev.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', `#ifdef USE_FOG\n float ff = 1.0 - exp(-fogDensity * fogDensity * ${k.toFixed(3)} * vFogDepth * vFogDepth); gl_FragColor.rgb = mix(gl_FragColor.rgb, ${warm ? 'vec3(0.42, 0.265, 0.165)' : 'fogColor'}, ff);\n#endif`); };
+  m.customProgramCacheKey = () => 'thin' + k + warm + pk; return m;
 }
 // a service tower, red oxide on angle iron: twenty floors, a lift, arms that reach for a rocket which has left. It is the one that falls
 export function gantry(h = 118, w = 14) {
@@ -41,7 +41,7 @@ export function buildSite(root, renderer, { col, fireSpots, smokeSpots, updaters
       diffuseColor.rgb = mix(mix(vec3(0.085, 0.072, 0.045), vec3(0.030, 0.031, 0.020), smoothstep(0.40, 0.60, m3)) * (0.35 + 1.3 * m2), vec3(0.010, 0.013, 0.014), gW);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.95, 0.10, gW);').replace('#include <normal_fragment_maps>', '{ vec2 r = (texture2D(uN, vMW.xz * 0.11).rg - 0.5) * 0.10 * gW + (texture2D(uN, vMW.xz * 0.37).rg - 0.5) * 0.35 * (1.0 - gW); normal = normalize(normal + (viewMatrix * vec4(r.x, 0.0, r.y, 0.0)).xyz); }'); };
   gm.customProgramCacheKey = () => 'marsh'; thinFog(gm);
-  for (const [x0, z0, x1, z1] of [[300, -1200, 1500, 1200], [156, 62, 300, 1200], [156, -1200, 300, -62]]) { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, 12, 12).rotateX(-Math.PI / 2), m = new THREE.Mesh(g, gm); m.position.set((x0 + x1) / 2, -0.02, (z0 + z1) / 2); m.userData.live = true; root.add(m); }
+  for (const [x0, z0, x1, z1] of [[300, -1200, 1500, 1200], [150, 62, 300, 1200], [150, -1200, 300, -62]]) { const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, 12, 12).rotateX(-Math.PI / 2), m = new THREE.Mesh(g, gm); m.position.set((x0 + x1) / 2, -0.02, (z0 + z1) / 2); m.userData.live = true; root.add(m); }
 
   // ---------- the clock: seven-segment lamps, the real time that is left ----------
   const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256; const g2 = cv.getContext('2d'), ct = new THREE.CanvasTexture(cv); ct.colorSpace = THREE.SRGBColorSpace; ct.anisotropy = 8;

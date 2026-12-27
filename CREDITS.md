@@ -59,3 +59,8 @@
 - **NASA 3D Resources** (public domain; https://github.com/nasa/NASA-3D-Resources): Vehicle Assembly Building, Mobile Launcher, Crawler, Saturn V, Jupiter-C, Agena, Mercury capsule, 34 m Deep Space Network antenna, Space Exploration Vehicle, Orbital Replacement Unit, Crew Lock Bag, Pistol Grip Tool, astronaut glove and helmet. Simplified, re-coloured, agency emblems left out, set in ruins. NASA does not endorse this game.
 - **Shelves, cartons, desk, computer, pallet truck**: from AWS RoboMaker [small-warehouse](https://github.com/aws-robotics/aws-robomaker-small-warehouse-world) and [bookstore](https://github.com/aws-robotics/aws-robomaker-bookstore-world) worlds, MIT-0. Simplified; all print replaced by our own.
 - The buildings, everything else in them, every sign and poster, and all seamless materials are our own (`tools/rooms/`). Light is computed in Blender Cycles. Lettering: Noto Sans CJK, SIL OFL 1.1.
+
+## 熔岩管同後面嗰個城 (v0.23)
+
+- **The lava tube** (`mdl/tube.bin`, `tex/rooms/tube_*`, `basalt`, `ropy`, `marsand`): our own, shaped by `tools/rooms/tube.py` after photographs and surveys of tubes on Earth and the skylights seen from orbit on Mars, light baked with Blender Cycles.
+- **The town behind the boulevard** (`mdl/quarter.bin`, `tex/rooms/quarter*`): our own blocks and craters (`tools/rooms/quarter.py`); its fronts are small pictures of the *Amazon Lumberyard Bistro* houses credited above, CC BY 4.0.

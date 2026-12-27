@@ -4,7 +4,7 @@ A physics-based, half sci-fi space exploration game that runs in the browser (Th
 
 **Play:** https://pschanwkca.github.io/beyond-the-horizon/
 
-## What's in it (v0.22)
+## What's in it (v0.23)
 
 **The story**
 
@@ -30,7 +30,8 @@ A physics-based, half sci-fi space exploration game that runs in the browser (Th
 **Also**
 
 - **First person** everywhere (key B, or the button under the clocks): inside the helmet, with breath, scratches and sunlight on the glass.
-- **People move the way people move:** walk, jog, run, swim, talk and getting up are recorded human motion, with each foot placed on the real ground under it. In low gravity the stride turns into a lope.
+- **People move the way people move:** walk, jog, run, swim, talk and getting up are recorded human motion, with each foot placed on the real ground under it, up kerbs, stairs and heaps of rubble too. In low gravity the stride turns into a lope.
+- **To reuse in another game:** [`kit/`](kit/) and [`kit/character/`](https://pschanwkca.github.io/beyond-the-horizon/kit/character/), the people, their motion, skin, cloth, dirt and light, with notes on how each is done.
 - **An original score and sound set**, all grown from one knock on a door. No samples from anywhere.
 - **The real Solar System:** take off from whichever launch site has daylight right now and fly to 17 worlds at true size and distance, placed by JPL orbital elements for today's date. 51 files to unlock, with sources.
 - **Down to Earth:** fly low over Lower Manhattan (773 real buildings), San Francisco and Mount Fuji, each at three stages of the end.

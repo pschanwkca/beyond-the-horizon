@@ -224,15 +224,15 @@ export function buildRubble(root, heaps, { clear, scatter = 420 }) {
   const geos = [chunkGeo(1), chunkGeo(2, 0.62), chunkGeo(3, 0.2)], lists = [[], [], []], bars = [];
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3();
   const put = (l, x, y, z, k, tilt = 0.5) => { e.set(rr(-tilt, tilt), rr(0, 6.3), rr(-tilt, tilt)); l.push(m4.compose(p.set(x, y, z), q.setFromEuler(e), s.set(k * rr(0.7, 1.4), k * rr(0.6, 1.3), k * rr(0.7, 1.3))).clone()); };
-  const mounds = [];
+  const mounds = [], fields = [], big = [];
   for (const [hx, hz, r, h] of heaps) {
     const g = new THREE.CircleGeometry(r * 1.25, 40, 0, Math.PI * 2), n = 14, pos = [], uv = [], idx = []; g.dispose();
     const seed = R() * 50, H = (x, z) => { const d = Math.hypot(x, z) / r; const f = Math.max(0, 1 - d * d * 0.72); return h * f * f * (0.8 + 0.35 * Math.sin(x * 1.3 + seed) * Math.cos(z * 1.6 + seed) + 0.18 * Math.sin(x * 3.7 + z * 2.9 + seed)) - 0.06; };
     for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const x = (i / n - 0.5) * 2.5 * r, z = (j / n - 0.5) * 2.5 * r; pos.push(hx + x, H(x, z), hz + z); uv.push(x, z); }
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const a = i * (n + 1) + j; idx.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1); }
-    const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); b.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); b.setIndex(idx); b.computeVertexNormals(); mounds.push(b);
+    const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); b.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); b.setIndex(idx); b.computeVertexNormals(); mounds.push(b); fields.push({ x: hx - 1.25 * r, z: hz - 1.25 * r, s: 2.5 * r, n, h: pos });
     const c = Math.round(18 + r * r * 1.5);
-    for (let i = 0; i < c; i++) { const a = rr(0, 6.3), d = Math.sqrt(R()) * r * 1.15, x = Math.cos(a) * d, z = Math.sin(a) * d, k = 0.25 + Math.pow(R(), 3) * 1.7 * (1 - 0.5 * d / r); put(lists[(R() * 3) | 0], hx + x, H(x, z) + k * 0.12, hz + z, k, 0.7); }
+    for (let i = 0; i < c; i++) { const a = rr(0, 6.3), d = Math.sqrt(R()) * r * 1.15, x = Math.cos(a) * d, z = Math.sin(a) * d, k = 0.25 + Math.pow(R(), 3) * 1.7 * (1 - 0.5 * d / r); put(lists[(R() * 3) | 0], hx + x, H(x, z) + k * 0.12, hz + z, k, 0.7); if (k > 0.95) big.push([hx + x, H(x, z) + k * 0.12, hz + z, k]); }
     for (let i = 0; i < r * 1.6; i++) { const x = rr(-r, r) * 0.7, z = rr(-r, r) * 0.7; e.set(rr(-1, 1), rr(0, 6), rr(-1, 1)); bars.push(m4.compose(p.set(hx + x, H(x, z) + 0.2, hz + z), q.setFromEuler(e), s.set(1, rr(0.6, 1.6), 1)).clone()); }
   }
   for (let i = 0; i < scatter; i++) { const x = rr(-22, 158), z = (R() < 0.6 ? (R() < 0.5 ? -1 : 1) * (17.5 - Math.pow(R(), 2) * 12) : rr(-17, 17)); if (clear(x, z)) continue; const k = 0.07 + Math.pow(R(), 4) * 0.75; put(lists[(R() * 3) | 0], x, k * 0.1, z, k, 0.35); }
@@ -244,6 +244,9 @@ export function buildRubble(root, heaps, { clear, scatter = 420 }) {
     im.castShadow = im.receiveShadow = true; im.frustumCulled = false; root.add(im); }
   const curve = new THREE.CatmullRomCurve3([[0, 0, 0], [0.05, 0.5, 0.02], [0.25, 0.95, -0.05], [0.6, 1.2, 0.08]].map((v) => new THREE.Vector3(...v)));
   const bi = new THREE.InstancedMesh(new THREE.TubeGeometry(curve, 8, 0.012, 4), new THREE.MeshStandardMaterial({ color: 0x5a3322, roughness: 0.85, metalness: 0.4 }), bars.length); bars.forEach((x, j) => bi.setMatrixAt(j, x)); bi.castShadow = true; bi.frustumCulled = false; root.add(bi);
+  // the ground they make: the very triangles that are drawn, so a boot stands on what is seen
+  const height = (x, z) => { let y = 0; for (const f of fields) { const u = (x - f.x) / f.s * f.n, v = (z - f.z) / f.s * f.n; if (u < 0 || v < 0 || u >= f.n || v >= f.n) continue; const i = u | 0, k = v | 0, a = u - i, c = v - k, at = (p, q) => f.h[(p * (f.n + 1) + q) * 3 + 1], A = at(i, k), B = at(i, k + 1), C = at(i + 1, k), D = at(i + 1, k + 1); y = Math.max(y, a + c <= 1 ? A + (C - A) * a + (B - A) * c : D + (B - D) * (1 - a) + (C - D) * (1 - c)); } return y; };
+  return { height, big };
 }
 
 // ---------- charred street trees ----------

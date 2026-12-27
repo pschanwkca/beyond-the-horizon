@@ -27,7 +27,7 @@ import { createShip } from './ship.js';
 import { createVoyage } from './voyage.js';
 import { createMars, groundH } from './mars.js';
 import { prepareJezero, jezero } from './jezero.js';
-await Promise.all([loadBodies().catch((e) => console.warn('bodies', e)), loadCars().catch((e) => console.warn('cars', e)), loadParis().catch((e) => console.warn('street', e)), ...['shop', 'lab', 'yard', 'cape'].map((n) => loadRoom(n).catch((e) => console.warn('room', n, e)))]);   // if they cannot load, the simple figures stand in
+await Promise.all([loadBodies().catch((e) => console.warn('bodies', e)), loadCars().catch((e) => console.warn('cars', e)), loadParis().catch((e) => console.warn('street', e)), ...['shop', 'lab', 'yard', 'cape', 'quarter'].map((n) => loadRoom(n).catch((e) => console.warn('room', n, e)))]);   // if they cannot load, the simple figures stand in
 // // suits, faces and clothes, before anything that wears them is built
 
 const $ = (id) => document.getElementById(id);
@@ -70,7 +70,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
   const city = buildCity(scene, renderer);
   // reflections of a burning dawn: smoke-dark overhead, fire-orange round the horizon, the black hole's disc low in the sky
   scene.environment = makeEnv(renderer, { zenith: 0x4a4a50, horizon: 0xb87a50, ground: 0x2c2622, sun: BH_DIR, sunColor: 0xffd0a0, sunK: 0.35, band: 0.35, gain: 0.65 });
-  const sparks = makeSparks(scene), fires = makeFires(scene), smoke = makeSmoke(scene), ash = makeAsh(scene);
+  const sparks = makeSparks(scene), fires = makeFires(scene, 220), smoke = makeSmoke(scene), ash = makeAsh(scene);
   city.fireSpots.forEach(([p, s]) => fires.add(p, s));   // most distant first is fine: only the nearest four cast light
   city.smokeSpots.forEach(([p, rate, size]) => smoke.addSource(p, rate, size));
   // the street goes through the film stack: bloom on fire and the disc, shafts from the hole, a grade with cool shadows
@@ -316,7 +316,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
   const getMars = () => MARS || (MARS = createMars(renderer, { ui, audio, G, fl, dir, camOff, flyControls, poseFlyer, store, saveCP: (cp) => saveCP(cp), flash, shake: camShake, onDone: chapterEnd, eyes, EYE }));
   function marsExit() { VOY.stop(); enterMars('entry'); }
   // the real crater floor is several megabytes and a second of work: asked for on the ship, waited for here if you came straight in
-  const readyMars = () => prepareJezero(renderer, store.get('q', 1)); let marsAsked = false;
+  const readyMars = () => Promise.all([prepareJezero(renderer, store.get('q', 1)), loadRoom('tube').catch((e) => console.warn('tube', e))]); let marsAsked = false;
   function enterMars(stage) {
     if (!MARS && !jezero() && !marsAsked) { marsAsked = true; G.mode = 'wait'; ui.hint('載入緊耶澤羅隕石坑……', 40); readyMars().then(() => { if (running && G.mode === 'wait') { ui.hint('', 0.01); G.t = 0; enterMars(stage); } }); return; }
     G.mode = 'mars'; ui.clear(); ui.obj(''); ui.prompt('');
@@ -744,7 +744,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
       sparks.update(dt, player.st.g); fires.update(dt, G.t, player.st.pos); smoke.update(dt, player.st.pos); ash.update(dt, G.t, player.st.pos, prog * 0.5);
       city.update(dt, G.t, skyProg, G.timeLeft, smoke);
       if (!renderer.shadowMap.enabled) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; player.root.traverse((o) => { if (o.isMesh) o.castShadow = true; }); }
-      city.shadowFollow(player.st.pos); city.indoor(player.st.pos, dt); player.shadow.material.opacity = Math.min(player.shadow.material.opacity, 0.22);
+      city.shadowFollow(player.st.pos); city.indoor(player.st.pos, dt);
       fill.position.copy(camera.position).lerp(player.st.pos, 0.4); fill.position.y += 1.2;
       walkCamera(dt);
       audio.alarm(G.t < 25 || G.timeLeft < 45, G.t); audio.wind(0.35 + prog * 0.3, 380); audio.hum(0.4); audio.breath(player.st.hasSuit, G.t * 1.4);
@@ -762,7 +762,6 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
       player.st.pos.copy(fl.pos); player.root.position.copy(fl.pos);
       poseFlyer(player, dt);
       const fy = Math.max(0, city.floorAt(fl.pos.x, fl.pos.z, fl.pos.y));
-      player.shadow.position.set(fl.pos.x, fy + 0.012, fl.pos.z); player.shadow.material.opacity = 0.4 / (1 + (fl.pos.y - fy) * 0.5);
       if (fl.thrust > 0.3 && fl.h - fy < 2.5 && Math.random() < dt * 40) sparks.emit(new THREE.Vector3(fl.pos.x + (Math.random() - 0.5) * 1.5, fy + 0.1, fl.pos.z + (Math.random() - 0.5) * 1.5), 2, 5, [0.7, 0.85, 1]);
       cityAirThreats(dt, prog);
       meteors.update(dt, G.t, { intensity: prog, aim: fl.pos, allowThreats: false, camPos: fl.pos, skyRate: 16 + 10 * prog });

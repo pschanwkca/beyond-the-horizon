@@ -34,7 +34,7 @@ def run(room, texdir, game, spp=128, vspp=96):
             for i, n in enumerate(order[o]): o.data.materials[i] = mats[n]
         for l, tag in lights.items(): l.hide_render = tag != gname
         s.world = None; 
-        if g.get('world'): S.world(S.dusk)
+        if g.get('world'): S.world(getattr(M, 'sky', S.dusk))
         def do(o, target, **kw): bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o; s.cycles.samples = kw.pop('n'); bpy.ops.object.bake(type='DIFFUSE', target=target, use_clear=True, **kw)
         passes = [({'DIRECT', 'INDIRECT'}, g.get('sun') and 0)]; acc = None
         for pf, _ in passes:
@@ -42,9 +42,16 @@ def run(room, texdir, game, spp=128, vspp=96):
             ov.data.color_attributes.active_color = ov.data.color_attributes['bk']; do(ov, 'VERTEX_COLORS', n=vspp, pass_filter=pf); v = np.zeros(len(ov.data.vertices) * 4, np.float32); ov.data.color_attributes['bk'].data.foreach_get('color', v); v = v.reshape(-1, 4)[:, :3] * math.pi
         out[gname] = (a, v)
         if g.get('sun'):                                                # the disc of the hole: only what it bounces; its direct light is live in the game
-            sn = S.sun(); s.world = None; do(ol, 'IMAGE_TEXTURES', n=spp, pass_filter={'INDIRECT'}, margin=3, margin_type='EXTEND', uv_layer='lm'); a2 = np.zeros(W * H * 4, np.float32); img.pixels.foreach_get(a2); do(ov, 'VERTEX_COLORS', n=vspp, pass_filter={'INDIRECT'}); v2 = np.zeros(len(ov.data.vertices) * 4, np.float32); ov.data.color_attributes['bk'].data.foreach_get('color', v2); out[gname] = (a + a2.reshape(H, W, 4)[::-1, :, :3] * math.pi, v + v2.reshape(-1, 4)[:, :3] * math.pi); bpy.data.objects.remove(sn)
+            PF = {'DIRECT', 'INDIRECT'} if g.get('sundirect') else {'INDIRECT'}                       # far places have no live shadows, so they keep the sun itself too
+            sn = S.sun(d=getattr(M, 'SUND', None), c=getattr(M, 'SUNC', None)); s.world = None; do(ol, 'IMAGE_TEXTURES', n=spp, pass_filter=PF, margin=3, margin_type='EXTEND', uv_layer='lm'); a2 = np.zeros(W * H * 4, np.float32); img.pixels.foreach_get(a2); do(ov, 'VERTEX_COLORS', n=vspp, pass_filter=PF); v2 = np.zeros(len(ov.data.vertices) * 4, np.float32); ov.data.color_attributes['bk'].data.foreach_get('color', v2); out[gname] = (a + a2.reshape(H, W, 4)[::-1, :, :3] * math.pi, v + v2.reshape(-1, 4)[:, :3] * math.pi); bpy.data.objects.remove(sn)
         a, v = out[gname]; print(gname, round(time.time() - t0), 's  map mean', np.round(a.mean((0, 1)), 3), 'p99', np.round(np.percentile(a.mean(2), 99), 2), ' vertex mean', np.round(v.mean(0), 3), 'p99', np.round(np.percentile(v.mean(1), 99), 2), flush=True)
     np.savez_compressed(f'/tmp/{room}_bake.npz', **{f'{g}_{q}': x for g, (a, v) in out.items() for q, x in (('a', a), ('v', v))}, W=W, H=H); return k, LP, VP, luv, W, H, out
+def calm(VP, v, n):                                                    # vertex light has no denoiser: neighbours that face the same way agree with each other
+    from scipy.sparse import coo_matrix, diags
+    P = np.concatenate([p['P'] for p in VP]); N = np.concatenate([p['N'] for p in VP]); o = np.cumsum([0] + [len(p['P']) for p in VP]); I = np.concatenate([p['I'] + a for p, a in zip(VP, o)]); e = np.concatenate([I[:, [0, 1]], I[:, [1, 2]], I[:, [2, 0]]]); e = np.concatenate([e, e[:, ::-1]]); d = np.linalg.norm(P[e[:, 0]] - P[e[:, 1]], axis=1); w = np.clip((N[e[:, 0]] * N[e[:, 1]]).sum(1), 0, 1) ** 6 * np.exp(-(d / .6) ** 2) + 1e-6
+    A = coo_matrix((w, (e[:, 0], e[:, 1])), shape=(len(P), len(P))).tocsr(); s = np.asarray(A.sum(1)).ravel(); D = diags(1 / np.maximum(s, 1e-9)); r = np.sqrt(np.maximum(v, 0)); k = np.clip(s, 0, 1)[:, None] * .62
+    for _ in range(n): r = r * (1 - k) + (D @ (A @ r)) * k
+    return r ** 2
 def denoise(a, W, H, tag='m'):                                          # the map is shown to a flat camera and Cycles' own denoiser (OIDN) cleans the picture
     s = S.reset(1, 1); s.cycles.use_denoising = True; s.cycles.denoising_input_passes = 'RGB'; s.cycles.denoising_prefilter = 'NONE'; s.cycles.pixel_filter_type = 'BOX'; s.view_settings.view_transform = 'Raw'
     im = bpy.data.images.new('n', W, H, float_buffer=True); im.colorspace_settings.name = 'Non-Color'; q = np.ones((H, W, 4), np.float32); q[..., :3] = np.maximum(a, 0)[::-1]; im.pixels.foreach_set(q.ravel()); im.update()
@@ -62,7 +69,7 @@ def pano(room, M, S, eye, texdir, game, n=512):                         # what t
 def enc(a, sc): return (np.sqrt(np.clip(a / sc, 0, 1)) * 255 + .5).astype(np.uint8)
 def write(room, M, k, LP, VP, luv, W, H, out, env, game):
     g = list(M.GROUPS); main = out[g[0]]; rest = [out[n] for n in g[1:]] + [(np.zeros((H, W, 3)), np.zeros_like(main[1]))] * (3 - len(g)); lum = lambda a: a @ [.30, .50, .20]
-    s0 = float(min(max(np.percentile(main[0], 99.7), np.percentile(main[1], 99.0)), getattr(M, 'CAP', 6.))); sb = [float(max(np.percentile(lum(r[0]), 99.7), np.percentile(lum(r[1]), 99.3), 1e-3)) for r in rest]; tint = [(r[0].mean((0, 1)) / max(lum(r[0].mean((0, 1))), 1e-6)).round(3).tolist() for r in rest]
+    s0 = float(min(max(np.percentile(main[0], 99.7), np.percentile(main[1], 99.0)), getattr(M, 'CAP', 6.))); sb = [float(max(np.percentile(lum(r[0]), 99.7), np.percentile(lum(r[1]), 99.3), 1e-3)) for r in rest]; hue = lambda r: r[0].mean((0, 1)) + r[1].mean(0); tint = [(hue(r) / max(lum(hue(r)), 1e-6)).round(3).tolist() for r in rest]
     J95 = [cv2.IMWRITE_JPEG_QUALITY, 93, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444]; os.makedirs(f'{game}/tex/rooms', exist_ok=True); cv2.imwrite(f'{game}/tex/rooms/{room}_l1.jpg', enc(main[0], s0)[..., ::-1], J95); two = np.stack([enc(lum(rest[0][0]), sb[0]), enc(lum(rest[1][0]), sb[1]), np.zeros((H, W), np.uint8)], -1); cv2.imwrite(f'{game}/tex/rooms/{room}_l2.jpg', two[..., ::-1], J95); es = float(np.percentile(env, 99.6)); es = min(max(es, 1.), 24.); cv2.imwrite(f'{game}/tex/rooms/{room}_env.jpg', enc(env, es)[..., ::-1], J95)
     vl = np.concatenate([enc(main[1], s0), enc(lum(rest[0][1]), sb[0])[:, None], enc(lum(rest[1][1]), sb[1])[:, None]], 1); allP = np.concatenate([p['P'] for p in k.parts]); lo = allP.min(0) - .001; sc = float((allP.max(0) - lo).max()) + .001; bufs = []; off = 0; parts = []; tv = ti = 0
     def put(a):
@@ -79,5 +86,5 @@ if __name__ == '__main__':
     if sys.argv[4:5] == ['repack']:                                    # same light, new packing (or changed materials)
         z = np.load(f'/tmp/{room}_bake.npz'); k = M.build(); LP = [p for p in k.parts if p['kind'] == 'l']; VP = [p for p in k.parts if p['kind'] == 'v']; W, H, luv = pack_charts(LP); assert (W, H) == (int(z['W']), int(z['H'])) and len(z[list(M.GROUPS)[0] + '_v']) == sum(len(p['P']) for p in VP), 'the room has changed: bake it again'; out = {g: (z[g + '_a'], z[g + '_v']) for g in M.GROUPS}; env = np.load(f'/tmp/{room}_env.npy')
     else:
-        spp = int(sys.argv[4]) if len(sys.argv) > 4 else 128; vs = int(sys.argv[5]) if len(sys.argv) > 5 else 96; k, LP, VP, luv, W, H, out = run(room, tx, game, spp, vs); s = S.reset(96, 5); mats = {n: S.material(n, d, tx) for n, d in M.MATS.items()}; S.to_mesh('room', k.parts, mats); S.world(S.dusk); S.sun(); M.stand(S); env = pano(room, M, S, M.EYE, tx, game); np.save(f'/tmp/{room}_env.npy', env)
-    out = {g: (clean(a, W, H, LP, luv, room + g), v) for g, (a, v) in out.items()}; write(room, M, k, LP, VP, luv, W, H, out, env, game)
+        spp = int(sys.argv[4]) if len(sys.argv) > 4 else 128; vs = int(sys.argv[5]) if len(sys.argv) > 5 else 96; k, LP, VP, luv, W, H, out = run(room, tx, game, spp, vs); s = S.reset(96, 5); mats = {n: S.material(n, d, tx) for n, d in M.MATS.items()}; S.to_mesh('room', k.parts, mats); S.lit(M); M.stand(S); env = pano(room, M, S, M.EYE, tx, game); np.save(f'/tmp/{room}_env.npy', env)
+    out = {g: (clean(a, W, H, LP, luv, room + g), calm(VP, v, M.SMOOTH) if hasattr(M, 'SMOOTH') else v) for g, (a, v) in out.items()}; write(room, M, k, LP, VP, luv, W, H, out, env, game)

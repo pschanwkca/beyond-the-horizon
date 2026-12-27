@@ -12,6 +12,8 @@ const SAFE = { uniforms: { tDiffuse: { value: null } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
   fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv);
     if (any(isnan(c)) || any(isinf(c))) { c = vec4(0.0); float n = 0.0; for (int i = 0; i < 4; i++) { vec2 o = vec2(i < 2 ? float(i * 2 - 1) : 0.0, i > 1 ? float(i * 2 - 5) : 0.0) * 0.004; vec4 s = texture2D(tDiffuse, vUv + o); if (!any(isnan(s)) && !any(isinf(s))) { c += s; n += 1.0; } } c /= max(n, 1.0); }
+    // a single pixel far brighter than everything round it is a glint on an edge, not a lamp: left alone, the bloom would draw a square round it
+    vec2 px = 1.0 / vec2(textureSize(tDiffuse, 0)); vec3 m = max(max(texture2D(tDiffuse, vUv + vec2(px.x, 0.0)).rgb, texture2D(tDiffuse, vUv - vec2(px.x, 0.0)).rgb), max(texture2D(tDiffuse, vUv + vec2(0.0, px.y)).rgb, texture2D(tDiffuse, vUv - vec2(0.0, px.y)).rgb)); if (!any(isnan(m)) && !any(isinf(m))) c.rgb = min(c.rgb, m * 2.0 + 2.2);
     gl_FragColor = clamp(c, 0.0, 60.0); }` };
 const GRADE = {
   uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uVig: { value: 0.32 }, uGrain: { value: 0.035 }, uLift: { value: new THREE.Vector3(0.0, 0.0, 0.0) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uAb: { value: 0.0015 }, uRay: { value: new THREE.Vector3(0.5, 0.5, 0) }, uSplit: { value: 0 } },

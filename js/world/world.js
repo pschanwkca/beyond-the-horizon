@@ -61,7 +61,7 @@ export async function startWorld({ wake = false, renderer, id, onExit, onSpace, 
   const gc = S.envGround || [0.12, 0.115, 0.105]; near.environment = makeEnv(renderer, { zenith: S.envZen || 0x020203, horizon: S.envHor || 0x050506, ground: new THREE.Color(...gc), sun, sunColor: 0xffffff, sunK: S.air ? 0.4 : 1, band: S.air ? 0.4 : 0.02, gain: S.envGain || 1 });
   const lamp = new THREE.SpotLight(0xfff0dc, 0, 60, 0.55, 0.6, 1.6); near.add(lamp, lamp.target);
 
-  const hero = createPlayer(near, { noShadow: true }); hero.setSuit(true); hero.setRocket(true); hero.heal(); hero.root.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+  const hero = createPlayer(near, { noShadow: true }); hero.setSuit(true); hero.setRocket(true); hero.heal(); hero.root.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); hero.shadow.visible = true; hero.groundAt = (x, z) => ground(x, z);
   const foot = S.fogGL ? { fogGL: S.fogGL, decl: S.fogDecl || '' } : {};
   const stones = S.rock ? createStones(near, T, { ...S.rock, ...foot, skip: (x, z) => keep.some((k) => Math.hypot(x - k[0], z - k[1]) < k[2]) }) : null, keep = S.keep || [];
   const dust = createDust(near, T, { g: S.g, ...S.dust, ...foot });

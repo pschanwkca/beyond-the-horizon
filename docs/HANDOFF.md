@@ -9,7 +9,7 @@
 | 玩 | https://pschanwkca.github.io/beyond-the-horizon/ |
 | 程式碼 | https://github.com/pschanwkca/beyond-the-horizon （`main`，推上去就自動出街） |
 | 平台 | 瀏覽器。手機打橫、電腦都得。Three.js r160，純 ES modules，冇 build 步驟 |
-| 版本 | v0.22（2026 年 12 月 26 日） |
+| 版本 | v0.23（2026 年 12 月 26 日） |
 | 之後 | 網頁版做到滿意先轉 Unreal Engine。Steam 暫時唔理 |
 
 ## 做呢隻 game 嘅規矩
@@ -54,6 +54,9 @@
 | `js/city.js` `js/paris.js` `js/classic.js` | 地球條街：真實樓面同街道嘢（`paris.js`） |
 | `js/rooms.js` | 讀入同畫出「預先計好光」嘅地方（太空衣舖、07 號樓、發射站、海角、熔岩管） |
 | `js/lab.js` `js/site.js` | 07 號樓實驗室；發射站空地、倒數鐘、火、液氧霧、濕地、會塌嘅發射架。`js/nasa.js` 係後備 |
+| `js/tube.js` | 火星地底嗰條熔岩管（`js/cave.js` 係後備） |
+| `js/look.js` | 皮膚、布、皮革、泥，加喺任何材質上面。其他遊戲都用得 |
+| `js/contact.js` | 腳底同身下面嗰撻暗位 |
 | `js/lights.js` | 場景可以有三十盞燈，但係每格畫面只揀最緊要嗰幾盞真係計，手機先行得順 |
 | `js/ruin.js` | 樓房損毀、瓦礫、樹、車、馬路 |
 | `js/plss.js` | 主角背囊 |

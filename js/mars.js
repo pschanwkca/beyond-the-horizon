@@ -213,7 +213,7 @@ export function createMars(renderer, ctx) {
   // ---------------- people ----------------
   const hero = createPlayer(ms, {}); hero.setSuit(true); hero.setRocket(true); hero.heal();
   hero.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  const lyra = createPlayer(ms, { stubble: false, who: 'lyra' }); lyra.setSuit(true); lyra.heal(); lyra.root.scale.setScalar(0.94);
+  const lyra = createPlayer(ms, { stubble: false, who: 'lyra' }); lyra.setSuit(true); lyra.heal(); lyra.root.scale.setScalar(0.94); hero.groundAt = lyra.groundAt = (x, z) => groundH(x, z);
   lyra.st.lookAround = 0.2;   // she keeps her eyes on him
   // Lyra's suit: Mars colony issue — terracotta and cream, a teal stripe
   { const seen = new Set(); lyra.root.traverse((o) => { if (!o.isMesh || seen.has(o.material)) return; seen.add(o.material); const hx = o.material.color && o.material.color.getHex();

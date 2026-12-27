@@ -5,7 +5,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, damp, dampAngle, GLSL_NOISE } from './util.js';
 import { input, consume } from './input.js';
 import { audio } from './audio.js';
-import { ready as motionReady, pose as newPose, gait, apply as applyPose, add as addPose, clear as clearPose, finish as finishPose, clip as motionClip } from './motion.js';
+import { ready as motionReady, pose as newPose, gait, apply as applyPose, add as addPose, clear as clearPose, finish as finishPose, clip as motionClip, plant } from './motion.js';
+import { contactShade } from './contact.js';
 
 // a limb segment: a lathed, slightly full shape (fabric over muscle), a ball joint, and a suit bearing ring
 function limb(r0, r1, len, mat) {
@@ -238,8 +239,10 @@ export function createPlayer(scene, opts = {}) {
   const real = dress({ body, hips, headJ, armL, armR, legL, legR }, opts.who || 'vega');
   if (real) { const keep = new Set([...flames]); [rj, cutter].forEach((g) => g.traverse((o) => keep.add(o))); keep.delete(rjCore); keep.delete(rjPanel); old.forEach((o) => { if (!keep.has(o)) o.layers.disableAll(); }); }
 
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.42, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthWrite: false }));
-  shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.012; scene.add(shadow); shadow.visible = !opts.noShadow;
+  // the dark under his boots. It works out where they are at the moment the scene is drawn, after everything that may have moved them
+  const contact = contactShade(scene), shadow = contact.mesh; shadow.visible = !opts.noShadow; shadow.matrixAutoUpdate = false; let W0 = null, me = null;
+  const under = (x, z) => (me.groundAt ? me.groundAt(x, z) : W0 ? W0.floorAt(x, z, st.pos.y, 0.05) : root.position.y);
+  shadow.updateMatrixWorld = () => { if (shadow.visible && me) contact.update(me.rig, under, { boot: st.hasSuit ? 1.18 : 1, k: root.visible && root.parent ? 1 : 0 }); };
 
   const st = {
     pos: new THREE.Vector3(), vy: 0, yaw: 0, onGround: true, speed: 0, phase: 0, g: 9.81,
@@ -320,7 +323,7 @@ export function createPlayer(scene, opts = {}) {
     let vx = 0, vz = 0;
     if (st.dodge.t > 0) { st.dodge.t -= dt; const k = 9.5 * (st.dodge.t / 0.45 + 0.25); vx = st.dodge.dir.x * k; vz = st.dodge.dir.z * k; }
     else {
-      st.speed = damp(st.speed, targetV, st.onGround ? 10 : 3, dt);
+      st.speed = damp(st.speed, targetV * (st.onGround ? st.climbK ?? 1 : 1), st.onGround ? 10 : 3, dt);
       if (st.face != null) { st.yaw = dampAngle(st.yaw, st.face, 16, dt); st.back = mag > 0.05 && Math.cos(Math.atan2(want.x, want.z) - st.face) < -0.25 ? -1 : 1; } else { st.back = 1; if (mag > 0.05) st.yaw = dampAngle(st.yaw, Math.atan2(want.x, want.z), 12, dt); }
       const dir = mag > 0.05 ? want : new THREE.Vector3(Math.sin(st.yaw), 0, Math.cos(st.yaw));
       vx = dir.x * st.speed; vz = dir.z * st.speed;
@@ -345,14 +348,15 @@ export function createPlayer(scene, opts = {}) {
         if (st.thrown) { st.thrown = false; st.stagger = 0; st.lying = 1; st.getUp = true; st.knock.multiplyScalar(0.3); audio.burst(160, 0.3, 0.3, 'lowpass'); }
       }
     }
+    // loose ground and a slope: nobody sprints up a heap of broken concrete
+    { const run = Math.hypot(st.pos.x - prev.x, st.pos.z - prev.z), up = st.onGround && run > 1e-4 && st.fl0 != null ? clamp((floor - st.fl0) / run, 0, 1.2) : 0; st.fl0 = floor; st.loose = world && world.loose ? world.loose(st.pos.x, st.pos.z) : 0; st.climbK = damp(st.climbK ?? 1, (1 - 0.28 * st.loose) * (1 - 0.42 * up), 7, dt); }
     if (st.onGround && floor >= 0) st.lastSafe.copy(st.pos);
     if (st.pos.y < -2.5 && !st.fell) st.fell = true;      // dropped into a fissure: the game handles it
     st.vel.subVectors(st.pos, prev).divideScalar(Math.max(dt, 1e-4));
     st.walkV = damp(st.walkV ?? 0, Math.min(st.speed, Math.hypot(st.vel.x, st.vel.z) + 0.05), 14, dt);      // pushing against a wall is not running
 
-    animate(dt, t, mag);
+    W0 = world || null; animate(dt, t, mag);
     root.position.copy(st.pos); root.rotation.set(0, st.yaw, 0);
-    shadow.position.set(st.pos.x, Math.max(0, floor) + 0.012, st.pos.z); shadow.material.opacity = 0.4 / (1 + Math.max(0, st.pos.y - floor) * 0.6);
   }
 
   const MP = newPose(), MU = newPose(), qe = new THREE.Quaternion(), ee = new THREE.Euler();
@@ -460,6 +464,8 @@ export function createPlayer(scene, opts = {}) {
     rjAccent.emissiveIntensity = 0.1 + st.thrust * 1.1;      // the nozzle rings only glow when it burns
     shieldMat.uniforms.uT.value = t; edgeMat.uniforms.uT.value = t;
     if (real && real.face && real.parts.head.visible) alive(real.face, dt, t);
+    // kerbs, stairs, slabs: each boot finds the height it is over
+    if (real1 && W0 && !rig.pose && !me.groundAt && st.onGround && st.lying <= 0 && !(st.airK > 0.02)) { const c = Math.cos(st.yaw), n = Math.sin(st.yaw), y = st.pos.y; plant(rig, st, { dt, k: 1 - clamp((spd - 3.2) / 2, 0, 1) * 0.6, rise: (x, z) => { const h = W0.floorAt(st.pos.x + x * c + z * n, st.pos.z + z * c - x * n, y, 0.05) - y; return h > 0.36 || h < -0.3 ? 0 : h; }, tilt: (x, z, o) => o.set(0, 1, 0) }); }
     if (rig.pose) rig.pose(dt, t);                 // combat (or anything else) can take over the limbs after the base pose
   }
   // k: 0..1 glow; dir: world direction of travel (the bow faces it)
@@ -486,10 +492,11 @@ export function createPlayer(scene, opts = {}) {
     edgeLight.color.setRGB(lerpC(0.62, 1, heat), lerpC(0.78, 0.62, heat), lerpC(1, 0.35, heat));
   }
   const lerpC = (a, b, k) => a + (b - a) * k;
-  return {
+  me = {
     root, st, rocket: rj, update, damage, setSuit, setRocket, setHelmet, setVisorUp, setVisorGlow, shadow, animate, setShield, rig, setCutter,
     heal() { st.healed = true; },
     headPos(v) { return v.set(st.pos.x, st.pos.y + 1.62, st.pos.z); },
     place(p, yaw = 0) { st.pos.copy(p); st.yaw = yaw; st.vy = 0; st.onGround = true; st.knock.set(0, 0, 0); st.fell = false; st.thrown = false; st.stagger = 0; st.getUp = false; st.lastSafe.copy(p); root.position.copy(p); },
   };
+  return me;
 }
