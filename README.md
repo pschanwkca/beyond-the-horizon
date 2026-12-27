@@ -69,6 +69,7 @@ Three.js r182 loads from jsDelivr through the import map in `index.html`.
 | `js/mars.js`, `js/explore.js`, `js/cave.js` | Chapter 1: the fall from orbit, landing, the reunion, the station, the lava tube |
 | `js/jezero.js`, `js/base.js` | The real ground of Jezero crater, and the station on it |
 | `js/creatures.js`, `js/combat.js` | What lives on Mars: how it decides whether you are a friend, and what happens if you strike first |
+| `js/journey.js` `js/cruise.js` | One unbroken flight: from space down to the ground by hand and back up, no menu and no black screen |
 | `js/world/` | The eight worlds and home. `world.js` runs a visit, `terrain.js` is the ground, `sites.js` the places and their numbers, `play.js` what happens there, `home.js` the epilogue |
 | `js/motion.js`, `mdl/motion.bin` | Recorded human motion on the hero's skeleton, low-gravity stride, feet on real ground |
 | `js/eye.js` | First person and the helmet glass |

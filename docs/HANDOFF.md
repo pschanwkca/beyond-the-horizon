@@ -74,6 +74,10 @@
 | `js/creatures.js` `js/combat.js` | 火星地底嘅生物：`watch` → `calm` 或者 `chase`；玩家先動手先會打 |
 | `js/world/world.js` | 第二章每個世界嘅主循環：降落、行、升返上去、近景遠景兩次畫 |
 | `js/world/terrain.js` | 地面引擎（下面有講） |
+| `js/journey.js` | 無縫：將太空（`sol.js`）同地面（`world.js`）駁埋做一段飛行。未到就喺背後整好地面，到咗交接高度兩個畫面由同一對眼畫，1.3 秒溶過去；返上去一樣 |
+| `js/cruise.js` | 交接高度（`HAND`，公里）、飛行速度、太空座標同地面座標互換 |
+| `js/world/ship.js` | 架夜隼喺地面上空：飛、自己着陸、落機、上機、起飛、入大氣層嘅火 |
+| `js/world/wild.js` | 落喺未量度過嘅地方：用軌道相加嗰個世界嘅地質推算出嚟，畫面會講明 |
 | `js/world/sites.js` | 每個世界嘅數字：座標、重力、大氣、日照、用邊幾塊地 |
 | `js/world/play.js` | 每個世界發生嘅事同對白 |
 | `js/world/sky.js` | 真實嘅天：18,850 粒星、行星、衛星，按日子計 |
@@ -151,6 +155,8 @@ cd beyond-the-horizon && python3 -m http.server 8765
 - 畫質：`localStorage['bth.q']` = 0、1、2。第一人稱：`bth.fp`。音樂：`bth.music`。把聲：`bth.voice`。
 
 ## 未做、想做
+
+0. 無縫飛行：地球同四個巨行星未駁（地球仲係撳「落去睇下」；氣體行星冇地面）。試法：`node tools/play/fly.cjs --lib <node_modules 嘅上一層> --out <資料夾> --worlds moon,mars`。一行入面唔好用 `//` 註解，後面嗰截會冇晒。
 
 1. 發射站近地嗰片草地同建築，由半空望落去仲係平。
 2. 木衛三、木衛四：地形已經有（`m_ganymede.bin`、`m_callisto.bin`），未有故事同道具。
