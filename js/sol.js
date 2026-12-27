@@ -78,7 +78,7 @@ export const SITE = { mars: [['mars', '維多利亞隕石坑　機遇號走過�
 export async function startSol({ renderer, onExit, onLand, onSurvey, onWorld, at, date }) {
   const data = await (await fetch(new URL('../data/sol.json', import.meta.url))).json(), starBuf = await (await fetch(url('stars.bin'))).arrayBuffer();
   const box = $('sol'), touch = matchMedia('(pointer: coarse)').matches; box.classList.toggle('touch', touch); audio.start(window.__bthAC); loadFx(); music.play('horizon', { fade: 6, gain: 0.55 });
-  const tm0 = renderer.toneMapping, te0 = renderer.toneMappingExposure, sm0 = renderer.shadowMap.enabled; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.autoClear = true;
+  const tm0 = renderer.toneMapping, te0 = renderer.toneMappingExposure, sm0 = renderer.shadowMap.enabled; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.autoClear = true;
   const W = new THREE.Scene(), near = new THREE.Scene(), cw = new THREE.PerspectiveCamera(60, 1, 0.02, 9000), cn = new THREE.PerspectiveCamera(60, 1, 0.05, 60), post = createPost(renderer); post.look({ bloom: 0.20, thr: 1.35, vig: 0.22, grain: 0.022, split: 0 });
   const L = new THREE.TextureLoader(), sphere = new THREE.SphereGeometry(1, 256, 128), small = new THREE.SphereGeometry(1, 64, 32), blank = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); blank.needsUpdate = true;
   const tex = (f, srgb) => { const t = L.load(url(f)); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; return t; };

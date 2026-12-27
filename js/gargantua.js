@@ -6,6 +6,7 @@
 // The path is traced at reduced size with a little jitter and accumulated over frames; stars and nebula are drawn
 // afterwards at full size along the bent directions, so they stay sharp.
 import * as THREE from 'three';
+import './shading.js';
 import { mulberry } from './util.js';
 
 export const RIN = 2.55, ROUT = 14;
@@ -313,8 +314,8 @@ export class Gargantua {
     if (w === this.w && h === this.h) return; this.w = w; this.h = h; this.cut = true;
     const o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
     [this.tr, this.ha, this.hb].forEach((t) => t && t.dispose());
-    this.tr = new THREE.WebGLMultipleRenderTargets(w, h, 3, o); this.ha = new THREE.WebGLRenderTarget(w, h, o); this.hb = new THREE.WebGLRenderTarget(w, h, o);
-    this.tr.texture.forEach((t) => { t.type = THREE.HalfFloatType; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; });
+    this.tr = new THREE.WebGLRenderTarget(w, h, { ...o, count: 3 }); this.ha = new THREE.WebGLRenderTarget(w, h, o); this.hb = new THREE.WebGLRenderTarget(w, h, o);
+    this.tr.textures.forEach((t) => { t.type = THREE.HalfFloatType; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; });
   }
   sizeFull(W, H) {
     if (W === this.W && H === this.H) return; this.W = W; this.H = H;
@@ -338,7 +339,7 @@ export class Gargantua {
     u.uJit.value.set(hal(f % 16 + 1, 2) - 0.5, hal(f % 16 + 1, 3) - 0.5);
     this.pass(this.mT, this.tr);
     const a = this.mR.uniforms; [this.ha, this.hb] = [this.hb, this.ha];
-    a.uCur.value = this.tr.texture[0]; a.uAux.value = this.tr.texture[2]; a.uHist.value = this.hb.texture; a.uRes.value.set(w, h); a.uKeep.value = this.cut ? 0 : (o.keep ?? 0.88); this.cut = false;
+    a.uCur.value = this.tr.textures[0]; a.uAux.value = this.tr.textures[2]; a.uHist.value = this.hb.texture; a.uRes.value.set(w, h); a.uKeep.value = this.cut ? 0 : (o.keep ?? 0.88); this.cut = false;
     this.pass(this.mR, this.ha);
     const p = this.prev, v = this.view; p.uPCam.value.copy(v.uCam.value); p.uPRt.value.copy(v.uRt.value); p.uPUp.value.copy(v.uUp.value); p.uPFw.value.copy(v.uFw.value); p.uPTan.value.copy(v.uTan.value);
     return this.ha.texture;
@@ -348,7 +349,7 @@ export class Gargantua {
     const r = this.r, ac = r.autoClear; r.autoClear = false; this.sizeFull(W, H);
     this.trace(Math.max(160, Math.round(W * scale)), Math.max(90, Math.round(H * scale)), o);
     if (o.objects) { if (!this.obj) this.obj = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 }); r.setRenderTarget(this.obj); r.setClearColor(0, 0); r.clear(); r.render(o.objects.scene, o.objects.camera); }
-    const c = this.mC.uniforms; c.uTr.value = this.ha.texture; c.uFront.value = this.tr.texture[1]; c.uAux.value = this.tr.texture[2]; c.uObj.value = this.obj ? this.obj.texture : null; c.uObjOn.value = o.objects ? 1 : 0; c.uFull.value.set(W, H);
+    const c = this.mC.uniforms; c.uTr.value = this.ha.texture; c.uFront.value = this.tr.textures[1]; c.uAux.value = this.tr.textures[2]; c.uObj.value = this.obj ? this.obj.texture : null; c.uObjOn.value = o.objects ? 1 : 0; c.uFull.value.set(W, H);
     this.pass(this.mC, this.full);
     let src = this.full; const d = this.mD.uniforms, n = this.bl.length;
     for (let i = 0; i < n; i++) { d.uT.value = src.texture; d.uE.value.set(1 / src.width, 1 / src.height); d.uFirst.value = i ? 0 : 1; this.pass(this.mD, this.bl[i]); src = this.bl[i]; }

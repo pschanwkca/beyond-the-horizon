@@ -753,7 +753,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
       meteors.update(dt, G.t, { intensity: 0.4 + 0.6 * (1 - G.timeLeft / TOTAL), aim, allowThreats: G.step !== 'wake' && !indoor && !G.dead && G.step !== 'shop', camPos: player.st.pos, skyRate: 9 + 8 * prog });
       sparks.update(dt, player.st.g); fires.update(dt, G.t, player.st.pos); smoke.update(dt, player.st.pos); ash.update(dt, G.t, player.st.pos, prog * 0.5);
       city.update(dt, G.t, skyProg, G.timeLeft, smoke);
-      if (!renderer.shadowMap.enabled) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; player.root.traverse((o) => { if (o.isMesh) o.castShadow = true; }); }
+      if (!renderer.shadowMap.enabled) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; player.root.traverse((o) => { if (o.isMesh) o.castShadow = true; }); }
       city.shadowFollow(player.st.pos); city.indoor(player.st.pos, dt);
       fill.position.copy(camera.position).lerp(player.st.pos, 0.4); fill.position.y += 1.2;
       walkCamera(dt);

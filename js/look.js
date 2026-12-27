@@ -38,8 +38,8 @@ export function skin(m, { scale = 1, soft = 1, pores = 1, blood = 1, oil = 1 } =
     after(s, 'roughnessmap_fragment', `{ float a = kf(kq * 31.0 + 4.0); roughnessFactor = clamp(roughnessFactor * (0.80 + 0.40 * a) - ${f(0.05 * oil)}, 0.28, 0.9); }`);
     after(s, 'normal_fragment_maps', `{ vec3 q = kq * 1250.0; float h = (kn(q) * 0.6 + kn(q * vec3(0.55, 1.5, 0.55) + 9.0) * 0.4) * kk(q) * 0.000085 + kn(kq * 330.0) * kk(kq * 330.0) * 0.00011; normal = kb(normal, -vViewPosition, h * ${f(pores)}); }`);
     // each colour of light goes a different way into flesh: red furthest, blue hardly at all
-    const C = THREE.ShaderChunk.lights_physical_pars_fragment, n = (/float dotNL = saturate\( dot\( ([\w.]+), directLight\.direction \) \);/.exec(C) || [])[1];
-    if (n) s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', C.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', `{ vec3 kw = vec3( 0.34, 0.11, 0.05 ) * ${f(soft)}; reflectedLight.directDiffuse += pow( saturate( ( dot( ${n}, directLight.direction ) + kw ) / ( 1.0 + kw ) ), 1.0 + kw * 0.6 ) * directLight.color * BRDF_Lambert( material.diffuseColor ); }`));
+    const C = THREE.ShaderChunk.lights_physical_pars_fragment, n = (/float dotNL = saturate\( dot\( ([\w.]+), directLight\.direction \) \);/.exec(C) || [])[1], alb = C.includes('BRDF_Lambert( material.diffuseContribution )') ? 'material.diffuseContribution' : 'material.diffuseColor';      // its name since r182
+    if (n) s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', C.replace(`reflectedLight.directDiffuse += irradiance * BRDF_Lambert( ${alb} );`, `{ vec3 kw = vec3( 0.34, 0.11, 0.05 ) * ${f(soft)}; reflectedLight.directDiffuse += pow( saturate( ( dot( ${n}, directLight.direction ) + kw ) / ( 1.0 + kw ) ), 1.0 + kw * 0.6 ) * directLight.color * BRDF_Lambert( ${alb} ); }`));
     after(s, 'lights_fragment_end', 'reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(1.6));');
   });
 }

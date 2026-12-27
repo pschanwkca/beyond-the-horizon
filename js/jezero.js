@@ -83,7 +83,7 @@ async function build(renderer, q) {
     frame(cam, W, H, { focus, light, dt = 0.016, t = 0, fp = false }) {
       const p = cam.position, U = T.uni, h = Math.max(1, p.y - T.height(p.x, p.z, 8)), split = h > 1200 ? 0 : 830;
       cam.near = Math.min(cam.near, 0.12); cam.far = 5200; cam.aspect = W / H; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
-      if (light && light.shadow.map) { U.uSM.value = light.shadow.map.texture; U.uSMat.value = light.shadow.matrix; U.uSOn.value = 1; U.uSPx.value = 1 / light.shadow.mapSize.x; } U.uT.value = t;
+      if (light && light.shadow.map) { U.uSM.value = light.shadow.map.depthTexture; U.uSMat.value = light.shadow.matrix; U.uSOn.value = 1; U.uSPx.value = 1 / light.shadow.mapSize.x; } U.uT.value = t;
       T.update(p, split, q === 0 ? 0.28 : 0.2);
       camF.fov = cam.fov; camF.aspect = cam.aspect; camF.near = split ? Math.max(120, 340 - h * 0.2) : h * 0.22; camF.far = Math.max(4e5, T.st.reach * 2.6); camF.quaternion.copy(cam.quaternion); camF.updateProjectionMatrix(); camF.updateMatrixWorld();
       if (J.pit) J.pit.show(split > 0 && Math.hypot(J.pit.x - p.x, J.pit.z - p.z) < 640);

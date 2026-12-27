@@ -46,13 +46,15 @@ function baker(renderer) {
     const p = renderer.getRenderTarget(), ac = renderer.autoClear; renderer.setRenderTarget(rt); renderer.render(sc, cam); renderer.setRenderTarget(p); renderer.autoClear = ac; return rt; }, done() { m.dispose(); qd.geometry.dispose(); } };
 }
 
+// what the shadow sampler reads until the sun's first shadow map is drawn: it has to be a depth picture, or the card refuses the whole draw
+let none = null; const noShadow = () => { if (!none) { none = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType); none.compareFunction = THREE.LessEqualCompare; none.needsUpdate = true; } return none; };
+
 // ---------------- shared light for ground and stones ----------------
 export const LIGHT = `
 uniform vec3 uSun, uSunC, uAmb, uBounce, uSkyC, uFogC, uShine, uShineC; uniform vec4 uFog; uniform float uKind, uT;
-uniform sampler2D uSM; uniform mat4 uSMat; uniform float uSOn, uSPx;
-float unpk(vec4 v){ return dot(v, vec4(1.0 / 16777216.0, 1.0 / 65536.0, 1.0 / 256.0, 1.0) * (255.0 / 256.0)); }
+uniform highp sampler2DShadow uSM; uniform mat4 uSMat; uniform float uSOn, uSPx;
 float smap(vec3 w, vec3 n){ if (uSOn < 0.5) return 1.0; vec4 c = uSMat * vec4(w + n * 0.02, 1.0); vec3 p = c.xyz / c.w; vec2 e = abs(p.xy - 0.5); float ed = max(e.x, e.y); if (ed > 0.5 || p.z > 1.0) return 1.0; float s = 0.0, r = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831853;
-  for (int i = 0; i < 9; i++) { float a = r + float(i) * 2.399963, q = sqrt((float(i) + 0.5) / 9.0) * 1.7; s += step(p.z - 0.0009, unpk(texture2D(uSM, p.xy + vec2(cos(a), sin(a)) * q * uSPx))); } return mix(s / 9.0, 1.0, smoothstep(0.42, 0.5, ed)); }
+  for (int i = 0; i < 9; i++) { float a = r + float(i) * 2.399963, q = sqrt((float(i) + 0.5) / 9.0) * 1.7; s += texture(uSM, vec3(p.xy + vec2(cos(a), sin(a)) * q * uSPx, p.z - 0.0009)); } return mix(s / 9.0, 1.0, smoothstep(0.42, 0.5, ed)); }
 // bare worlds: old broken ground sends light back the way it came, so it is flat toward the limb and flares round your own shadow
 vec3 bare(vec3 alb, float mu0, float mu, float cp){ float a = acos(clamp(cp, -1.0, 1.0)), ls = 2.0 * mu0 / (mu0 + max(mu, 0.02) + 0.02); return alb * mix(mu0, ls * 0.5, 0.55) * (0.50 + 0.50 * exp(-a * 1.0)) * (1.0 + 0.45 * exp(-a * 11.0)) * 1.55; }
 #ifdef LAMPS
@@ -114,7 +116,7 @@ export async function createTerrain(renderer, cfg, { sun, q = 1, globe = null, f
   // ---------------- shaders ----------------
   const f1 = (v) => { const s = String(v); return /[.e]/.test(s) ? s : s + '.0'; };
   const uni = { uC: { value: new V3() }, uR: { value: R }, uSun: { value: sun.clone() }, uSunC: { value: new V3(...cfg.sunC) }, uAmb: { value: new V3(...(cfg.amb || [0, 0, 0])) }, uBounce: { value: new V3(...(cfg.bounce || [0, 0, 0])) }, uSkyC: { value: new V3(...(cfg.skyC || [0, 0, 0])) }, uShine: { value: new V3(0, 1, 0) }, uShineC: { value: new V3() }, uFog: { value: new V4(...(cfg.fog || [0, 1, 0, 0])) }, uFogC: { value: new V3(...(cfg.fogC || [1, 1, 1])) }, uKind: { value: cfg.lambert ? 1 : 0 }, uT: { value: 0 },
-    uSM: { value: null }, uSMat: { value: new THREE.Matrix4() }, uSOn: { value: 0 }, uSPx: { value: 1 / 2048 }, uNz: { value: nT }, uGlobe: { value: globe }, uBE: { value: frame ? frame.E : new V3(1, 0, 0) }, uBN: { value: frame ? frame.N : new V3(0, 1, 0) }, uBU: { value: frame ? frame.U : new V3(0, 0, 1) }, uUV: { value: L.map(() => new V2()) }, uDust: { value: new V4(0, 0, 0, 0) }, uLp: { value: new V3() }, uLd: { value: new V3(0, 0, -1) }, uLc: { value: new V3() }, uPp: { value: [0, 1, 2, 3, 4, 5].map(() => new V4(0, 0, 0, 1)) }, uPc: { value: [0, 1, 2, 3, 4, 5].map(() => new V3()) } };
+    uSM: { value: noShadow() }, uSMat: { value: new THREE.Matrix4() }, uSOn: { value: 0 }, uSPx: { value: 1 / 2048 }, uNz: { value: nT }, uGlobe: { value: globe }, uBE: { value: frame ? frame.E : new V3(1, 0, 0) }, uBN: { value: frame ? frame.N : new V3(0, 1, 0) }, uBU: { value: frame ? frame.U : new V3(0, 0, 1) }, uUV: { value: L.map(() => new V2()) }, uDust: { value: new V4(0, 0, 0, 0) }, uLp: { value: new V3() }, uLd: { value: new V3(0, 0, -1) }, uLc: { value: new V3() }, uPp: { value: [0, 1, 2, 3, 4, 5].map(() => new V4(0, 0, 0, 1)) }, uPc: { value: [0, 1, 2, 3, 4, 5].map(() => new V3()) } };
   names.forEach((n, i) => { T[n].i = i; uni['uH' + i] = { value: T[n].ht }; uni['uS' + i] = { value: T[n].rt.texture }; });
   Object.assign(uni, cfg.uniforms || {});
   const decl = `precision highp float; precision highp sampler2D; uniform vec3 uC; uniform float uR; uniform sampler2D uNz; uniform vec2 uUV[${L.length}]; ${names.map((n, i) => `uniform sampler2D uH${i};`).join(' ')}

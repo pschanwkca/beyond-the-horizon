@@ -35,7 +35,7 @@ export async function startWorld({ wake = false, renderer, id, onExit, onSpace, 
   const S = SITES[id], box = $('wd'); if (!S) throw new Error('no such place: ' + id);
   $('wdFade').style.transition = 'none'; $('wdFade').style.opacity = 1; box.classList.remove('hidden'); box.classList.toggle('touch', input.touch); $('wdPause').classList.add('hidden'); $('wdName').textContent = `${S.name}　${S.place}`; $('wdEnv').textContent = ''; $('wdObj').textContent = ''; $('wdSay').classList.remove('on'); $('wdHint').classList.remove('on'); $('wdFly').classList.remove('on'); $('wdMk').innerHTML = ''; $('wdBeat').className = ''; $('wdCard').classList.remove('on'); box.classList.remove('cine');
   audio.start(window.__bthAC); loadFx(); const au = SND[id] || { mus: 'still', step: 'dust', lp: 650 }; music.warm(S.swim ? [au.mus] : ['fall_a', 'fall_b', au.mus || 'theme']);
-  const tm0 = renderer.toneMapping, te0 = renderer.toneMappingExposure, sm0 = renderer.shadowMap.enabled, ac0 = renderer.autoClear; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = S.exposure || 1.25; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.autoClear = true;
+  const tm0 = renderer.toneMapping, te0 = renderer.toneMappingExposure, sm0 = renderer.shadowMap.enabled, ac0 = renderer.autoClear; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = S.exposure || 1.25; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.autoClear = true;
   const [data] = await Promise.all([solData(), loadBodies().catch((e) => console.warn('bodies', e))]);
 
   // ---------------- the real sky at the real time ----------------
@@ -211,7 +211,7 @@ export async function startWorld({ wake = false, renderer, id, onExit, onSpace, 
     // sun and shadow follow him
     st.vis = damp(st.vis, T.sunAt(st.pos.x, st.pos.y + 1, st.pos.z), 5, dt); key.intensity = Math.PI * S.sunC[0] * (S.suitK || 0.42) * st.vis * (S.sunK ? S.sunK(st.pos.y) : 1);
     const bx = flying && st.h > 40 ? 5 : 24; if (bx !== st.box) { st.box = bx; Object.assign(key.shadow.camera, { left: -bx, right: bx, top: bx, bottom: -bx, near: 1, far: 260 }); key.shadow.camera.updateProjectionMatrix(); } const tx = key.shadow.mapSize.x, sn = 2 * bx / tx; key.target.position.set(Math.round(st.pos.x / sn) * sn, st.pos.y + (flying ? 0.9 : 0.4), Math.round(st.pos.z / sn) * sn); key.position.copy(key.target.position).addScaledVector(sun, 130);
-    const uS = T.uni; uS.uSMat.value = key.shadow.matrix; if (key.shadow.map) { uS.uSM.value = key.shadow.map.texture; uS.uSOn.value = 1; uS.uSPx.value = 1 / tx; } uS.uT.value = st.t;
+    const uS = T.uni; uS.uSMat.value = key.shadow.matrix; if (key.shadow.map) { uS.uSM.value = key.shadow.map.depthTexture; uS.uSOn.value = 1; uS.uSPx.value = 1 / tx; } uS.uT.value = st.t;
     if (flying && st.h < 26) dust.jet(st.pos.x, st.pos.z, st.h, st.thrust, dt); if (stones) { const lo = st.h < 500; stones.show(lo); if (lo) stones.update(st.pos.x, st.pos.z, st.h > 60 ? 10 : 4, dt); }
     lamp.position.copy(headP); lamp.target.position.copy(headP).addScaledVector(look, 10); if (consume('lamp')) st.lamp = !st.lamp; lamp.intensity = damp(lamp.intensity, st.lamp ? (S.lampK || 60) : 0, 6, dt);
     // eyes: with sunlit ground in view there are no stars; look up and they come out

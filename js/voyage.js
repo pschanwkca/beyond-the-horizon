@@ -379,7 +379,7 @@ export function createVoyage(renderer, ctx) {
   // ---------------- start / checkpoints ----------------
   function start(stage = 'board') {
     dressSet();
-    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; inn.traverse((o) => { if (o.isMesh && o.material && o.material.needsUpdate !== undefined && !o.userData.sh) { o.userData.sh = 1; o.material.needsUpdate = true; } });
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; inn.traverse((o) => { if (o.isMesh && o.material && o.material.needsUpdate !== undefined && !o.userData.sh) { o.userData.sh = 1; o.material.needsUpdate = true; } });
     V.on = true; V.beats = {}; V.near = null; V.fv.set(0, 0, 0); V.rate = 1; V.flipT = 0;
     props.forEach((p) => { p.p.copy(p.home); p.v.set(0, 0, 0); p.w.set(0, 0, 0); p.rest = true; p.m.rotation.set(0, 0, 0); });
     hero.st.dead = false; hero.st.hp = 100; hero.st.frozen = false; hero.st.mode = 'walk'; hero.st.heavy = 0.68; hero.st.g = TRIP.A;

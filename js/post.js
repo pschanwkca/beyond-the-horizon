@@ -3,6 +3,7 @@
 // The glow is a pyramid of halves, summed back up through a soft tent: the same energy at every size, which is how glass scatters light, so a lamp or a
 // star gets a round falling-off halo at any size, never a box. Two buffers less than the usual chain of passes, which matters most on a phone.
 import * as THREE from 'three';
+import './shading.js';
 
 const VS = 'in vec3 position; out vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const HEAD = 'precision highp float; precision highp sampler2D; in vec2 vUv; out vec4 o; uniform sampler2D tS; uniform vec2 uPx;\n';

@@ -251,7 +251,7 @@ export function createMars(renderer, ctx) {
 
   function start(stage = 'entry') {
     M.on = true; M.beats = {}; M.t = 0; M.alarm = 0; hero.rig.pose = null; lyra.rig.pose = idleHead;
-    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
     fl.reset(); fl.vmaxFn = vmaxMars; fl.rhoFn = rhoMars; fl.space = false;
     hero.st.dead = false; hero.st.hp = 100; hero.root.visible = true; hero.setShield(0);
     lyra.root.visible = true; M.lyraP.copy(DOOR).add(_v.set(-6, 0, 6)); M.lyraYaw = -Math.PI / 4 - Math.PI / 2; chip.visible = false;
