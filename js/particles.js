@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { BatchedRenderer, ParticleSystem, RenderMode, PointEmitter, ConstantValue, IntervalValue, ConstantColor, RandomQuatGenerator, ColorOverLife, SizeOverLife, SpeedOverLife, RotationOverLife, ApplyForce, Gradient, PiecewiseBezier, Bezier, Vector3, Vector4 } from './lib/quarks.js';
 import { rockGeo, rockAlbedo } from './rock.js';
 
-const R = Math.random, zero = new ConstantValue(0), between = (a, b) => new IntervalValue(a, b), curve = (...k) => new PiecewiseBezier([[new Bezier(...k), 0]]), I = new THREE.Matrix4(), NONE = new THREE.Vector3();
+const R = Math.random, zero = new ConstantValue(0), between = (a, b) => new IntervalValue(a, b), curve = (...k) => new PiecewiseBezier([[new Bezier(...k), 0]]), I = new THREE.Matrix4();
 // [r, g, b, where in its life]: above 1 it is brighter than white paper and glows in the lens
 const ramp = (c, a) => new ColorOverLife(new Gradient(c.map(([r, g, b, t]) => [new Vector3(r, g, b), t]), a));
 let flameT = null; const flame = () => flameT || ((flameT = new THREE.TextureLoader().load(new URL('../tex/fx/flame.webp', import.meta.url).href)), flameT);
@@ -39,12 +39,12 @@ export function createBurning(home, { stone = false, threads = false, gravity = 
   const due = (rate, dt) => { const n = rate * dt; return Math.floor(n) + (R() < n % 1 ? 1 : 0); };
   return {
     batch, add, due, kinds,
-    // a stone on fire that went from a to b in this step, at `vel`. air: how the air itself moves in this scene's frame; w: the stone's size in metres.
+    // a stone on fire that went from a to b in this step, at `vel`. w: the stone's size in metres.
     // Gas it loses still runs after it for a while, slowed by the air
-    trail(a, b, vel, w, dt, { gas = 210, spark = 50, air = NONE } = {}) {
-      const at = (p, k, r) => p.set(a.x + (b.x - a.x) * k + (R() - 0.5) * r, a.y + (b.y - a.y) * k + (R() - 0.5) * r, a.z + (b.z - a.z) * k + (R() - 0.5) * r), rx = vel.x - air.x, ry = vel.y - air.y, rz = vel.z - air.z, L = Math.hypot(rx, ry, rz);
-      const n = due(gas, dt); add('gas', n, (p, v, i) => { at(p, (i + R()) / n, w * 0.7); const d = 0.10 + R() * 0.28, q = L * 0.05 + 1.5; v.set(air.x + rx * d + (R() - 0.5) * q, air.y + ry * d + (R() - 0.5) * q, air.z + rz * d + (R() - 0.5) * q); }, w);
-      add('spark', due(spark, dt), (p, v) => { at(p, R(), w * 0.5); const d = 0.08 + R() * 0.5, q = L * 0.10 + 3; v.set(air.x + rx * d + (R() - 0.5) * q, air.y + ry * d + (R() - 0.5) * q, air.z + rz * d + (R() - 0.5) * q); });
+    trail(a, b, vel, w, dt, { gas = 210, spark = 50 } = {}) {
+      const at = (p, k, r) => p.set(a.x + (b.x - a.x) * k + (R() - 0.5) * r, a.y + (b.y - a.y) * k + (R() - 0.5) * r, a.z + (b.z - a.z) * k + (R() - 0.5) * r), L = Math.hypot(vel.x, vel.y, vel.z);
+      const n = due(gas, dt); add('gas', n, (p, v, i) => { at(p, (i + R()) / n, w * 0.7); const d = 0.10 + R() * 0.28, q = L * 0.05 + 1.5; v.set(vel.x * d + (R() - 0.5) * q, vel.y * d + (R() - 0.5) * q, vel.z * d + (R() - 0.5) * q); }, w);
+      add('spark', due(spark, dt), (p, v) => { at(p, R(), w * 0.5); const d = 0.08 + R() * 0.5, q = L * 0.10 + 3; v.set(vel.x * d + (R() - 0.5) * q, vel.y * d + (R() - 0.5) * q, vel.z * d + (R() - 0.5) * q); });
     },
     // it breaks. up: 1 on the ground, where everything can only go upwards; 0 in the air
     burst(c, { w = 1, up = 1, gas = 34, spark = 90, stones = 26, speed = 1 } = {}) {

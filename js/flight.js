@@ -122,7 +122,7 @@ export function createSkyScene(renderer) {
   { const pa = rockGeo.attributes.position; for (let i = 0; i < pa.count; i++) { tmp.fromBufferAttribute(pa, i); tmp.multiplyScalar(0.8 + 0.35 * Math.abs(Math.sin(tmp.x * 7.1 + tmp.y * 3.3) * Math.cos(tmp.z * 5.7))); pa.setXYZ(i, tmp.x, tmp.y, tmp.z); } rockGeo.computeVertexNormals(); }
   const rockMat = asteroidMat({ color: 0x6a564a, hot: 2.4, tile: 0.8 });
   const rTrailGeo = new THREE.CylinderGeometry(0.15, 1, 1, 10, 1, true).translate(0, 0.5, 0);   // wide at the rock (y=0), thin back up the path (+y)
-  const burn = createBurning(near, { stone: true }), was = new THREE.Vector3(), wind = new THREE.Vector3(), fallV = new THREE.Vector3();
+  const burn = createBurning(near, { stone: true }), was = new THREE.Vector3(), fallV = new THREE.Vector3();
   const rocks = [];
   const view = { pull: 0 };
 
@@ -219,7 +219,7 @@ export function createSkyScene(renderer) {
     // the air streaming past, relative to the hero (compressed frame)
     const k = fl.visK; rv.copy(fl.vel).multiplyScalar(-k);
     const vv = rv.length(), len = clamp(vv * 0.03, 0.1, 4);
-    wind.copy(rv); streaks.material.opacity = clamp(vv / 40, 0, 1) * 0.32 * air * air; streaks.visible = streaks.material.opacity > 0.01;
+    streaks.material.opacity = clamp(vv / 40, 0, 1) * 0.32 * air * air; streaks.visible = streaks.material.opacity > 0.01;
     tmp.copy(rv).normalize();
     for (let i = 0; i < SN; i++) {
       const s = seeds[i]; s.addScaledVector(rv, dt);
@@ -235,7 +235,7 @@ export function createSkyScene(renderer) {
       // closest approach during this step (the rock can move several metres a frame)
       tmp.copy(r.p).sub(up); const v2 = Math.max(1e-6, rv.lengthSq());
       const tc = clamp(-tmp.dot(rv) / v2, 0, dt), dStep = tmp.addScaledVector(rv, tc).length();
-      was.copy(r.p); r.p.addScaledVector(rv, dt); burn.trail(was, r.p, fallV.copy(rv), r.size, dt, { gas: 60 + 110 * air, spark: 40, air: wind });
+      was.copy(r.p); r.p.addScaledVector(rv, dt); burn.trail(was, r.p, fallV.copy(rv), r.size, dt, { gas: 60 + 110 * air, spark: 40 });
       tmp.copy(r.p).sub(up);                       // hero's chest at (0, 1, 0)
       const d = tmp.length(); r.minD = Math.min(r.minD, d, dStep);
       if (!r.hit && dStep < r.size * 0.9 + 0.85) { r.hit = true; burn.burst(r.p, { w: r.size, up: 0, spark: 60, stones: 18 }); events.hit && events.hit(r); }
