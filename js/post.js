@@ -30,21 +30,29 @@ function pipeline(renderer) {
   const mat = (f, uniforms, more) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: f, uniforms: { tS: { value: null }, uPx: { value: new THREE.Vector2() }, ...uniforms }, depthTest: false, depthWrite: false, toneMapped: false, ...more });
   const film = mat(FILM, { tB: { value: null }, uBloom: { value: 0 }, toneMappingExposure: { value: 1 }, uT: { value: 0 }, uVig: { value: 0.32 }, uGrain: { value: 0.035 }, uAb: { value: 0.0015 }, uSplit: { value: 0 }, uLift: { value: new THREE.Vector3() }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uRay: { value: new THREE.Vector3(0.5, 0.5, 0) } }), U = film.uniforms;
   const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); const quad = new THREE.Mesh(tri, film), eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); quad.frustumCulled = false;
-  const pic = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }), glow = createGlow(renderer); let w = 0, h = 0;
+  const pic = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }), glow = createGlow(renderer); let w = 0, h = 0, kept = null, lay = null; const next = { keep: false, over: 0 };
   const size = (W, H) => { w = W; h = H; pic.setSize(W, H); };
   const pass = (m, from, to, fw, fh) => { m.uniforms.tS.value = from.texture; m.uniforms.uPx.value.set(1 / fw, 1 / fh); quad.material = m; renderer.setRenderTarget(to); renderer.render(quad, eye); };
-  return { draw(L, ray, scene, cam, W, H, t, behind) {
+  return { next, pic, drop() { if (kept) { kept.dispose(); kept = null; } }, draw(L, ray, scene, cam, W, H, t, behind) {
     const pr = renderer.getPixelRatio(), ww = Math.max(8, Math.floor(W * pr)), hh = Math.max(8, Math.floor(H * pr)), auto = renderer.autoClear; if (ww !== w || hh !== h) size(ww, hh); renderer.autoClear = false;
     // the picture: optional scenes behind the main one (the far world, and something between it and here), each with a depth of its own
     renderer.setRenderTarget(pic); renderer.clear(true, true, true); for (const b of Array.isArray(behind) ? behind : [behind]) if (b) { renderer.render(b.scene, b.cam); renderer.clearDepth(); } renderer.render(scene, cam);
     if (L.bloom > 0) U.tB.value = glow.draw(pic, { lo: L.thr * 0.74, hi: L.thr * 1.42, hot: L.hot, tone: L.tone });
     U.uBloom.value = L.bloom * GAIN; U.toneMappingExposure.value = renderer.toneMappingExposure; U.uVig.value = L.vig; U.uGrain.value = L.grain; U.uTint.value.set(...L.tint); U.uSplit.value = L.split; U.uLift.value.set(...L.lift); U.uRay.value.copy(ray); U.uT.value = t % 100;
-    pass(film, pic, null, w, h); renderer.autoClear = auto;
+    if (next.keep && !kept) kept = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }); if (next.keep) kept.setSize(w, h);
+    pass(film, pic, next.keep ? kept : null, w, h);
+    if (next.over > 0 && kept) { lay = lay || mat(`${HEAD} uniform float uA; void main(){ o = vec4(texture(tS, vUv).rgb, uA); }`, { uA: { value: 0 } }, { transparent: true, blending: THREE.NormalBlending }); lay.uniforms.uA.value = next.over; pass(lay, kept, null, w, h); }
+    next.keep = false; next.over = 0; renderer.autoClear = auto;
   } };
 }
 
+const line = (renderer) => { let P = lines.get(renderer); if (!P) lines.set(renderer, (P = pipeline(renderer))); return P; };
+// two places on screen at once, one melting into the other: keep() puts the next finished picture aside, over(a) lays it on top of the one after that.
+// ready(): get a scene's shaders built, exactly as they will be used, while something else is on screen
+export function crossfade(renderer) { const P = line(renderer); return { keep() { P.next.keep = true; }, over(a) { P.next.over = a; }, done() { P.next.keep = false; P.next.over = 0; P.drop(); },
+  ready(...pairs) { const was = renderer.getRenderTarget(); renderer.setRenderTarget(P.pic); const all = pairs.map(([s, c]) => renderer.compileAsync(s, c).catch(() => {})); renderer.setRenderTarget(was); return Promise.all(all); } }; }
 export function createPost(renderer) {
-  let P = lines.get(renderer); if (!P) lines.set(renderer, (P = pipeline(renderer)));
+  const P = line(renderer);
   const L = { bloom: 0.42, thr: 0.9, hot: 0, tone: [1, 1, 1], vig: 0.32, grain: 0.035, tint: [1, 1, 1], split: 0, lift: [0, 0, 0] }, ray = new THREE.Vector3();
   return {
     ray,                                       // light shafts: x, y on screen (0..1) and strength

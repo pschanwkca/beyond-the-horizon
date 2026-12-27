@@ -6,7 +6,7 @@ import { clamp } from '../util.js';
 import { MILKY, milkyUniforms } from '../milky.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), tu = (f) => new URL('../../tex/sol/' + f, import.meta.url).href;
-const FAR = 'gl_Position = (projectionMatrix * mat4(mat3(viewMatrix)) * vec4(P, 1.0)).xyww;';
+const FAR = 'gl_Position = (projectionMatrix * mat4(mat3(viewMatrix) * uTurn) * vec4(P, 1.0)).xyww;';        // uTurn: far from the place the ground has tilted, and the whole sky with it
 let starBuf = null;
 
 const PF = `varying vec3 vN, vO, vP; varying vec2 vUv; uniform sampler2D uMap, uX, uRing; uniform vec3 uSun, uPole, uCam; uniform float uGain, uKind; uniform vec2 uRR;
@@ -21,7 +21,7 @@ const RF = `varying vec3 vO, vP; uniform sampler2D uRing; uniform vec3 uSun, uPo
 // frame: axes of the place from ephem.local · worlds: [{id, p (km, relative to the observer, world axes), b (body)}]
 export async function createSky({ frame, sunDir, sunR, worlds = [], sunC = [1, 1, 1], air = false, starK = 1 }) {
   const g = new THREE.Group(), junk = [], up = {}; g.matrixAutoUpdate = false; g.frustumCulled = false;
-  const add = (m, order) => { m.renderOrder = order; m.frustumCulled = false; g.add(m); junk.push(m.geometry, m.material); return m; };
+  const turn = { value: new THREE.Matrix3() }, add = (m, order) => { m.material.uniforms.uTurn = turn; if (!/uTurn;/.test(m.material.vertexShader)) m.material.vertexShader = 'uniform mat3 uTurn;\n' + m.material.vertexShader; m.renderOrder = order; m.frustumCulled = false; g.add(m); junk.push(m.geometry, m.material); return m; };
   const L = new THREE.TextureLoader(), load = (f) => new Promise((ok) => { const t = L.load(tu(f), ok, undefined, () => ok(t)); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; junk.push(t); });
   // ---- stars ----
   let sm = null, mw = null;
@@ -53,5 +53,5 @@ export async function createSky({ frame, sunDir, sunR, worlds = [], sunC = [1, 1
     if (w.b.ring) { const rg = new THREE.RingGeometry(rr[0], rr[1], 256, 1); rg.rotateX(-Math.PI / 2); const m = new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: RF, uniforms: u, depthTest: true, depthWrite: false, transparent: true, side: THREE.DoubleSide }); w.ring = add(new THREE.Mesh(rg, m), -5); }
   }
   void air; void up;
-  return { g, sun, set(o) { if (sm && o.stars != null) { sm.uniforms.uK.value = o.stars; mw.uniforms.uK.value = o.stars; } if (o.px) sm && (sm.uniforms.uPx.value = o.px); if (o.disc != null) disc.uniforms.uK.value = o.disc; if (o.glare != null) glare.uniforms.uK.value = o.glare; if (o.worlds != null) worlds.forEach((w) => { const u = w.mat.uniforms; if (u.uGain) u.uGain.value = (w.gain || 1) * o.worlds; }); }, md, mg, dispose() { junk.forEach((j) => j.dispose()); } };
+  return { g, sun, turn: turn.value, set(o) { if (sm && o.stars != null) { sm.uniforms.uK.value = o.stars; mw.uniforms.uK.value = o.stars; } if (o.px) sm && (sm.uniforms.uPx.value = o.px); if (o.disc != null) disc.uniforms.uK.value = o.disc; if (o.glare != null) glare.uniforms.uK.value = o.glare; if (o.worlds != null) worlds.forEach((w) => { const u = w.mat.uniforms; if (u.uGain) u.uGain.value = (w.gain || 1) * o.worlds; }); }, md, mg, dispose() { junk.forEach((j) => j.dispose()); } };
 }

@@ -42,17 +42,19 @@ export function createStones(scene, T, { sets, color, dust, gloss = 0, tex = 're
     return { s, si, cells, rc, ms, ci: 1e9, cj: 1e9, dirty: false, queue: [] };
   });
   function fill(A, i, j) {
-    const s = A.s, R = mulberry((i * 73856093) ^ (j * 19349663) ^ (seed * 83492791 + A.si * 977)), o = []; for (let k = 0; k < s.per; k++) { const x = (i + R()) * s.cell, z = (j + R()) * s.cell, r0 = R(), kd = Math.floor(R() * kinds), a = [R() * 6.283, R() * 6.283, R() * 6.283], sq = 0.7 + 0.5 * R(), tn = R(), sk = R(); if (skip && skip(x, z)) continue; const w = where ? where(x, z, s) : 1; if (R() > w) continue; const r = s.size[0] * Math.pow(s.size[1] / s.size[0], Math.pow(r0, s.pow || 3)), h = T.height(x, z, Math.max(0.25, r * 0.5)); 
+    const s = A.s, R = mulberry((i * 73856093) ^ (j * 19349663) ^ (seed * 83492791 + A.si * 977)), o = []; for (let k = 0; k < s.per; k++) { const x = (i + R()) * s.cell, z = (j + R()) * s.cell, r0 = R(), kd = Math.floor(R() * kinds), a = [R() * 6.283, R() * 6.283, R() * 6.283], sq = 0.7 + 0.5 * R(), tn = R(), sk = R(); if (skip && skip(x, z)) continue; if (gone.some((g) => Math.hypot(x - g[0], z - g[1]) < g[2] + 0.5)) continue; const w = where ? where(x, z, s) : 1; if (R() > w) continue; const r = s.size[0] * Math.pow(s.size[1] / s.size[0], Math.pow(r0, s.pow || 3)), h = T.height(x, z, Math.max(0.25, r * 0.5)); 
       const y = h + r * (0.34 - (s.sink ?? 0.35) * (0.4 + 0.9 * sk)); o.push({ x, y, z, r, kd, a, sq, v: T.sunAt(x, h + r * 0.45, z), tn, h }); }
     return o; }
   function rebuild(A) { const n = new Array(kinds).fill(0), px = A.px, pz = A.pz; for (const [, c] of A.cells) for (const o of c) { const m = A.ms[o.kd], i = n[o.kd]; if (i >= m.instanceMatrix.count) continue; const d = Math.hypot(o.x - px, o.z - pz), f = Math.min(1, Math.max(0, (A.s.reach - d) / (A.s.reach * 0.18))); if (f <= 0) continue; E.set(o.a[0] * 0.12, o.a[1], o.a[2] * 0.12); Q.setFromEuler(E); P.set(o.x, o.y - (1 - f) * o.r, o.z); S.set(o.r, o.r * o.sq, o.r); M.compose(P, Q, S); m.setMatrixAt(i, M); m.geometry.attributes.aI.setXYZW(i, o.v, o.tn, o.kd + o.tn, o.h); n[o.kd]++; }
     A.ms.forEach((m, k) => { m.count = n[k]; m.instanceMatrix.needsUpdate = true; m.geometry.attributes.aI.needsUpdate = true; }); A.dirty = false; A.t = 0; }
-  const near = [];                                                       // big ones you bump into
+  const gone = [], near = [];                                                       // big ones you bump into
   return { mat, sets: all, near,
     update(x, z, budget = 6, dt = 0.016) { for (const A of all) { const i = Math.floor(x / A.s.cell), j = Math.floor(z / A.s.cell); A.px = x; A.pz = z; A.t = (A.t || 0) + dt;
         if (i !== A.ci || j !== A.cj) { A.ci = i; A.cj = j; for (const k of A.cells.keys()) { const [a, b] = k.split(',').map(Number); if (Math.max(Math.abs(a - i), Math.abs(b - j)) > A.rc) { A.cells.delete(k); A.dirty = true; } } A.queue = []; for (let b = -A.rc; b <= A.rc; b++) for (let a = -A.rc; a <= A.rc; a++) if (!A.cells.has((i + a) + ',' + (j + b))) A.queue.push([i + a, j + b, a * a + b * b]); A.queue.sort((p, q) => q[2] - p[2]); }
         for (let k = 0; k < budget && A.queue.length; k++) { const [a, b] = A.queue.pop(); A.cells.set(a + ',' + b, fill(A, a, b)); A.dirty = true; } if (A.dirty && (A.t > 0.25 || !A.queue.length)) rebuild(A); else if (A.t > 0.8) rebuild(A); }
       near.length = 0; for (const A of all) if (A.s.size[1] > 0.5) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const c = A.cells.get((A.ci + a) + ',' + (A.cj + b)); if (c) for (const o of c) if (o.r > 0.45 && Math.hypot(o.x - x, o.z - z) < o.r + 6) near.push(o); } },
+    // something has to stand here: the stones that would stick through it go
+    clear(x, z, r) { gone.push([x, z, r]); for (const A of all) for (const [k, c] of A.cells) if (c.some((o) => Math.hypot(o.x - x, o.z - z) < r)) { A.cells.set(k, c.filter((o) => Math.hypot(o.x - x, o.z - z) >= r)); A.dirty = true; } },
     flush(x, z) { this.update(x, z, 1e9); all.forEach(rebuild); }, show(v) { all.forEach((A) => A.ms.forEach((m) => (m.visible = v))); },
     dispose() { all.forEach((A) => A.ms.forEach((m) => { m.geometry.dispose(); m.dispose(); scene.remove(m); })); mat.dispose(); } };
 }

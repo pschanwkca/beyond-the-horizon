@@ -17,25 +17,42 @@ import { createDust } from './dust.js';
 import { SITES } from './sites.js';
 import { makeVisor } from '../eye.js';
 import { lope, plant, loadMotion } from '../motion.js';
+import { createShip } from './ship.js';
+import { wildSite, wildBase } from './wild.js';
+import { HAND, turnAt } from '../cruise.js';
 
 const $ = (id) => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 export { SITES };
 const SND = {
   moon: { mus: 'still', step: 'dust', lp: 620 }, mercury: { mus: 'still', step: 'dust', lp: 620 }, venus: { mus: 'haze', step: 'rock', bed: 'venus', bedV: 0.5 }, io: { mus: 'haze', step: 'sand', lp: 700 },
   europa: { mus: 'ice', step: 'ice', lp: 900, crack: 1 }, enceladus: { mus: 'ice', step: 'sand', lp: 800, bed: 'geyser', bedV: 0.10 }, titan: { mus: 'amber', step: 'wet', bed: 'titan', bedV: 0.34 }, kraken: { mus: 'amber', step: 'wet', bed: 'sea', bedV: 0.5 },
-  triton: { mus: 'ice', step: 'ice', lp: 900, crack: 0.5 }, mars: { mus: 'dust', step: 'sand', lp: 3200, bed: 'mars', bedV: 0.24 }, abyss: { mus: 'deep', bed: 'under', bedV: 0.5 }, home: { mus: '', step: 'sand', bed: 'sea', bedV: 0.62 },
+  triton: { mus: 'ice', step: 'ice', lp: 900, crack: 0.5 }, ganymede: { mus: 'ice', step: 'ice', lp: 800, crack: 0.3 }, callisto: { mus: 'still', step: 'dust', lp: 620 }, mars: { mus: 'dust', step: 'sand', lp: 3200, bed: 'mars', bedV: 0.24 }, abyss: { mus: 'deep', bed: 'under', bedV: 0.5 }, home: { mus: '', step: 'sand', bed: 'sea', bedV: 0.62 },
 };
+// how light the photograph from orbit is, against the ground painted from close up
+const FROM_SPACE = {};
 const store = { get(k, d) { try { const v = localStorage.getItem('bth.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('bth.' + k, JSON.stringify(v)); } catch (e) {} } };
 let bound = false, dataP = null;
 const solData = () => dataP || (dataP = fetch(new URL('../../data/sol.json', import.meta.url)).then((r) => r.json()));
 // an early call while still in orbit: the files are then already there when you jump
-export async function preload(id) { const S = SITES[id]; if (!S) return; const { loadTile } = await import('./terrain.js'); await Promise.all([solData(), loadBodies(), ...new Set([...(S.macro || []), ...S.layers].map((l) => l.t))].map((x) => (typeof x === 'string' ? loadTile(x) : x))).catch(() => {}); }
+export async function preload(id) { const S = wildBase(id); if (!S) return; const { loadTile } = await import('./terrain.js'); await Promise.all([solData(), loadBodies(), ...new Set([...(S.macro || []), ...S.layers].map((l) => l.t))].map((x) => (typeof x === 'string' ? loadTile(x) : x))).catch(() => {}); }
 
-export async function startWorld({ wake = false, renderer, id, onExit, onSpace, onNext, day = null, q = 1, at = 'fall' }) {
-  const S = SITES[id], box = $('wd'); if (!S) throw new Error('no such place: ' + id);
-  $('wdFade').style.transition = 'none'; $('wdFade').style.opacity = 1; box.classList.remove('hidden'); box.classList.toggle('touch', input.touch); $('wdPause').classList.add('hidden'); $('wdName').textContent = `${S.name}　${S.place}`; $('wdEnv').textContent = ''; $('wdObj').textContent = ''; $('wdSay').classList.remove('on'); $('wdHint').classList.remove('on'); $('wdFly').classList.remove('on'); $('wdMk').innerHTML = ''; $('wdBeat').className = ''; $('wdCard').classList.remove('on'); box.classList.remove('cine');
+// the next day on which the Sun stands over a place the way the place was made for (or today, if it does already)
+export async function litDay(id, day) {
+  const S = SITES[id], E = makeEphem(await solData()), RD = 180 / Math.PI, e0 = S.sunAt ? Math.asin(S.sunAt[1] / Math.hypot(...S.sunAt)) * RD : 0, [lo, hi] = S.elev || [e0 - 9, e0 + 9], step = S.step || (S.body === 'venus' ? 0.5 : 0.1);
+  const look = (d) => { const by = E.at(d), B = by[S.body], F = E.local(B, S.lat, S.lon), s = B.p.clone().negate().normalize().dot(F.U); let ok = true; if (S.apart) { const o = B.p.clone().addScaledVector(F.U, B.R), a = by[S.apart[0]].p.clone().sub(o).normalize(); ok = a.dot(o.clone().negate().normalize()) < Math.cos(S.apart[1] / RD); } return [Math.asin(s) * RD, ok]; };
+  let [e, ok] = look(day), was = e, best = day, bd = 1e9; if (ok && e > lo - 3 && e < hi + 12) return day;
+  for (let i = 1; i < 4000; i++) { const d = day + i * step; [e, ok] = look(d); if (ok) { const c = Math.max(lo - e, e - hi, 0); if (c < bd - 0.01) { bd = c; best = d; } if (c === 0 && (S.anyway || S.sunAt || (S.eve ? e < was : e > was))) return d; } was = e; }
+  return best;
+}
+
+// spot: come down by ship. { site } a place in the list, or { body, lat, lon } anywhere on that world; made unseen, on the given day, while space is still
+// on screen. seam: js/journey.js, which joins the two pictures
+export async function startWorld({ spot = null, seam = null, wake = false, renderer, id, onExit, onSpace, onNext, day = null, q = 1, at = 'fall' }) {
+  const S = spot ? (spot.lat != null ? wildSite(spot.body, spot.lat, spot.lon) : { ...SITES[spot.site], elev: null, sunAt: null }) : SITES[id], box = $('wd'); if (!S) throw new Error('no such place: ' + id); if (spot) id = spot.site || spot.body;
+  const flown = seam && HAND[S.body] && !S.swim && !S.hidden; if (flown && spot) S.fromSpace = [HAND[S.body] * 90, HAND[S.body] * 850, FROM_SPACE[S.body] || 1];
+  $('wdFade').style.transition = 'none'; $('wdFade').style.opacity = spot ? 0 : 1; if (!spot) box.classList.remove('hidden'); box.classList.toggle('touch', input.touch); $('wdPause').classList.add('hidden'); $('wdName').textContent = `${S.name}　${S.place}`; $('wdEnv').textContent = ''; $('wdObj').textContent = ''; $('wdSay').classList.remove('on'); $('wdHint').classList.remove('on'); $('wdFly').classList.remove('on'); $('wdMk').innerHTML = ''; $('wdBeat').className = ''; $('wdCard').classList.remove('on'); box.classList.remove('cine');
   audio.start(window.__bthAC); loadFx(); const au = SND[id] || { mus: 'still', step: 'dust', lp: 650 }; music.warm(S.swim ? [au.mus] : ['fall_a', 'fall_b', au.mus || 'theme']);
-  const tm0 = renderer.toneMapping, te0 = renderer.toneMappingExposure, sm0 = renderer.shadowMap.enabled, ac0 = renderer.autoClear; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = S.exposure || 1.25; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.autoClear = true;
+  const tm0 = renderer.toneMapping, te0 = renderer.toneMappingExposure, sm0 = renderer.shadowMap.enabled, ac0 = renderer.autoClear, grab = () => { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = S.exposure || 1.25; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.autoClear = true; }; if (!spot) grab();
   const [data] = await Promise.all([solData(), loadBodies().catch((e) => console.warn('bodies', e))]);
 
   // ---------------- the real sky at the real time ----------------
@@ -47,7 +64,7 @@ export async function startWorld({ wake = false, renderer, id, onExit, onSpace, 
   const qi = B.q.clone().invert(), frame = { E: F.E.clone().applyQuaternion(qi), U: F.U.clone().applyQuaternion(qi), N: F.S.clone().negate().applyQuaternion(qi) };
   const globe = await new Promise((ok) => { const t = new THREE.TextureLoader().load(new URL('../../tex/sol/' + (S.globe || S.body) + '.jpg', import.meta.url).href, ok, undefined, () => ok(t)); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; });
   if (S.relief) { const t = await new THREE.TextureLoader().loadAsync(new URL('../../tex/sol/' + S.relief, import.meta.url).href).catch(() => null); if (t) { t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; S.uniforms = { ...(S.uniforms || {}), uGlobeN: { value: t } }; } }
-  const T = await createTerrain(renderer, S, { sun, q, globe, frame });
+  const T = await createTerrain(renderer, S, { sun, q, globe, frame }), sunL = T.uni.uSun.value, tQ = new THREE.Quaternion(), tM = new THREE.Matrix4();
   const near = new THREE.Scene(), far = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, 1, 0.1, 4000), camF = new THREE.PerspectiveCamera(62, 1, 300, 4e6), post = createPost(renderer);
   post.look({ bloom: 0.22, thr: 1.25, vig: 0.24, grain: 0.022, split: 0, ...(S.look || {}) });
   near.add(T.near); far.add(T.far);
@@ -71,7 +88,7 @@ export async function startWorld({ wake = false, renderer, id, onExit, onSpace, 
   const once = (k) => (st.once[k] ? false : (st.once[k] = 1, true));
   const ground = (x, z) => { let h = T.height(x, z, 0.25); for (const c of ctx.solid) if (c.top != null && Math.abs(x - c.x) < c.w && Math.abs(z - c.z) < c.l) h = Math.max(h, c.top); return h; };
   const ui = { say(who, text, dur) { st.q.push([who, text, dur || Math.max(2.8, text.length * 0.16 + 1.2)]); }, clear() { st.q.length = 0; st.sayT = 0; voice.hush(); }, obj(t) { $('wdObj').textContent = t || ''; }, hint(t, s = 6) { $('wdHint').textContent = t; $('wdHint').classList.add('on'); clearTimeout(st.hT); st.hT = setTimeout(() => $('wdHint').classList.remove('on'), s * 1000); }, card(html) { const c = $('wdCard'); if (!html) { c.classList.remove('on'); st.card = false; return; } c.innerHTML = html; c.classList.add('on'); c.scrollTop = 0; st.card = true; const b = c.querySelector('button[data-x]'); if (b) b.onclick = () => ui.card(null); } };
-  const ctx = { THREE, renderer, S, T, near, far, sun, st, hero, ui, audio, input, once, ground, dust, stones, sky, store, solid: [], marks: [], things: [], tick: [], day: d, by, frame: F, obs, q, touch: input.touch, V, cam, post, key, hemi, lamp, q, makeEnv, music, fx, alive: () => run, press, release, go(n, o) { stop(() => onNext(n, o)); }, leave() { stop(() => onSpace(S.body)); } };
+  const ctx = { THREE, renderer, S, T, near, far, sun, st, hero, ui, audio, input, once, ground, dust, stones, sky, store, solid: [], marks: [], things: [], tick: [], day: d, by, frame: F, obs, q, touch: input.touch, V, cam, post, key, hemi, lamp, makeEnv, music, fx, alive: () => run, press, release, go(n, o) { stop(() => onNext(n, o)); }, leave() { stop(() => onSpace(S.body)); } };
   window.WDctx = ctx;
 
   // markers: {x, y, z, name, cls}
@@ -149,7 +166,7 @@ export async function startWorld({ wake = false, renderer, id, onExit, onSpace, 
     if (S.swim && st.mode === 'fly') { const k = clamp(st.vel.length() / 2, 0.15, 1), a = Math.sin(st.t * (2.2 + 2.6 * k)), b = Math.cos(st.t * (2.2 + 2.6 * k)); r.legL.hp.rotation.x = 0.05 + a * 0.34 * k; r.legR.hp.rotation.x = 0.05 - a * 0.34 * k; r.legL.kn.rotation.x = 0.22 + Math.max(0, -b) * 0.5 * k; r.legR.kn.rotation.x = 0.22 + Math.max(0, b) * 0.5 * k; r.legL.an.rotation.x = r.legR.an.rotation.x = 0.55; r.armL.sh.rotation.set(-0.5 - 0.25 * b * k, 0, 0.42); r.armR.sh.rotation.set(-0.5 + 0.25 * b * k, 0, -0.42); }
     if (st.fpk > 0.5) { r.body.rotation.x *= 0.35; r.body.rotation.z *= 0.4; }
     for (const f of ctx.poses || []) f(dt, r); };
-  ctx.poses = []; ctx.lampP = V(); ctx.lampD = V(0, 0, -1);
+  ctx.poses = []; if (S.wild || spot) hero.st.yaw = 0; ctx.lampP = V(); ctx.lampD = V(0, 0, -1);
 
   // ---------------- the eye ----------------
   const parts = hero.rig.real ? hero.rig.real.parts : null; let fpNow = false;
@@ -166,12 +183,15 @@ export async function startWorld({ wake = false, renderer, id, onExit, onSpace, 
     cam.position.copy(camP); cam.up.copy(UP); a3.copy(camP).add(look); cam.lookAt(a3); st.fov = damp(st.fov, (fp ? 72 : 60) + (flying ? 8 * smooth(40, 500, st.vel.length()) : 0) + (st.fovAdd || 0), 5, dt); 
   }
   const rgtOf = (o) => o.set(Math.cos(st.yaw), 0, -Math.sin(st.yaw));
+  const ship = flown ? createShip({ ctx, st, hero, cam, ground, rho, walkCam: camera, camP, look }) : null, aboard = () => ship && ship.s.on; ctx.ship = ship;
+  // far from the middle of the map the ground has turned under the sky: so do the stars, the Sun and its light
+  function turn() { if (!ship) return; if (Math.hypot(st.pos.x, st.pos.z) < S.R * 0.0015) { tQ.identity(); } else turnAt(st.pos.x, st.pos.z, S.R, tQ).invert(); sky.turn.setFromMatrix4(tM.makeRotationFromQuaternion(tQ)); sunL.copy(sun).applyQuaternion(tQ); }
 
   // ---------------- heads-up ----------------
   const fmt = (h) => (h < 1000 ? h.toFixed(0) + ' m' : h < 1e5 ? (h / 1000).toFixed(h < 10000 ? 2 : 1) + ' km' : (h / 1000).toFixed(0) + ' km'), pj = V(); let hudT = 0;
   function hud(dt) {
-    hudT -= dt; const flying = st.mode === 'fly' && !st.cine; $('wdFly').classList.toggle('on', flying);
-    if (hudT <= 0) { hudT = 0.08; if (flying) { $('wdA').textContent = fmt(Math.max(0, st.h || 0)); $('wdVk').textContent = st.vel.y > 0.5 ? '上升' : '下降'; $('wdV').textContent = Math.abs(st.vel.y).toFixed(Math.abs(st.vel.y) < 10 ? 1 : 0) + ' m/s'; $('wdV').classList.toggle('warn', st.brake); $('wdH').textContent = Math.hypot(st.vel.x, st.vel.z).toFixed(0) + ' m/s'; const r = Math.round(st.rate); $('wdTk').style.display = $('wdT').style.display = r > 1 ? '' : 'none'; $('wdT').textContent = '快進 ×' + r; }
+    hudT -= dt; const flying = (st.mode === 'fly' || (aboard() && ship.s.phase !== 'out' && ship.s.phase !== 'in')) && !st.cine; box.classList.toggle('aboard', !!aboard()); $('wdFly').classList.toggle('on', flying);
+    if (hudT <= 0) { hudT = 0.08; if (flying) { $('wdA').textContent = fmt(Math.max(0, st.h || 0)); $('wdVk').textContent = st.vel.y > 0.5 ? '上升' : '下降'; $('wdV').textContent = Math.abs(st.vel.y).toFixed(Math.abs(st.vel.y) < 10 ? 1 : 0) + ' m/s'; $('wdV').classList.toggle('warn', st.brake); $('wdH').textContent = Math.hypot(st.vel.x, st.vel.z).toFixed(0) + ' m/s'; const r = Math.round(st.rate); $('wdTk').style.display = $('wdT').style.display = r > 1 ? '' : 'none'; $('wdT').textContent = '快進 ×' + r; if (aboard()) { $('wdVk').textContent = st.vel.y > 0 ? '上升' : '下降'; const v = Math.abs(st.vel.y), u = Math.hypot(st.vel.x, st.vel.z), sp = (x) => (x < 2000 ? x.toFixed(0) + ' m/s' : (x / 1000).toFixed(1) + ' km/s'); $('wdV').textContent = sp(v); $('wdH').textContent = sp(u); $('wdV').classList.toggle('warn', false); $('wdTk').style.display = $('wdT').style.display = 'none'; } }
       const env = S.env ? S.env(Math.max(0, st.pos.y), st) : [S.temp, S.press]; $('wdEnv').textContent = `重力 ${S.g.toFixed(2)} m/s²　${env[0]}　${env[1]}`; }
     for (const m of ctx.marks) { const vis = m.on && !st.cine; if (!vis) { m.el.classList.remove('on'); continue; } pj.set(m.x, m.y ?? T.height(m.x, m.z, 1) + (m.up || 2.2), m.z); const dd = pj.distanceTo(st.pos), hz = Math.hypot(m.x - camP.x, m.z - camP.z); pj.y -= hz * hz / (2 * S.R); pj.project(cam); let x = pj.x, y = pj.y; const bh = pj.z > 1; if (bh) { x = -x; y = -y; } const off = bh || Math.abs(x) > 0.92 || Math.abs(y) > 0.86; if (off) { const k = Math.max(Math.abs(x) / 0.92, Math.abs(y) / 0.82, 1e-3); x /= k; y /= k; if (bh && Math.abs(y) < 0.4) y = -0.6; } m.el.classList.toggle('on', dd > (m.hide ?? 5) && dd < (m.max || 1e9)); m.el.classList.toggle('off', off); m.el.style.transform = `translate(${(x + 1) / 2 * W}px, ${(1 - y) / 2 * H}px) translate(-50%, -100%)`; m.el.lastElementChild.textContent = fmt(dd); }
     let best = null, bd = 1e9; if (!st.card) for (const o of ctx.things) { if (!o.on || (st.frozen && !o.always)) continue; const e = Math.hypot(o.x - st.pos.x, (o.y ?? st.pos.y) - st.pos.y, o.z - st.pos.z); if (e < o.r && e < bd) { best = o; bd = e; } } ctx.near = best; const ac = $('wdAct'); ac.classList.toggle('on', !!best); if (best && ac.dataset.l !== best.label) { ac.dataset.l = best.label; ac.innerHTML = `<kbd>E</kbd>${best.label}`; }
@@ -182,54 +202,58 @@ export async function startWorld({ wake = false, renderer, id, onExit, onSpace, 
   const jet = fx.loop('jet', { lp: rho(0) > 0.05 ? 5000 : 420 }), bed = au.bed ? fx.loop(au.bed, { lp: au.lp || 9000 }) : null, fan = fx.loop('cabin', { lp: 1200 }); let brT = 0.6, brIn = true, crT = 9, musT = 0;
   function sound(dt, sp) {
     const air = rho(st.pos.y), low = st.mode === 'walk' || (st.h ?? 1e9) < 400;
-    jet.set(st.thrust * (rho(0) > 0.05 ? 0.42 : 0.26), 0.12, 0.85 + st.thrust * 0.3); if (bed) bed.set(low || S.swim ? au.bedV * (S.windK || 1) * (ctx.bedK ?? 1) : 0, 1.4); fan.set(0.05, 1); audio.rumble(st.thrust * 0.12 + (ctx.rumble || 0)); audio.wind(clamp(Math.sqrt(air) * sp / 60 + (S.wind || 0) * 0.4, 0, 1) * 0.6, 240 + sp * 4);
+    jet.set(st.thrust * (rho(0) > 0.05 ? 0.42 : 0.26), 0.12, 0.85 + st.thrust * 0.3); if (bed) bed.set(low || S.swim ? au.bedV * (S.windK || 1) * (ctx.bedK ?? 1) : 0, 1.4); fan.set(0.05, 1); audio.rumble(st.thrust * 0.12 + (ctx.rumble || 0)); audio.wind(clamp(Math.sqrt(air) * sp / 60 + (S.wind || 0) * 0.4, 0, 1) * 0.6, Math.min(9000, 240 + sp * 4));
     // breath: slow at rest, short and loud after a run or a hard landing
     st.puff = clamp((st.puff || 0) + (st.mode === 'walk' ? (hero.st.speed / (S.walk ? S.walk[2] : 4) - 0.42) * 0.10 : -0.05) * dt, 0, 1); brT -= dt; if (brT <= 0) { const E = st.puff, v = (st.fpk > 0.5 ? 0.12 : 0.05) * (1 + E * 1.8) * (ctx.breathK ?? 1), T = lerp(4.4, 1.7, E); if (fx.play(brIn ? 'in' : 'out', { any: 3, vol: v * (brIn ? 0.7 : 1), rate: lerp(0.9, 1.25, E), lp: 3600 })) { brT = T * (brIn ? 0.40 : 0.60); brIn = !brIn; } else brT = 0.5; }
     if (au.crack && st.mode === 'walk') { crT -= dt; if (crT <= 0) { crT = (14 + Math.random() * 26) / au.crack; fx.play('crack', { any: 4, vol: 0.10 + Math.random() * 0.14, rate: 0.7 + Math.random() * 0.4, lp: au.lp, pan: Math.random() * 1.4 - 0.7 }); } }
     // the score follows where you are, not the clock: the fall builds as the ground comes up, then nothing at all, then the place itself
     if (st.phase === 'fall' && !S.swim) { music.play(['fall_a', 'fall_b'], { fade: 5, gain: 0.8, layers: [1, 0.001] }); music.layer(1, smooth(0.10, 0.86, 1 - (st.h ?? S.alt0) / S.alt0) * (st.brake ? 1 : 0.9)); musT = 7; }
-    else if (st.phase === 'up') { music.play(['fall_a', 'fall_b'], { fade: 4, gain: 0.7, layers: [0.9, 0.001] }); music.layer(1, 0.55 * smooth(200, 4000, st.h || 0)); musT = 5; }
+    else if (st.phase === 'up' && !aboard()) { music.play(['fall_a', 'fall_b'], { fade: 4, gain: 0.7, layers: [0.9, 0.001] }); music.layer(1, 0.55 * smooth(200, 4000, st.h || 0)); musT = 5; }
+    else if (aboard() && (st.h ?? 0) > 9000) { music.play('horizon', { fade: 5, gain: 0.55 }); }
     else if (!ctx.hold) { if (musT > 0) { if (/^fall/.test(music.name)) music.stop(4); musT -= dt; } else music.play(au.mus, { fade: 7, gain: 0.85 }); }
   }
   ctx.music = music; ctx.fx = fx; ctx.voice = (n) => { if (n[0] === '萊拉') { fx.play('sq', { any: 2, vol: 0.10 }); music.duck(0.5); voice.hush(); } else { music.duck(1); if (n[0] === '六分儀') { fx.play('q1', { vol: 0.05 }); setTimeout(() => voice.say(n[0], n[1]), 260); } else voice.hush(); } }; ctx.quiet = () => { music.duck(1); };
   // ---------------- frame ----------------
-  let run = true, last = performance.now(), W = 0, H = 0, dyn = 1, fS = 0, fN = 0; const PQ = [0.62, 0.85, 1][q];
-  function size() { const pr = Math.min(devicePixelRatio || 1, 2) * PQ * dyn; if (W === innerWidth && H === innerHeight && Math.abs(renderer.getPixelRatio() - pr) < 0.001) return; W = innerWidth; H = innerHeight; renderer.setPixelRatio(pr); renderer.setSize(W, H, false); }
+  let run = true, live = !spot, last = performance.now(), W = 0, H = 0, dyn = 1, fS = 0, fN = 0; const PQ = [0.62, 0.85, 1][q];
+  function size(fix) { const pr = fix || Math.min(devicePixelRatio || 1, 2) * PQ * dyn; if (W === innerWidth && H === innerHeight && Math.abs(renderer.getPixelRatio() - pr) < 0.001) return; W = innerWidth; H = innerHeight; renderer.setPixelRatio(pr); renderer.setSize(W, H, false); }
   function step(dt) {
     st.t += dt; sayTick(dt); if (consume('view')) { st.fp = !st.fp; store.set('fp', st.fp); $('wdView').textContent = st.fp ? '第三人稱' : '第一人稱'; }
     if (consume('interact')) { if (st.card) ui.card(null); else if (ctx.near) { const o = ctx.near; o.act(o); } }
-    if (st.mode === 'fly') { const h = st.h ?? 1e9; let rt = 1; if (st.phase === 'fall' || (st.phase === 'up' && h > (S.fastFrom || 2500))) rt = S.rateAt ? S.rateAt(st.pos.y, st) : 1 + ((S.rate || 4) - 1) * smooth(1800, 9000, h) * (st.brake ? 0.35 : 1); st.rate = damp(st.rate, rt, 2.2, dt); let left = dt * st.rate; let n = 0; while (left > 1e-5 && st.mode === 'fly' && n++ < 60) { const e = Math.min(left, Math.max(0.03, left / 40)); fly(e); left -= e; } } else if (st.mode === 'walk') { st.rate = 1; walk(dt); } else if (ctx.modes && ctx.modes[st.mode]) ctx.modes[st.mode](dt);
+    if (st.mode === 'fly') { const h = st.h ?? 1e9; let rt = 1; if (st.phase === 'fall' || (st.phase === 'up' && h > (S.fastFrom || 2500))) rt = S.rateAt ? S.rateAt(st.pos.y, st) : 1 + ((S.rate || 4) - 1) * smooth(1800, 9000, h) * (st.brake ? 0.35 : 1); st.rate = damp(st.rate, rt, 2.2, dt); let left = dt * st.rate; let n = 0; while (left > 1e-5 && st.mode === 'fly' && n++ < 60) { const e = Math.min(left, Math.max(0.03, left / 40)); fly(e); left -= e; } } else if (st.mode === 'walk') { st.rate = 1; walk(dt); } else if (st.mode === 'ship') { st.rate = 1; ship.step(dt); } else if (ctx.modes && ctx.modes[st.mode]) ctx.modes[st.mode](dt); turn(); if (ship) ship.idle();
     // the hero
-    const p = hero.st, flying = st.mode === 'fly'; p.pos.copy(st.pos); p.thrust = st.thrust; hero.root.position.copy(st.pos);
+    const p = hero.st, flying = st.mode === 'fly' || (aboard() && ship.s.phase !== 'out' && ship.s.phase !== 'in'); if (st.mode === 'ship') hero.root.rotation.set(0, p.yaw, 0); p.pos.copy(st.pos); p.thrust = st.thrust; hero.root.position.copy(st.pos);
     if (flying) { const hv = Math.hypot(st.vel.x, st.vel.z); p.yaw = dampAngle(p.yaw, st.fp || hv < 3 ? st.yaw + Math.PI : Math.atan2(st.vel.x, st.vel.z), 4, dt); st.lean = damp(st.lean || 0, clamp((acc.x * Math.sin(p.yaw) + acc.z * Math.cos(p.yaw)) * 0.03, -0.35, 0.45), 4, dt); hero.root.rotation.set(st.lean, p.yaw, 0, 'YXZ'); } else if (st.mode === 'walk') hero.root.rotation.set(0, p.yaw, 0);
     p.mode = flying ? (S.swim ? 'float' : 'fly') : st.mode === 'walk' ? 'walk' : p.mode; if (S.swim) p.thrust = 0; hero.animate(dt, st.t, st.mag || 0);
     p.say = st.sayWho === '維加' && st.sayT > 0.5 ? 1 : 0;
     if (S.swim) { p.thrust = 0; if (flying) { p.mode = 'float'; const hv = Math.hypot(st.vel.x, st.vel.z); st.lean = damp(st.lean || 0, clamp(hv * 0.32, 0, 1.15), 2.5, dt); hero.root.rotation.set(st.lean, p.yaw, 0, 'YXZ'); } }
     if (st.glow != null) hero.setShield(st.glow, st.vel.lengthSq() > 1 ? st.vel : UP);
     ctx.lampP.copy(headP); ctx.lampD.copy(look); for (const f of ctx.tick) f(dt, st.t);
-    camera(dt);
+    if (st.mode === 'ship') ship.camera(dt); else camera(dt);
     // sun and shadow follow him
     st.vis = damp(st.vis, T.sunAt(st.pos.x, st.pos.y + 1, st.pos.z), 5, dt); key.intensity = Math.PI * S.sunC[0] * (S.suitK || 0.42) * st.vis * (S.sunK ? S.sunK(st.pos.y) : 1);
-    const bx = flying && st.h > 40 ? 5 : 24; if (bx !== st.box) { st.box = bx; Object.assign(key.shadow.camera, { left: -bx, right: bx, top: bx, bottom: -bx, near: 1, far: 260 }); key.shadow.camera.updateProjectionMatrix(); } const tx = key.shadow.mapSize.x, sn = 2 * bx / tx; key.target.position.set(Math.round(st.pos.x / sn) * sn, st.pos.y + (flying ? 0.9 : 0.4), Math.round(st.pos.z / sn) * sn); key.position.copy(key.target.position).addScaledVector(sun, 130);
+    const bx = aboard() ? (st.h > 60 ? 9 : 34) : flying && st.h > 40 ? 5 : 24; if (bx !== st.box) { st.box = bx; Object.assign(key.shadow.camera, { left: -bx, right: bx, top: bx, bottom: -bx, near: 1, far: 260 }); key.shadow.camera.updateProjectionMatrix(); } const tx = key.shadow.mapSize.x, sn = 2 * bx / tx; key.target.position.set(Math.round(st.pos.x / sn) * sn, st.pos.y + (flying ? 0.9 : 0.4), Math.round(st.pos.z / sn) * sn); key.position.copy(key.target.position).addScaledVector(sunL, 130); night(dt);
     const uS = T.uni; uS.uSMat.value = key.shadow.matrix; if (key.shadow.map) { uS.uSM.value = key.shadow.map.depthTexture; uS.uSOn.value = 1; uS.uSPx.value = 1 / tx; } uS.uT.value = st.t;
-    if (flying && st.h < 26) dust.jet(st.pos.x, st.pos.z, st.h, st.thrust, dt); if (stones) { const lo = st.h < 500; stones.show(lo); if (lo) stones.update(st.pos.x, st.pos.z, st.h > 60 ? 10 : 4, dt); }
+    if (flying && !aboard() && st.h < 26) dust.jet(st.pos.x, st.pos.z, st.h, st.thrust, dt); if (stones) { const lo = st.h < 500; stones.show(lo); if (lo) stones.update(st.pos.x, st.pos.z, st.h > 60 ? 10 : 4, dt); }
     lamp.position.copy(headP); lamp.target.position.copy(headP).addScaledVector(look, 10); if (consume('lamp')) st.lamp = !st.lamp; lamp.intensity = damp(lamp.intensity, st.lamp ? (S.lampK || 60) : 0, 6, dt);
     // eyes: with sunlit ground in view there are no stars; look up and they come out
-    const gl = clamp(0.62 - look.y * 1.7, 0, 1) * (S.air ? 1 : 1), sf = Math.max(0, look.dot(sun)); st.exp = damp(st.exp, 1 - Math.max(gl * 0.97, smooth(0.55, 0.95, sf)), 1.3, dt); renderer.toneMappingExposure = (S.exposure || 1.25) * (S.air ? 1 : 1 + 0.75 * smooth(-0.3, 0.75, look.x * sun.x / (Math.hypot(sun.x, sun.z) || 1) + look.z * sun.z / (Math.hypot(sun.x, sun.z) || 1)) * (1 - smooth(0.90, 0.99, sf) * 0.6)); sky.set({ stars: (S.starK ?? 1) * (0.015 + 0.9 * st.exp * st.exp) * (S.starAt ? S.starAt(st.pos.y) : 1), px: renderer.getPixelRatio(), glare: st.visC * (S.glareK ?? 1) * (S.sunK ? S.sunK(st.pos.y) : 1) * (st.fp ? 1.15 : 1), disc: S.sunK ? S.sunK(st.pos.y) : 1 }); st.visC = damp(st.visC ?? 1, S.starK === 0 && !S.sunK(st.pos.y) ? 0 : T.sunAt(camP.x, camP.y, camP.z), 12, dt);
+    const gl = clamp(0.62 - look.y * 1.7, 0, 1) * (S.air ? 1 : 1), sf = Math.max(0, look.dot(sun)); st.exp = damp(st.exp, 1 - Math.max(gl * 0.97, smooth(0.55, 0.95, sf)), 1.3, dt); renderer.toneMappingExposure = dusk() * (S.exposure || 1.25) * (S.air ? 1 : 1 + 0.75 * smooth(-0.3, 0.75, look.x * sun.x / (Math.hypot(sun.x, sun.z) || 1) + look.z * sun.z / (Math.hypot(sun.x, sun.z) || 1)) * (1 - smooth(0.90, 0.99, sf) * 0.6)); sky.set({ stars: (S.starK ?? 1) * (0.015 + 0.9 * st.exp * st.exp) * (S.starAt ? S.starAt(st.pos.y) : 1), px: renderer.getPixelRatio(), glare: st.visC * (S.glareK ?? 1) * (S.sunK ? S.sunK(st.pos.y) : 1) * (st.fp ? 1.15 : 1), disc: S.sunK ? S.sunK(st.pos.y) : 1 }); st.visC = damp(st.visC ?? 1, S.starK === 0 && !S.sunK(st.pos.y) ? 0 : T.sunAt(camP.x, camP.y, camP.z), 12, dt);
     visor.update(st.fpk, cam, st, dt); const sp = st.vel.length(); sound(dt, sp); 
-    hud(dt); $('wdHurt').style.opacity = st.hurt = Math.max(0, st.hurt - dt); if (st.landed && st.mode === 'fly' && st.pos.y > (S.exitAlt || S.alt0 * 0.55) && !st.leaving) { st.leaving = true; ui.say('六分儀', '晨星號喺上面等緊。返去喇。', 2.4); fade(1, 1.6, () => stop(() => onSpace(S.body))); }
+    hud(dt); $('wdHurt').style.opacity = st.hurt = Math.max(0, st.hurt - dt); if (ship) { if (st.landed && st.mode === 'fly' && st.vel.y > 0 && st.h > Math.min(700, S.alt0 * 0.1)) ship.pick(); if (seam) seam.ground(api, dt); } else if (st.landed && st.mode === 'fly' && st.pos.y > (S.exitAlt || S.alt0 * 0.55) && !st.leaving) { st.leaving = true; ui.say('六分儀', '晨星號喺上面等緊。返去喇。', 2.4); fade(1, 1.6, () => stop(() => onSpace(S.body))); }
   }
-  function draw() {
-    size(); const as = W / H, air = st.pos.y; cam.aspect = as; const fov = as < 1 ? 2 * Math.atan(Math.tan(st.fov * Math.PI / 360) / Math.max(as, 0.62) * 0.80) * 180 / Math.PI : st.fov; cam.fov = Math.min(fov, 96); const h = Math.max(1, camP.y - T.height(camP.x, camP.z, 8)), split = h > 1200 ? 0 : 830; cam.near = st.fpk > 0.9 ? 0.05 : 0.12; cam.far = S.nearFar || 5200; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  // by night: his lamps are all the light there is on a bare world, and where there is air the whole sky goes down with the Sun
+  const dusk = () => (spot && (S.air || S.diffuse) ? lerp(0.05, 1, smooth(-0.16, 0.10, sunL.y)) : 1);
+  function night() { if (!S.lamps || !S.wild) return; const u = T.uni, dark = sunL.y < 0.03, up = aboard() || (ship && !st.landed); if (dark && !st.nightOn) { st.nightOn = true; st.lamp = true; } let k = 0; if (up && dark && st.h < 260) { u.uLp.value.copy(ship.s.pos).sub(cam.position); u.uLp.value.y -= 0.8; u.uLd.value.set(0, 0, -1).applyQuaternion(ship.s.q); u.uLd.value.y -= 0.9; u.uLd.value.normalize(); k = (2 + st.h * st.h * 0.07) * smooth(260, 140, st.h); } else if (!up && st.lamp) { u.uLp.value.copy(ctx.lampP).sub(cam.position); u.uLd.value.copy(ctx.lampD); k = 15; } u.uLc.value.set(1, 0.95, 0.86).multiplyScalar(k); }
+  function draw(pr = 0) {
+    size(pr); const as = W / H, air = st.pos.y; cam.aspect = as; const fov = as < 1 ? 2 * Math.atan(Math.tan(st.fov * Math.PI / 360) / Math.max(as, 0.62) * 0.80) * 180 / Math.PI : st.fov; cam.fov = Math.min(fov, 96); const h = Math.max(1, camP.y - T.height(camP.x, camP.z, 8)), split = h > 1200 ? 0 : 830; cam.near = st.fpk > 0.9 ? 0.05 : 0.12; cam.far = S.nearFar || 5200; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     T.update(camP, split, q === 0 ? 0.28 : 0.2); camF.fov = cam.fov; camF.aspect = as; camF.near = split ? Math.max(120, 340 - h * 0.2) : h * 0.22; camF.far = Math.max(4e5, T.st.reach * 2.6); camF.quaternion.copy(cam.quaternion); camF.position.set(0, 0, 0); camF.updateProjectionMatrix(); camF.updateMatrixWorld();
     dust.update(0, H * renderer.getPixelRatio() * 0.5 / Math.tan(cam.fov * Math.PI / 360)); void air; for (const o of ctx.bigs) { const dx = o.x - camP.x, dz = o.z - camP.z, d = Math.hypot(dx, dz), nr = d < o.nearAt && split > 0; if (nr !== o.nr) { o.nr = nr; (nr ? near : far).add(o.mesh); } const dr = d * d / (2 * S.R); if (nr) o.mesh.position.set(o.x, o.y - dr, o.z); else o.mesh.position.set(dx, o.y - camP.y - dr, dz); } if (ctx.preDraw) ctx.preDraw(cam, camF); post.render(near, cam, W, H, st.t, { scene: far, cam: camF });
   }
-  function frameF(now) { if (!run) return; if (!window.__fbManual) requestAnimationFrame(frameF); const ms = now - last, dt = Math.min(ms / 1000, window.__bthDtMax || 0.05); last = now; if (consume('pause')) pause(!st.paused); if (st.paused) { endFrame(); return; } if (ms < 250 && !document.hidden) { fS += ms; fN++; if (fS > 1400) { const a = fS / fN; fS = fN = 0; if (a > 27) dyn = Math.max(0.55, dyn * 0.88); else if (a < 18.5) dyn = Math.min(1, dyn * 1.05); } } step(Math.max(dt, 1e-3)); dust.update(dt, 900); draw(); endFrame(); }
+  function frameF(now) { if (!run || !live) return; if (!window.__fbManual) requestAnimationFrame(frameF); const ms = now - last, dt = Math.min(ms / 1000, window.__bthDtMax || 0.05); last = now; if (consume('pause')) pause(!st.paused); if (st.paused) { endFrame(); return; } if (ms < 250 && !document.hidden) { fS += ms; fN++; if (fS > 1400) { const a = fS / fN; fS = fN = 0; if (a > 27) dyn = Math.max(0.55, dyn * 0.88); else if (a < 18.5) dyn = Math.min(1, dyn * 1.05); } } step(Math.max(dt, 1e-3)); dust.update(dt, 900); draw(); endFrame(); }
   function labels() { $('wdMus').textContent = '音樂 ' + (sndOpts.music ? '開' : '關'); $('wdVox').textContent = '六分儀把聲 ' + (sndOpts.voice ? '開' : '關'); $('wdVox').style.display = voice.has ? '' : 'none'; }
   function pause(p) { st.paused = p; $('wdPause').classList.toggle('hidden', !p); if (p) { audio.rumble(0); audio.wind(0); audio.hum(0); jet.set(0); bed && bed.set(0); fan.set(0); voice.hush(); input.held.clear(); music.duck(0.4); labels(); } else music.duck(1); }
   function fade(v, s, cb) { const f = $('wdFade'); f.style.transition = `opacity ${s}s`; void f.offsetWidth; f.style.opacity = v; if (cb) setTimeout(cb, s * 1000); }
   ctx.fade = fade; ctx.stop = (cb) => stop(cb); ctx.title = () => stop(onExit);
-  const vis = () => { if (document.hidden && run) pause(true); };
+  const vis = () => { if (document.hidden && run && live) pause(true); };
   function stop(cb) { if (!run) return; run = false; document.removeEventListener('visibilitychange', vis); audio.rumble(0); audio.wind(0); audio.hum(0); jet.stop(); bed && bed.stop(); fan.stop(); voice.hush(); music.duck(1); music.stop(3); (ctx.dispose || []).forEach((f) => f()); T.dispose(); sky.dispose(); stones && stones.dispose(); dust.dispose(); globe.dispose(); for (const s of [near, far]) s.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh && o.geometry) o.geometry.dispose(); }); if (near.environment) near.environment.dispose(); renderer.toneMapping = tm0; renderer.toneMappingExposure = te0; renderer.shadowMap.enabled = sm0; renderer.autoClear = ac0; box.classList.add('hidden'); $('wdFade').style.opacity = 0; ui.card(null); input.held.clear(); cb && cb(); }
 
   // ---------------- begin ----------------
@@ -238,9 +262,16 @@ export async function startWorld({ wake = false, renderer, id, onExit, onSpace, 
   $('wdMenu').onclick = () => pause(true); $('wdResume').onclick = () => pause(false); $('wdQuit').onclick = () => stop(onExit); $('wdBack').onclick = () => stop(() => onSpace(S.body)); $('wdView').textContent = st.fp ? '第三人稱' : '第一人稱'; document.addEventListener('visibilitychange', vis);
   $('wdHelp').innerHTML = input.touch ? '左邊拖動行路或者橫移，右邊拖動望四周。撳「升」跳，長按就會點着 RJ-7 飛起。飛高就返到太空。' : 'WASD 行路或者橫移，拖動滑鼠望四周，空白鍵跳，長按就飛，C 下降，Shift 加速，B 轉第一或第三人稱，H 開燈，E 互動。飛高就返到太空。';
   if (S.setup) await S.setup(ctx);
+  const api = { st, step, draw, T, hero, ctx, cam, camF, S, stop, sky, stones, dust, pause, ship, day: d, id, frame: F, go: () => { live = true; last = performance.now(); requestAnimationFrame(frameF); },
+    // between the two pictures: on screen but not in charge of the clock; asleep; and every shader built before the first frame that needs it
+    grab, tick(dt) { step(dt); dust.update(dt, 900); }, show() { grab(); W = 0; labels(); box.classList.remove('hidden', 'cine'); void box.offsetWidth; box.classList.remove('away'); $('wdPause').classList.add('hidden'); },
+    box() { box.classList.add('away'); },
+    rest() { live = false; box.classList.add('away'); audio.wind(0); jet.set(0); bed && bed.set(0); fan.set(0); setTimeout(() => { if (!live && box.classList.contains('away')) box.classList.add('hidden'); }, 900); }, get live() { return live; }, get ratio() { return Math.min(devicePixelRatio || 1, 2) * PQ * dyn; },
+    async warm(X) { const te = renderer.toneMappingExposure; ship.enter({ pos: V(0, HAND[S.body] * 1000, 0), q: new THREE.Quaternion(), camQ: new THREE.Quaternion(), v: 1, sx: 0, sy: 0, boost: 0, fov: 56 }); size(renderer.getPixelRatio()); turn(); T.update(camP, 0, 0.2); await X.ready([near, cam], [far, camF]); renderer.toneMappingExposure = te; } };
+  if (spot) { ui.obj(S.wild ? '貼近地面放手，就會自己着陸' : `${S.place.split('　')[0]}就喺下面。想落邊就落邊`); st.phase = 'ship'; $('wdView').textContent = st.fp ? '第三人稱' : '第一人稱'; return api; }
   if (at === 'ground') { st.mode = 'walk'; st.phase = 'ground'; st.landed = true; const p = S.spawn || [st.target.x - 14, st.target.z + 12, 0.8]; st.pos.set(p[0], ground(p[0], p[1]), p[1]); st.yaw = p[2]; hero.st.yaw = p[2] + Math.PI; hero.st.mode = 'walk'; stones && stones.flush(p[0], p[1]); ctx.onLand && ctx.onLand(true); }
   else { st.pos.set(S.start[0], S.alt0, S.start[1]); st.vel.set(...S.v0); st.yaw = Math.atan2(-(st.target.x - st.pos.x), -(st.target.z - st.pos.z)); st.pitch = 0.62; hero.st.yaw = st.yaw + Math.PI; hero.st.mode = 'fly'; ctx.onFall && ctx.onFall(); }
-  st.h = st.pos.y - ground(st.pos.x, st.pos.z); const api = { st, step, draw, T, hero, ctx, cam, camF, S, stop, sky, stones, dust, pause, go: () => { last = performance.now(); requestAnimationFrame(frameF); } };
+  st.h = st.pos.y - ground(st.pos.x, st.pos.z);
   step(0.016); draw(); if (wake) awake(); else fade(0, 1.2); if (!window.__fbManual) requestAnimationFrame(frameF); return api;
 
   // the first time: nothing, then the knocking, then a voice that says good morning

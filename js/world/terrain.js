@@ -111,7 +111,7 @@ export async function createTerrain(renderer, cfg, { sun, q = 1, globe = null, f
   function dent(d, x, z) { const r = Math.hypot(x - d[0], z - d[1]) / d[2]; if (r > 3) return 0; const rim = d[3] * 0.22; return r < 1 ? -d[3] + (d[3] + rim) * Math.pow(r, 2.4) : rim * (Math.pow(r, -3) - 0.037); }
   const _g = { x: 0, z: 0 }; function slope(x, z, e = 0.5) { _g.x = (height(x + e, z, e) - height(x - e, z, e)) / (2 * e); _g.z = (height(x, z + e, e) - height(x, z - e, e)) / (2 * e); return _g; }
   // how much of the Sun reaches a point (1 = all): one walk along the light over the same ground
-  function sunAt(x, y, z) { if (cfg.dark) return 0; const hz = Math.hypot(sun.x, sun.z) || 1e-6, te = sun.y / hz, dx = sun.x / hz, dz = sun.z / hz; let m = -9, t = 0.6; while (t < 60000) { const hh = height(x + dx * t, z + dz * t, Math.max(0.25, t * 0.06)) - t * t / (2 * R); m = Math.max(m, (hh - y) / t); if (m > te + 0.06) return 0; t = t * 1.17 + 0.25; } return 1 - ss(te - 0.03, te + 0.03, m); }
+  function sunAt(x, y, z) { if (cfg.dark) return 0; const sun = uni.uSun.value, hz = Math.hypot(sun.x, sun.z) || 1e-6, te = sun.y / hz, dx = sun.x / hz, dz = sun.z / hz; let m = -9, t = 0.6; while (t < 60000) { const hh = height(x + dx * t, z + dz * t, Math.max(0.25, t * 0.06)) - t * t / (2 * R); m = Math.max(m, (hh - y) / t); if (m > te + 0.06) return 0; t = t * 1.17 + 0.25; } return 1 - ss(te - 0.03, te + 0.03, m); }
 
   // ---------------- shaders ----------------
   const f1 = (v) => { const s = String(v); return /[.e]/.test(s) ? s : s + '.0'; };
@@ -153,7 +153,7 @@ void main(){ vec2 W = uC.xz + vG, s = vec2(0.0); float vis = 1.0, sky = 1.0, sto
   ${L.map((l, i) => `{ float a = ${amp(l, i)}${l.w ? ` * (${l.w})` : ''}, wd = ${!near && l.s < 90 ? '1.0' : `clamp(log2(px / ${f1(l.s / T[l.t].W)}) / 6.0, 0.0, 1.0)`}; vec4 t = ${!near && l.s < 90 ? `textureLod(uS${T[l.t].i}, vec2(0.5), 12.0)` : `texture2D(uS${T[l.t].i}, uUV[${i}] + vG / ${f1(l.s)})`}; ${cfg.diffuse ? `sky *= mix(1.0, t.a, a);` : `vis = min(vis, mix(1.0, hor(t.a * a, dot(s, sd), wd), smoothstep(0.0, 0.05, a)));`} s += t.xy * a; ${l.g ? 'sG = s;' : ''} ${l.k ? `stones = max(stones, t.b * ${f1(l.k)} * smoothstep(0.0, 0.3, a) * (1.0 - wd));` : ''} }`).join('\n  ')}
   ${cfg.normalGL || ''}
   vec3 N = normalize(U - X * s.x - Z * s.y), G = normalize(U - X * sG.x - Z * sG.y); float gloss = 0.0; vec3 glow = vec3(0.0);
-  vec3 alb = ground(W, pH, s, stones, dot(N, U), px, gloss, glow);
+  vec3 alb = ground(W, pH, s, stones, dot(N, U), px, gloss, glow);${cfg.fromSpace ? `\n  { float hi = smoothstep(${f1(cfg.fromSpace[0])}, ${f1(cfg.fromSpace[1])}, uC.y); if (hi > 0.0) { vec3 g = globe(W) * ${f1(cfg.fromSpace[2])}; float l = max(dot(g, vec3(0.3, 0.6, 0.1)), 1e-4), k = dot(alb, vec3(0.3, 0.6, 0.1)); alb = mix(alb, g * mix(1.0, clamp(k / l, 0.6, 1.6), 0.35), hi); glow *= 1.0 - hi * 0.7; } }` : ''}
   ${near ? 'vis *= smap(vP + uC, N);' : ''}
   vec3 c = lit(alb, N, G, U, Vd, vis, sky, gloss) + glow;
 #ifdef LAMPS
