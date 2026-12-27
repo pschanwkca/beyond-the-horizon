@@ -36,7 +36,7 @@ export function createShip(w) {
     dirOf(fwd); const lim = clamp((10 - h) / (s.v * 1.5), -1, 0.5); if (fwd.y < lim) { a2.set(fwd.x, 0, fwd.z); if (a2.lengthSq() < 1e-4) a2.copy(Y).applyQuaternion(s.q).setY(0); a2.normalize().multiplyScalar(Math.sqrt(1 - lim * lim)).setY(lim); q1.setFromUnitVectors(fwd, a2); q2.identity().slerp(q1, 1 - Math.exp(-3.2 * dt)); s.q.premultiply(q2).normalize(); dirOf(fwd); }
     s.pos.addScaledVector(fwd, s.v * dt); const fl = T.height(s.pos.x, s.pos.z, 1) + 4.5; if (s.pos.y < fl) s.pos.y = damp(s.pos.y, fl + 1, 9, dt); st.vel.copy(fwd).multiplyScalar(s.v); s.thrust = damp(s.thrust, 0.3 + 0.7 * s.boost, 3, dt);
     // hands off, low and slow: put it down
-    s.wait -= dt; s.idle = h < 40 && s.wait <= 0 && !c.b && c.iy > -0.2 && s.v < 45 ? s.idle + dt : 0; if (s.idle > 0.9) settle(); else if (h < 160 && s.wait <= 0 && ctx.once('low')) ui.hint(ctx.touch ? '放手就會自己着陸　撳住「衝」就繼續飛' : '放手就會自己着陸　W 拉高，Shift 繼續飛', 5);
+    s.wait -= dt; s.idle = h < 90 && s.wait <= 0 && !c.b && c.iy > -0.2 && s.v < 45 ? s.idle + dt : 0; if (s.idle > 0.9) settle(); else if (h < 160 && s.wait <= 0 && ctx.once('low')) ui.hint(ctx.touch ? '放手就會自己着陸　撳住「衝」就繼續飛' : '放手就會自己着陸　W 拉高，Shift 繼續飛', 5);
   }
 
   // ---------------- down on its legs ----------------
@@ -45,7 +45,7 @@ export function createShip(w) {
     for (let i = 0; i < 25; i++) { const a = i * 2.4, r = i * 1.1, x = s.pos.x + a1.x * run + Math.cos(a) * r, z = s.pos.z + a1.z * run + Math.sin(a) * r, e = T.slope(x, z, 3); let c = Math.hypot(e.x, e.z) + r * 0.004; for (const o of ctx.solid) if (o.r && Math.hypot(x - o.x, z - o.z) < o.r + 9) c += 5; for (const o of S.keep || []) if (Math.hypot(x - o[0], z - o[1]) < o[2] + 8) c += 5; if (c < best) { best = c; bx = x; bz = z; } }
     // on three feet: level with what they stand on
     const cy = Math.cos(yaw), sy = Math.sin(yaw), P = FEET.map(([x, z]) => { const px = bx + x * cy + z * sy, pz = bz - x * sy + z * cy; return V(px, T.height(px, pz, 0.6), pz); }), n = V().crossVectors(P[1].clone().sub(P[0]), P[2].clone().sub(P[0])).normalize(); if (n.y < 0) n.negate();
-    const mid = P[0].clone().add(P[1]).add(P[2]).divideScalar(3), zf = V(sy, 0, cy); zf.addScaledVector(n, -zf.dot(n)).normalize(); const xf = V().crossVectors(n, zf); L.q = Q().setFromRotationMatrix(m4.makeBasis(xf, n, zf)); L.to = mid.addScaledVector(n, STAND).addScaledVector(zf, -0.67); L.from = s.pos.clone(); L.q0 = s.q.clone(); L.v0 = s.v; L.dir = fwd.clone(); L.T = clamp(L.from.distanceTo(L.to) / Math.max(5, s.v * 0.42), 3.4, 6.5);
+    const mid = P[0].clone().add(P[1]).add(P[2]).divideScalar(3), zf = V(sy, 0, cy); zf.addScaledVector(n, -zf.dot(n)).normalize(); const xf = V().crossVectors(n, zf); L.q = Q().setFromRotationMatrix(m4.makeBasis(xf, n, zf)); L.to = mid.addScaledVector(n, STAND).addScaledVector(zf, -0.67); L.from = s.pos.clone(); L.q0 = s.q.clone(); L.v0 = s.v; L.dir = fwd.clone(); L.T = clamp(L.from.distanceTo(L.to) / Math.max(5, s.v * 0.42), 3.4, 8);
     if (ctx.stones && ctx.stones.clear) ctx.stones.clear(L.to.x, L.to.z, 6.5); hold('settle');
   }
   function settling(dt) {

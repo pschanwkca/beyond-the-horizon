@@ -30,6 +30,8 @@ const SND = {
 };
 // how light the photograph from orbit is, against the ground painted from close up
 const FROM_SPACE = {};
+// how high the land lies past the edge of the measured square, so that no edge shows from the air
+const EDGE = { titan: 45 };
 const store = { get(k, d) { try { const v = localStorage.getItem('bth.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('bth.' + k, JSON.stringify(v)); } catch (e) {} } };
 let bound = false, dataP = null;
 const solData = () => dataP || (dataP = fetch(new URL('../../data/sol.json', import.meta.url)).then((r) => r.json()));
@@ -49,7 +51,7 @@ export async function litDay(id, day) {
 // on screen. seam: js/journey.js, which joins the two pictures
 export async function startWorld({ spot = null, seam = null, wake = false, renderer, id, onExit, onSpace, onNext, day = null, q = 1, at = 'fall' }) {
   const S = spot ? (spot.lat != null ? wildSite(spot.body, spot.lat, spot.lon) : { ...SITES[spot.site], elev: null, sunAt: null }) : SITES[id], box = $('wd'); if (!S) throw new Error('no such place: ' + id); if (spot) id = spot.site || spot.body;
-  const flown = seam && HAND[S.body] && !S.swim && !S.hidden; if (flown && spot) S.fromSpace = [HAND[S.body] * 90, HAND[S.body] * 850, FROM_SPACE[S.body] || 1];
+  const flown = seam && HAND[S.body] && !S.swim && !S.hidden; if (spot && EDGE[id] != null) S.base = EDGE[id]; if (flown && spot) S.fromSpace = [HAND[S.body] * 90, HAND[S.body] * 850, FROM_SPACE[S.body] || 1];
   $('wdFade').style.transition = 'none'; $('wdFade').style.opacity = spot ? 0 : 1; if (!spot) box.classList.remove('hidden'); box.classList.toggle('touch', input.touch); $('wdPause').classList.add('hidden'); $('wdName').textContent = `${S.name}　${S.place}`; $('wdEnv').textContent = ''; $('wdObj').textContent = ''; $('wdSay').classList.remove('on'); $('wdHint').classList.remove('on'); $('wdFly').classList.remove('on'); $('wdMk').innerHTML = ''; $('wdBeat').className = ''; $('wdCard').classList.remove('on'); box.classList.remove('cine');
   audio.start(window.__bthAC); loadFx(); const au = SND[id] || { mus: 'still', step: 'dust', lp: 650 }; music.warm(S.swim ? [au.mus] : ['fall_a', 'fall_b', au.mus || 'theme']);
   const tm0 = renderer.toneMapping, te0 = renderer.toneMappingExposure, sm0 = renderer.shadowMap.enabled, ac0 = renderer.autoClear, grab = () => { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = S.exposure || 1.25; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.autoClear = true; }; if (!spot) grab();
