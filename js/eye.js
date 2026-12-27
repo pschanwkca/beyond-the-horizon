@@ -4,7 +4,7 @@ import { clamp, smooth, damp, lerp } from './util.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), a4 = V();
 const get = () => { try { return JSON.parse(localStorage.getItem('bth.fp')) === true; } catch (e) { return false; } }, put = (v) => { try { localStorage.setItem('bth.fp', JSON.stringify(v)); } catch (e) { /* private mode */ } };
-const HEAD = ['hood', 'bubble', 'gold', 'head', 'hair', 'eyes', 'lash'];
+const HEAD = ['hood', 'bubble', 'gold', 'head', 'hair', 'eyes'];
 
 export function createEye() {
   let on = get(), k = 0; const a = V(), at = V(), q = new THREE.Quaternion(), q1 = new THREE.Quaternion(), m = new THREE.Matrix4(), up = V(0, 1, 0), hid = new Map(); let bob = 0;

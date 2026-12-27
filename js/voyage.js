@@ -6,7 +6,6 @@
 // is off: weightless for a minute while she turns.
 import { fitBridge } from './bridge.js';
 import { buildHelm } from './helm.js';
-import { createCall } from './call.js';
 import { createPost } from './post.js';
 import * as THREE from 'three';
 import { createPlayer } from './player.js';
@@ -243,13 +242,7 @@ export function createVoyage(renderer, ctx) {
   prop(new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 10), new THREE.MeshStandardMaterial({ color: 0xc8e04a, roughness: 0.8 })), -6.4, 0.035, 2.4, 0.035);
   prop(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.04), new THREE.MeshStandardMaterial({ color: 0x9ab0c0, roughness: 0.3, transparent: true, opacity: 0.75 })), -0.2, 1.06, -6.85, 0.08);
 
-  // Lyra's face: on the comms desk when he plays her message, and in a corner of the forward screen whenever she speaks on the way
-  let CALL = null, inset = null; const SCR = new THREE.Vector3();
-  function wireCall() {
-    if (CALL) return; CALL = createCall(renderer, ctex); cscr.material = CALL.mat; const im = CALL.mat.clone(); im.uniforms = { ...CALL.mat.uniforms, uUI: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) } }; im.uniforms.uUI.value.needsUpdate = true;
-    inset = new THREE.Group(); const f = new THREE.Mesh(new THREE.PlaneGeometry(0.912, 0.576), new THREE.MeshBasicMaterial({ color: 0x2a1c10, toneMapped: false })), pic = new THREE.Mesh(new THREE.PlaneGeometry(0.90, 0.5625), im); f.position.z = 0.006; pic.position.z = 0.009; inset.add(f, pic); inset.position.set(0.60, 0.27, 0); inset.visible = false; screens[1].m.add(inset); CALL.shoot(); V.CALL = CALL;
-  }
-
+  const SCR = new THREE.Vector3();
   // ---- the set: the bridge built and lit in Blender (js/helm.js) or, if it did not load, the plainer one drawn here ----
   let HELM = null, set = false;
   function dressSet() {
@@ -352,19 +345,16 @@ export function createVoyage(renderer, ctx) {
       g.fillStyle = '#fff'; g.beginPath(); g.arc(sx, sy, 8, 0, Math.PI * 2); g.fill();
       tx.needsUpdate = true;
     }
-    // comms panel: a waiting message, or her picture with its own small print over it
+    // comms panel: a waiting message, or her voice
     {
-      const g = ctx2, w = 640, h = 400, live = V.step === 'call'; g.clearRect(0, 0, w, h);
-      if (!live) { g.fillStyle = '#05080c'; g.fillRect(0, 0, w, h); } else { const q = g.createLinearGradient(0, 0, 0, 92); q.addColorStop(0, 'rgba(3,5,8,0.62)'); q.addColorStop(1, 'rgba(3,5,8,0)'); g.fillStyle = q; g.fillRect(0, 0, w, 92); }
+      const g = ctx2, w = 640, h = 400, live = V.step === 'call'; g.fillStyle = '#05080c'; g.fillRect(0, 0, w, h);
       g.fillStyle = 'rgba(255,194,122,0.92)'; g.font = `500 24px ${FONT}`; g.fillText('萊拉', 28, 44);
       g.fillStyle = 'rgba(232,238,245,0.62)'; g.font = `400 16px ${FONT}`; g.fillText(`火星中繼站　延遲 ${fmtLag(lag(V.tau))}`, 28, 70);
-      if (live) { g.fillStyle = 'rgba(255,90,70,0.95)'; if (Math.sin(G.t * 5) > -0.4) { g.beginPath(); g.arc(w - 100, 37, 5, 0, Math.PI * 2); g.fill(); } g.fillStyle = 'rgba(232,238,245,0.75)'; g.font = `400 16px ${NUMF}`; g.fillText(`0:${String(Math.floor(V.callT)).padStart(2, '0')}`, w - 84, 43); }
-      else {
-        g.strokeStyle = SHIP; g.lineWidth = 2; g.beginPath();
-        for (let x = 0; x <= 584; x += 4) { const a = Math.sin(x * 0.07 + G.t * 3) * Math.sin(x * 0.013 + G.t) * (V.step === 'board' ? 34 : 8); x ? g.lineTo(28 + x, 212 + a) : g.moveTo(28, 212 + a); }
-        g.stroke();
-        if (V.step === 'board') { g.fillStyle = '#e8eef5'; g.font = `400 22px ${FONT}`; g.fillText('新訊息　1', 28, 330); g.fillStyle = 'rgba(232,238,245,0.5)'; g.font = `400 16px ${FONT}`; g.fillText('錄影　5 分 51 秒前送出', 28, 358); }
-      }
+      if (live) { g.fillStyle = 'rgba(232,238,245,0.75)'; g.font = `400 16px ${NUMF}`; g.fillText(`0:${String(Math.floor(V.callT)).padStart(2, '0')}`, w - 84, 43); }
+      g.strokeStyle = SHIP; g.lineWidth = 2; g.beginPath(); const hers = live && $('say').classList.contains('on') && ui.sayT > 0.4; V.wv = (V.wv || 0) + ((V.step === 'board' ? 34 : hers ? 62 : 8) - (V.wv || 0)) * 0.25;
+      for (let x = 0; x <= 584; x += 3) { const e = Math.sin(x * Math.PI / 584), a = (Math.sin(x * 0.07 + G.t * 3) * Math.sin(x * 0.013 + G.t) * 0.55 + (hers ? Math.sin(x * 0.23 + G.t * 17) * Math.sin(x * 0.031 - G.t * 5.3) * 0.7 * e : 0)) * V.wv; x ? g.lineTo(28 + x, 212 + a) : g.moveTo(28, 212 + a); }
+      g.stroke();
+      if (V.step === 'board') { g.fillStyle = '#e8eef5'; g.font = `400 22px ${FONT}`; g.fillText('新訊息　1', 28, 330); g.fillStyle = 'rgba(232,238,245,0.5)'; g.font = `400 16px ${FONT}`; g.fillText('5 分 51 秒前送出', 28, 358); }
       ctex.needsUpdate = true;
     }
     // hologram: Sun, the orbits, Earth's remains, Mars, the Wanderer's line and 晨星號 between them
@@ -396,7 +386,7 @@ export function createVoyage(renderer, ctx) {
 
   // ---------------- start / checkpoints ----------------
   function start(stage = 'board') {
-    dressSet(); wireCall(); CALL.down = 0;
+    dressSet();
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; inn.traverse((o) => { if (o.isMesh && o.material && o.material.needsUpdate !== undefined && !o.userData.sh) { o.userData.sh = 1; o.material.needsUpdate = true; } });
     V.on = true; V.beats = {}; V.near = null; V.fv.set(0, 0, 0); V.rate = 1; V.flipT = 0;
     props.forEach((p) => { p.p.copy(p.home); p.v.set(0, 0, 0); p.w.set(0, 0, 0); p.rest = true; p.m.rotation.set(0, 0, 0); });
@@ -441,17 +431,11 @@ export function createVoyage(renderer, ctx) {
     ui.say('六分儀', '去火星要 40 幾個鐘。去駕駛座坐低，我幫你快轉時間。', 4.6);
     ui.obj('坐上駕駛座（快轉時間）'); V.idleT = -14;
   }
-  // she is on a screen whenever a line of hers is being spoken; the lips follow the line, the picture is as clean as the distance allows
+  // he stands at the desk and listens; when she has finished, on to the seat
   function callTick(dt) {
-    const b = $('say'), hers = b.classList.contains('on') && b.dataset.who === '萊拉', live = V.step === 'call', far = lag(V.tau) / lag(0), near = !live && hers && (V.step === 'skip1' || V.step === 'skip2' || V.step === 'orbit');
-    if (live) {
-      V.callT += dt; const st = hero.st, x = COMMS.x - 0.66, z = COMMS.z + 0.26, k = 1 - Math.exp(-4 * dt); st.pos.x += (x - st.pos.x) * k; st.pos.z += (z - st.pos.z) * k; st.yaw = dampAngle(st.yaw, Math.atan2(cscr.position.x - st.pos.x, cscr.position.z - st.pos.z), 5, dt);
-      if (V.callT > 1 && !hers && !ui.sayQ.some((q) => q.who === '萊拉')) endCall();
-    }
-    CALL.down = live ? smooth(4.6, 5.6, V.callT) * (1 - smooth(6.6, 7.6, V.callT)) : V.step === 'skip1' && V.tau < 2 * 3600 ? 0.8 : 0;
-    CALL.her.st.mood = live ? (V.callT < 5.4 ? { smile: 0.22, browIn: 0.45 } : V.callT < 9 ? { browIn: 0.8, frown: 0.25, squint: 0.1 } : { browIn: 0.6, smile: 0.35, cheek: 0.2 }) : V.step === 'skip1' && V.tau < 2 * 3600 ? { browIn: 0.95, frown: 0.4, wide: 0.2 } : V.step === 'skip2' || V.step === 'orbit' ? { smile: 0.4, cheek: 0.25, browIn: 0.3 } : { browIn: 0.4 }; hero.st.mood = live ? { browIn: 0.5, press: 0.25, squint: 0.1 } : V.step === 'flip' ? { browOut: 0.35, wide: 0.2 } : null;
-    CALL.update(dt, { on: live || near, say: hers && ui.sayT > 0.45 ? 1 : 0, bad: live ? 0.9 * (1 - smooth(0, 1.3, V.callT)) + 0.012 + 0.22 * Math.max(0, 1 - Math.abs(V.callT - 5.1) * 3) : V.step === 'orbit' ? 0 : 0.01 + 0.07 * far });
-    inset.visible = !live && CALL.showing;
+    if (V.step !== 'call') return; const b = $('say'), hers = b.classList.contains('on') && b.dataset.who === '萊拉';
+    V.callT += dt; const st = hero.st, x = COMMS.x - 0.66, z = COMMS.z + 0.26, k = 1 - Math.exp(-4 * dt); st.pos.x += (x - st.pos.x) * k; st.pos.z += (z - st.pos.z) * k; st.yaw = dampAngle(st.yaw, Math.atan2(cscr.position.x - st.pos.x, cscr.position.z - st.pos.z), 5, dt);
+    if (V.callT > 1 && !hers && !ui.sayQ.some((q) => q.who === '萊拉')) endCall();
   }
   function sit() {
     hero.st.mode = 'sit'; hero.st.frozen = true; V.seated = true;
@@ -644,7 +628,7 @@ export function createVoyage(renderer, ctx) {
     // sitting through forty hours: until the player turns the camera himself it is cut like a film. When Lyra speaks: what he sees, then what it does to him
     if (input.look.dx || input.look.dy) V.idleLook = 0; else V.idleLook = (V.idleLook || 0) + dt;
     if (V.seated && !own && (V.step === 'skip1' || V.step === 'skip2') && V.idleLook > 1.6) {
-      const hers = inset && inset.visible; V.shotT = (V.shotT || 0) + dt; if (hers && !V.wasHers) { V.shot = 'over'; V.shotT = 0; } else if (hers && V.shot === 'over' && V.shotT > 2.3) { V.shot = 'face'; V.shotT = 0; } else if (!hers && V.shotT > 7.5) { V.shot = V.shot === 'over' ? 'wide' : V.shot === 'wide' ? 'face' : 'over'; V.shotT = 0; } V.wasHers = hers; const u = V.shotT, sh = V.shot || (V.shot = 'over'); V.shotOn = true;
+      const hers = $('say').classList.contains('on') && $('say').dataset.who === '萊拉'; V.shotT = (V.shotT || 0) + dt; if (hers && !V.wasHers) { V.shot = 'over'; V.shotT = 0; } else if (hers && V.shot === 'over' && V.shotT > 2.3) { V.shot = 'face'; V.shotT = 0; } else if (!hers && V.shotT > 7.5) { V.shot = V.shot === 'over' ? 'wide' : V.shot === 'wide' ? 'face' : 'over'; V.shotT = 0; } V.wasHers = hers; const u = V.shotT, sh = V.shot || (V.shot = 'over'); V.shotOn = true;
       if (sh === 'over') { cam.position.set(SEAT.x + 0.80 - 0.015 * u, 1.60, SEAT.z + 1.22 - 0.04 * u); _lk.set(-0.72, 1.62, -7.3); cam.fov = 48; }
       else if (sh === 'face') { cam.position.set(SEAT.x + 0.52 - 0.012 * u, 1.33, SEAT.z - 1.02 + 0.02 * u); _lk.set(SEAT.x + 0.03, 1.235, SEAT.z - 0.06); cam.fov = 30; }
       else { cam.position.set(3.7 - 0.05 * u, 2.35, -1.6 - 0.04 * u); _lk.set(-0.9, 1.15, -5.9); cam.fov = 46; }

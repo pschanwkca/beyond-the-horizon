@@ -3,7 +3,6 @@
 // put on the RJ-7 Rocket Jack and fly out through a meteor storm before the Wanderer's tides tear the
 // planet apart → watch it happen → in open space, fly to the ark ship 晨星號 and dock → she turns for Mars.
 import { loadBodies } from './body.js';
-import { cue, hush as hushLips } from './speech.js';
 import { loadCars } from './ruin.js';
 import { loadParis } from './paris.js';
 import { loadRoom, room } from './rooms.js';
@@ -110,13 +109,13 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
     say(who, text, dur = 4.5, meta = '') { this.sayQ.push({ who, text, dur, meta }); },
     hint(t, dur = 6) { $('hint').textContent = t; $('hint').classList.add('on'); clearTimeout(this.hT); this.hT = setTimeout(() => $('hint').classList.remove('on'), dur * 1000); },
     prompt(t) { const p = $('prompt'); if (t) { p.innerHTML = t; p.classList.add('on'); } else p.classList.remove('on'); },
-    clear() { this.sayQ.length = 0; this.sayT = 0; voice.hush(); hushLips(); },
+    clear() { this.sayQ.length = 0; this.sayT = 0; voice.hush(); },
   };
   function sayTick(dt) {
     ui.sayT -= dt; { const v = ui.sayT > 0.5 && $('say').dataset.who === '維加' && $('say').classList.contains('on') ? 1 : 0; player.st.say = v; VOY.hero.st.say = v; }
     if (ui.sayT <= 0) {
       const n = ui.sayQ.shift(); const b = $('say');
-      if (n) { $('sayWho').textContent = n.who; $('sayDelay').textContent = n.meta; $('sayText').textContent = n.text; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); b.dataset.who = n.who; ui.sayT = n.dur; hushLips(); cue(n.who, n.text, n.dur); if (n.who === '萊拉') { fx.play('sq', { any: 2, vol: 0.09 }); music.duck(0.55); voice.hush(); } else if (n.who === '六分儀') { fx.play('q1', { vol: 0.045 }); setTimeout(() => voice.say(n.who, n.text), 240); } else { voice.hush(); audio.ui(); } }
+      if (n) { $('sayWho').textContent = n.who; $('sayDelay').textContent = n.meta; $('sayText').textContent = n.text; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); b.dataset.who = n.who; ui.sayT = n.dur; if (n.who === '萊拉') { fx.play('sq', { any: 2, vol: 0.09 }); music.duck(0.55); voice.hush(); } else if (n.who === '六分儀') { fx.play('q1', { vol: 0.045 }); setTimeout(() => voice.say(n.who, n.text), 240); } else { voice.hush(); audio.ui(); } }
       else { if (b.classList.contains('on')) music.duck(1); b.classList.remove('on'); }
     }
   }

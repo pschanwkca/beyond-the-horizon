@@ -215,8 +215,14 @@ export function createMars(renderer, ctx) {
   hero.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   const lyra = createPlayer(ms, { stubble: false, who: 'lyra' }); lyra.setSuit(true); lyra.heal(); lyra.root.scale.setScalar(0.94); hero.groundAt = lyra.groundAt = (x, z) => groundH(x, z);
   lyra.st.lookAround = 0.2;   // she keeps her eyes on him
-  // Lyra's suit: Mars colony issue. Terracotta torso and legs, cream arms and helmet: she reads as herself from across the plain
-  if (lyra.rig.real) lyra.rig.real.dye(0xc98a6a, 0xf2e6d2);
+  // Lyra's suit: Mars colony issue — terracotta and cream, a teal stripe
+  { const seen = new Set(); lyra.root.traverse((o) => { if (!o.isMesh || seen.has(o.material)) return; seen.add(o.material); const hx = o.material.color && o.material.color.getHex();
+      if (hx === 0xc4cad2) o.material.color.set(0xe2d6c2); else if (hx === 0x6d7076) o.material.color.set(0xa24e2c); else if (hx === 0xc6702e) o.material.color.set(0x2fa3a8); o.castShadow = true; });
+    // terracotta torso and legs, cream arms and helmet: she reads as herself from across the plain
+    if (lyra.rig.real) lyra.rig.real.dye(0xc98a6a, 0xf2e6d2);
+    const r = lyra.rig, cream = r.hips.children[0].material, terra = cream.clone(); terra.color.set(0xa8573a);
+    r.hips.children[0].material = r.hips.children[1].material = terra;
+    [r.legL, r.legR].forEach((l) => { l.th.children[0].material = l.sh.children[0].material = l.sh.children[3].material = terra; }); }
   const chip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.007, 0.030), new THREE.MeshStandardMaterial({ color: 0x15191d, metalness: 0.7, roughness: 0.25, emissive: 0x59d2f0, emissiveIntensity: 0.55 })); chip.visible = false; ms.add(chip);
   const chipGlow = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x5fc8e8, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, map: canvasTex(64, 64, (g, w) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, w, w); }, { srgb: false }) }));
   chipGlow.scale.setScalar(0.085); chip.add(chipGlow);
@@ -460,25 +466,23 @@ export function createMars(renderer, ctx) {
   // two people in helmets: chin up out of the collar, eyes on each other. Whoever speaks uses head and hands
   const ACT = [{ talk: 0, down: 0, away: 0, give: 0 }, { talk: 0, down: 0.8, away: 0, give: 0 }];
   const gS = new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.12, 0.05, -0.16)), gE = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.30, -0.35, 0));
-  const facing = (p, n) => (dt, t) => { const r = p.rig, k = ACT[n]; r.neck.rotation.x += -0.12 + 0.20 * k.down + (Math.sin(t * 4.7 + n) * 0.028 + Math.sin(t * 7.3) * 0.014) * k.talk + Math.sin(t * 0.8 + n * 2) * 0.018; r.neck.rotation.y += Math.sin(t * 1.9 + n) * 0.05 * k.talk + 0.55 * k.away; r.neck.rotation.z += Math.sin(t * 1.3 + n * 3) * 0.03 * k.talk; if (r.real && r.real.face) { r.real.face.w -= 0.34 * k.down; r.real.face.z += 0.30 * k.away; }
+  const facing = (p, n) => (dt, t) => { const r = p.rig, k = ACT[n]; r.neck.rotation.x += -0.40 + 0.20 * k.down + (Math.sin(t * 4.7 + n) * 0.028 + Math.sin(t * 7.3) * 0.014) * k.talk + Math.sin(t * 0.8 + n * 2) * 0.018; r.neck.rotation.y += Math.sin(t * 1.9 + n) * 0.05 * k.talk + 0.55 * k.away; r.neck.rotation.z += Math.sin(t * 1.3 + n * 3) * 0.03 * k.talk; if (r.real && r.real.face) { r.real.face.w -= 0.34 * k.down; r.real.face.z += 0.30 * k.away; }
     if (k.give > 0.002) { r.armR.sh.quaternion.slerp(gS, k.give); r.armR.el.quaternion.slerp(gE, k.give); } };
-  const idleHead = (dt, t) => { lyra.rig.neck.rotation.x += -0.10 + Math.sin(t * 0.8) * 0.02; };
+  const idleHead = (dt, t) => { lyra.rig.neck.rotation.x += -0.34 + Math.sin(t * 0.8) * 0.02; };
   const hA = new THREE.Vector3(), hB = new THREE.Vector3(), cP = new THREE.Vector3(), cL = new THREE.Vector3(), hnd = [new THREE.Vector3(), new THREE.Vector3()];
-  // what the two faces do, line by line: [him, her]
-  const FEEL = [[{ browIn: 0.35, smile: 0.2 }, { browIn: 0.8, smile: 0.35, cheek: 0.3 }], [{ smile: 0.35, cheek: 0.2, browIn: 0.2 }, { browIn: 0.55, smile: 0.4, cheek: 0.25 }], [{ browDown: 0.25, press: 0.3, browIn: 0.2 }, { browIn: 0.75, frown: 0.3, squint: 0.15 }], [{ browIn: 0.4, wide: 0.2 }, { browIn: 0.45, press: 0.2 }], [{ browIn: 0.45, frown: 0.35 }, { browIn: 0.4, browDown: 0.15, press: 0.1 }], [{ browOut: 0.3 }, { smile: 0.25, browIn: 0.2 }], [{ browOut: 0.35, smile: 0.25 }, { smile: 0.3, browIn: 0.3 }], [{ smile: 0.45, cheek: 0.3, browIn: 0.35 }, { smile: 0.55, cheek: 0.4, browIn: 0.4 }]], ALERT = { wide: 0.55, browDown: 0.35, browIn: 0.2 };
   function reunionTick(dt, t) {
     const T = M.t, S = [0, 0]; let line = -1; if (beat('r')) { hero.rig.pose = facing(hero, 0); lyra.rig.pose = facing(lyra, 1); hero.st.lookAround = lyra.st.lookAround = 0.05; }
     for (let i = 0; i < LINES.length; i++) { const [at, who, text, dur] = LINES[i]; if (T <= at) break; line = i; if (beat('r' + at)) ui.say(who, text, dur, who === '萊拉' ? '火星　延遲 0 秒' : ''); if (T < at + dur - 0.5) S[who === '萊拉' ? 1 : 0] = 1; }
-    { const f = T > T_TALK + 0.9 ? [ALERT, ALERT] : FEEL[Math.max(0, line)]; hero.st.mood = f[0]; lyra.st.mood = f[1]; } const ch = T - T_CHIP, l4 = T - LINES[4][0], look = ch > 0.4 && ch < 4.4 ? 1 : 0, end = T > T_TALK;
+    const ch = T - T_CHIP, l4 = T - LINES[4][0], look = ch > 0.4 && ch < 4.4 ? 1 : 0, end = T > T_TALK;
     const go = (o, k, v, r) => { o[k] = damp(o[k], v, r, dt); };
     go(ACT[0], 'talk', S[0], 5); go(ACT[1], 'talk', S[1], 5); go(ACT[0], 'down', look, 3.4); go(ACT[1], 'down', T < 0.9 ? 0.8 : look, T < 3 ? 2 : 3.4); go(ACT[1], 'away', l4 > 0.1 && l4 < 1.9 ? 1 : 0, 2.6); go(ACT[0], 'away', end && T > T_TALK + 1.6 ? 0.6 : 0, 2); go(ACT[1], 'away', end && T > T_TALK + 1.8 ? -0.6 : ACT[1].away, 2);
-    go(ACT[1], 'give', ch > 0.5 && ch < 3.5 ? 1 : 0, 3); go(ACT[0], 'give', ch > 1.6 && ch < 4.6 ? 1 : 0, 3.2); hero.st.say = S[0]; lyra.st.say = S[1]; hero.st.talk = ACT[0].talk * 0.55; lyra.st.talk = ACT[1].talk * (line === 7 ? 0.12 : line === 0 ? 0.25 : 0.6) * (1 - ACT[1].give);
+    go(ACT[1], 'give', ch > 0.5 && ch < 3.5 ? 1 : 0, 3); go(ACT[0], 'give', ch > 1.6 && ch < 4.6 ? 1 : 0, 3.2); hero.st.say = S[0]; lyra.st.say = S[1]; hero.st.talk = ACT[0].talk * 0.55; lyra.st.talk = ACT[1].talk * 0.75 * (1 - ACT[1].give);
     // the ground shivers: something under the plain, with the beacon's own signature
     if (T > T_TALK + 1.2 && beat('a0')) { M.alarm = 0.5; ctx.shake && ctx.shake(0.4); ui.say('六分儀', '地震儀有反應。震源喺地底，東北面大約五百米。', 4.2); }
     if (T > T_TALK + 5.6 && beat('a1')) { M.alarm = 0; ui.say('萊拉', '又係佢。熔岩管入面有嘢。每次震完，地底嘅熱就高少少。', 4.8, '火星　延遲 0 秒'); }
     if (T > T_TALK + 10.6 && beat('a2')) ui.say('六分儀', '震源嘅能量特徵同信標一樣。係築界者嘅嘢。', 4.2);
     if (T > T_TALK + 15 && beat('a3')) { ui.say('萊拉', '攞住，我把等離子切割器。外面唔止你一個：上個禮拜開始，隕石坑西北面有收割者。', 5.6, '火星　延遲 0 秒'); hero.setCutter(true, 0.7, 0); }
-    if (T > T_TALK + 21.2 && beat('a4')) { hero.setVisorUp(false); lyra.setVisorUp(false); hero.rig.pose = null; lyra.rig.pose = idleHead; hero.st.talk = lyra.st.talk = hero.st.say = lyra.st.say = 0; hero.st.mood = lyra.st.mood = null; hero.st.lookAround = 1; lyra.st.lookAround = 0.2; M.phase = 'explore'; $('game').classList.remove('cine'); EX.begin(false); return; }
+    if (T > T_TALK + 21.2 && beat('a4')) { hero.setVisorUp(false); lyra.setVisorUp(false); hero.rig.pose = null; lyra.rig.pose = idleHead; hero.st.talk = lyra.st.talk = hero.st.say = lyra.st.say = 0; hero.st.lookAround = 1; lyra.st.lookAround = 0.2; M.phase = 'explore'; $('game').classList.remove('cine'); EX.begin(false); return; }
     hero.animate(dt, t, 0); lyra.st.speed = 0;
     // the chip goes from her glove to his
     [lyra, hero].forEach((p, i) => { p.root.updateWorldMatrix(true, true); hnd[i].set(0.0, -0.405, 0.075).applyMatrix4(p.rig.armR.el.matrixWorld); });

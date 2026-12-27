@@ -18,9 +18,9 @@
 2. **唔係打怪獸。** 係去、係睇、係搞清楚發生咩事。遇到嘢，企定，俾佢睇清楚你。打係最後先發生，而且係玩家自己揀。
 3. **每次都真係由太空跌到地面。** 冇黑畫面、冇 loading 遮住。每個世界有自己嘅重力、步法、聲、光。
 4. **畫面標準係 The Last of Us 嗰種寫實。** 發光線條、霓虹、遊戲感嘅圓圈，一律唔要。光要有來源。
-5. **人要似人。** 動作用真人錄低嘅動作做底，腳要踩實地。
+5. **人要似人。** 動作用真人錄低嘅動作做底，腳要踩實地。**維加同萊拉嘅樣係 Jason 揀定咗嘅（`mdl/people.bin`、`tex/vega_*`、`tex/lyra_*`），唔好換人。** 試過用相片人物（Microsoft Rocketbox）代替，佢唔要，已經成個攞走。
 6. **故事同畫面都係原創。** 可以有《星際啟示錄》嘅精神，唔可以抄佢嘅場面、角色、對白、音樂。
-7. **每次更新，GitHub 同 Claude artifact 兩邊一齊更新。**
+7. **每次更新，GitHub 同 Claude artifact 兩邊一齊更新。** 推之前行 `python3 tools/stamp.py`，等玩家部機唔會新舊檔案撈埋。
 8. **電話一定係打橫玩。** 直揸電話，`index.html` 開頭嗰段 `STAGE` 會自己將成個畫面轉 90 度；新加嘅字、掣、觸控都要用返 `innerWidth／innerHeight` 同 CSS 嘅 vw／vh，唔好自己讀 `screen`。
 9. 同 Jason 講嘢用繁體中文（廣東話口語），短啲，講結果。
 
@@ -78,12 +78,8 @@
 | `js/world/home.js` | 尾聲：黎明嘅天、海、草、樹、間屋 |
 | `js/motion.js` + `mdl/motion.bin` | 真人動作、低重力步法、腳踩實地 |
 | `js/player.js` | 主角個模型、太空衣、動作狀態、再入等離子（`setShield`） |
-| `js/cast.js` + `mdl/vega.bin` `mdl/lyra.bin` + `tex/cast/` | 兩兄妹：相片嚟嘅皮膚、頭髮、衫，塊面有 31 個表情形狀。手指、頸、鎖骨、腳趾、眼自己跟住郁。原始檔係 Microsoft Rocketbox（MIT），`tools/cast_read.py` → `tools/cast.py` 整出嚟。想換人：改 `cast.py` 最尾幾行 |
-| `js/speech.js` + `js/lips.js` | 對嘴：每個中文字三個口形（開口、韻母、收音）。`cue('萊拉', 對白, 秒數)` 就郁。加咗新對白要行一次 `python3 tools/lips.py .` |
-| 表情 | `player.st.mood = { browIn: 0.6, smile: 0.3 }`，名喺 `cast.js` 嘅 `FEEL` |
-| `js/body.js` | 太空衣（NASA Z2），同埋幾時着衫幾時着太空衣 |
+| `js/body.js` + `mdl/people.bin` | 兩兄妹嘅身體同塊面。眨眼、講嘢郁口、眼神喺 `FACE_VS`；`st.say = 1` 就會講嘢 |
 | `js/helm.js` + `mdl/helm.bin` | 晨星號艦橋。太陽光同火星嘅光只會由圓頂、地窗、六個舷窗入嚟 |
-| `js/call.js` | 通訊台上面嘅萊拉：另一個細場景，佢本人對住自己部鏡頭講 |
 | `js/eye.js` | 第一人稱同頭盔玻璃 |
 | `js/music.js` + `snd/` | 配樂、55 種聲、六分儀把聲 |
 | `js/gargantua.js` | 黑洞：逐條光線追 |

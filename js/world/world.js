@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { createPost } from '../post.js';
 import { createPlayer } from '../player.js';
 import { loadBodies } from '../body.js';
-import { cue, hush as hushLips } from '../speech.js';
 import { makeEnv } from '../env.js';
 import { input, consume, endFrame, bindSurface, bindButtons, press, release } from '../input.js';
 import { audio } from '../audio.js';
@@ -177,7 +176,7 @@ export async function startWorld({ wake = false, renderer, id, onExit, onSpace, 
     for (const m of ctx.marks) { const vis = m.on && !st.cine; if (!vis) { m.el.classList.remove('on'); continue; } pj.set(m.x, m.y ?? T.height(m.x, m.z, 1) + (m.up || 2.2), m.z); const dd = pj.distanceTo(st.pos), hz = Math.hypot(m.x - camP.x, m.z - camP.z); pj.y -= hz * hz / (2 * S.R); pj.project(cam); let x = pj.x, y = pj.y; const bh = pj.z > 1; if (bh) { x = -x; y = -y; } const off = bh || Math.abs(x) > 0.92 || Math.abs(y) > 0.86; if (off) { const k = Math.max(Math.abs(x) / 0.92, Math.abs(y) / 0.82, 1e-3); x /= k; y /= k; if (bh && Math.abs(y) < 0.4) y = -0.6; } m.el.classList.toggle('on', dd > (m.hide ?? 5) && dd < (m.max || 1e9)); m.el.classList.toggle('off', off); m.el.style.transform = `translate(${(x + 1) / 2 * W}px, ${(1 - y) / 2 * H}px) translate(-50%, -100%)`; m.el.lastElementChild.textContent = fmt(dd); }
     let best = null, bd = 1e9; if (!st.card) for (const o of ctx.things) { if (!o.on || (st.frozen && !o.always)) continue; const e = Math.hypot(o.x - st.pos.x, (o.y ?? st.pos.y) - st.pos.y, o.z - st.pos.z); if (e < o.r && e < bd) { best = o; bd = e; } } ctx.near = best; const ac = $('wdAct'); ac.classList.toggle('on', !!best); if (best && ac.dataset.l !== best.label) { ac.dataset.l = best.label; ac.innerHTML = `<kbd>E</kbd>${best.label}`; }
   }
-  function sayTick(dt) { st.sayT -= dt; if (st.sayT <= 0) { const n = st.q.shift(), b = $('wdSay'); st.sayWho = n ? n[0] : ''; hushLips(); if (n) { cue(n[0], n[1], n[2]); $('wdWho').textContent = n[0]; $('wdTxt').textContent = n[1]; b.classList.add('on'); st.sayT = n[2]; ctx.voice && ctx.voice(n); } else { if (b.classList.contains('on')) ctx.quiet && ctx.quiet(); b.classList.remove('on'); st.sayT = 0; } } }
+  function sayTick(dt) { st.sayT -= dt; if (st.sayT <= 0) { const n = st.q.shift(), b = $('wdSay'); st.sayWho = n ? n[0] : ''; if (n) { $('wdWho').textContent = n[0]; $('wdTxt').textContent = n[1]; b.classList.add('on'); st.sayT = n[2]; ctx.voice && ctx.voice(n); } else { if (b.classList.contains('on')) ctx.quiet && ctx.quiet(); b.classList.remove('on'); st.sayT = 0; } } }
 
   // ---------------- what you hear ----------------
   const jet = fx.loop('jet', { lp: rho(0) > 0.05 ? 5000 : 420 }), bed = au.bed ? fx.loop(au.bed, { lp: au.lp || 9000 }) : null, fan = fx.loop('cabin', { lp: 1200 }); let brT = 0.6, brIn = true, crT = 9, musT = 0;

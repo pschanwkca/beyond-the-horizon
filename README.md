@@ -30,7 +30,6 @@ A physics-based, half sci-fi space exploration game that runs in the browser (Th
 **Also**
 
 - **First person** everywhere (key B, or the button under the clocks): inside the helmet, with breath, scratches and sunlight on the glass.
-- **Real faces.** Photographed skin, hair and cloth on both leads. They blink, look, breathe, feel, and every line of Cantonese is on their lips, syllable by syllable. On the ship, Lyra's message is her, on a screen, in front of her own wall on Mars.
 - **People move the way people move:** walk, jog, run, swim, talk and getting up are recorded human motion, with each foot placed on the real ground under it, up kerbs, stairs and heaps of rubble too. In low gravity the stride turns into a lope.
 - **To reuse in another game:** [`kit/`](kit/) and [`kit/character/`](https://pschanwkca.github.io/beyond-the-horizon/kit/character/), the people, their motion, skin, cloth, dirt and light, with notes on how each is done.
 - **An original score and sound set**, all grown from one knock on a door. No samples from anywhere.

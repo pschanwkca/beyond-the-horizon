@@ -605,8 +605,14 @@ body.flyby #scrim,body.flyby #clocks{display:none}
   if (touch) addEventListener('pointerup', () => { try { if (de.requestFullscreen && screen.orientation && screen.orientation.lock) de.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation.lock('landscape')).catch(() => {}); } catch (e) { /* it stays as it is */ } }, { once: true });
 })();
 </script>
-<script type="importmap">
-{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+<script>
+(function(){
+  var m = { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" };
+  // tools/stamp.py: all scripts of one release come together, never half from an old visit
+  var v = /*stamps*/{"js/air.js":"34716a4","js/audio.js":"90aa422","js/base.js":"68f40ab","js/body.js":"62e4860","js/breakup.js":"052c2c2","js/bridge.js":"4fd7aa0","js/cave.js":"eeebc46","js/city.js":"fc885db","js/classic.js":"094fbb5","js/combat.js":"835acbf","js/contact.js":"e523599","js/craft.js":"3b55cb7","js/creatures.js":"0dcb257","js/doomsky.js":"7d89dad","js/earth.js":"306b508","js/env.js":"4ddb60a","js/ephem.js":"cc69152","js/explore.js":"68c16b1","js/eye.js":"c99c10d","js/finale.js":"0ea6e2f","js/flesh.js":"3c66ac0","js/flight.js":"7d76ea0","js/flyby.js":"e764c7e","js/fx.js":"04d2610","js/game.js":"fb46dc7","js/gargantua.js":"c1431ba","js/ground.js":"b91cec7","js/helm.js":"ffaa5c8","js/input.js":"3c5fc8b","js/jezero.js":"4a9a644","js/lab.js":"fe0de81","js/lights.js":"49f60d4","js/look.js":"063e2b2","js/mars.js":"2e8c976","js/merge.js":"8c6ad3c","js/meteors.js":"9501cd5","js/motion.js":"020b4b7","js/music.js":"74dfc4d","js/nasa.js":"0b43267","js/paris.js":"534e513","js/player.js":"7c4a574","js/plss.js":"41e7cae","js/post.js":"4552093","js/rock.js":"092fce2","js/rooms.js":"9fdd92d","js/ruin.js":"ef6556b","js/ship.js":"32b4f58","js/site.js":"990071d","js/sol.js":"2e62d79","js/survey.js":"18a5104","js/tube.js":"59dbf58","js/util.js":"f46f4d3","js/voyage.js":"9eaa530","js/world/abyss.js":"32136bc","js/world/dust.js":"81b1a1e","js/world/holo.js":"e81b3bb","js/world/home.js":"c483ece","js/world/play.js":"51db8f2","js/world/props.js":"b9f7c85","js/world/sites.js":"60908ba","js/world/sky.js":"3c6afa4","js/world/stones.js":"2df1f52","js/world/terrain.js":"667ffe9","js/world/world.js":"79589e3"}/*end*/;
+  if (/(^|\.)github\.io$|^localhost$/.test(location.hostname)) for (var k in v) m['./' + k] = './' + k + '?v=' + v[k];
+  var s = document.createElement('script'); s.type = 'importmap'; s.textContent = JSON.stringify({ imports: m }); document.currentScript.after(s);
+})();
 </script>
 </head>
 <body class="v-title">

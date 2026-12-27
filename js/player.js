@@ -1,6 +1,5 @@
 // Beyond the Horizon · Vega: procedural model, movement (dazed → run, roll, jump), floors, Rocket Jack
 import { dress } from './body.js';
-import { backbone } from './cast.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, damp, dampAngle, GLSL_NOISE } from './util.js';
@@ -79,18 +78,17 @@ export function createPlayer(scene, opts = {}) {
   const root = new THREE.Group(); scene.add(root);
   const body = new THREE.Group(); root.add(body);
   const hips = new THREE.Group(); hips.position.y = 0.95; body.add(hips);
-  const spine = backbone(hips), top = spine.top;      // what hangs from the chest turns with it, not with the hips
   // torso: lathed hips → waist → chest → shoulders, flattened front to back
   const tp = [[0.0, 0.012], [0.165, 0.0], [0.172, 0.06], [0.152, 0.17], [0.165, 0.28], [0.198, 0.4], [0.205, 0.5], [0.175, 0.585], [0.09, 0.62], [0.0, 0.625]].map(([r, y]) => new THREE.Vector2(r, y));
   const torso = new THREE.Mesh(new THREE.LatheGeometry(tp, 24), coat); torso.scale.set(1.12, 1, 0.82); torso.position.y = 0.0; hips.add(torso);
-  const chest = new THREE.Mesh(new THREE.SphereGeometry(0.175, 20, 14), coat); chest.scale.set(1.12, 0.62, 0.78); chest.position.set(0, 0.5, 0.02); top.add(chest);
+  const chest = new THREE.Mesh(new THREE.SphereGeometry(0.175, 20, 14), coat); chest.scale.set(1.12, 0.62, 0.78); chest.position.set(0, 0.5, 0.02); hips.add(chest);
   // suit details: collar ring, chest unit with its little lights, belt
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.03, 10, 28), suitGrey); collar.rotation.x = Math.PI / 2; collar.position.y = 0.63; top.add(collar);
-  const dcm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.06), suitGrey); dcm.position.set(0, 0.42, 0.17); top.add(dcm);
-  const dcmL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.016, 0.012), new THREE.MeshBasicMaterial({ color: 0x8ec9ff })); dcmL.position.set(0, 0.44, 0.205); top.add(dcmL);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.03, 10, 28), suitGrey); collar.rotation.x = Math.PI / 2; collar.position.y = 0.63; hips.add(collar);
+  const dcm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.06), suitGrey); dcm.position.set(0, 0.42, 0.17); hips.add(dcm);
+  const dcmL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.016, 0.012), new THREE.MeshBasicMaterial({ color: 0x8ec9ff })); dcmL.position.set(0, 0.44, 0.205); hips.add(dcmL);
   const belt = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.022, 8, 28), suitGrey); belt.rotation.x = Math.PI / 2; belt.scale.set(1.1, 0.84, 1); belt.position.y = 0.08; hips.add(belt);
   const suitBits = [collar, dcm, dcmL, belt];
-  const neck = new THREE.Group(); neck.position.y = 0.66; top.add(neck);
+  const neck = new THREE.Group(); neck.position.y = 0.66; hips.add(neck);
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 12), skin); head.position.y = 0.13; head.scale.set(0.92, 1.05, 1); neck.add(head);
   // a face, so a bare head is a person and not a mannequin: brows, eyes, nose, mouth, ears, a day's stubble on the jaw
   { const F = (g, m, x, y, z) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); head.add(o); return o; };
@@ -122,10 +120,10 @@ export function createPlayer(scene, opts = {}) {
   visor.position.y = 0.13; neck.add(visor);
   // the clear pressure visor under the gold one: faint reflections, you see through it
   const clearM = new THREE.MeshStandardMaterial({ color: 0xcfe2ee, roughness: 0.02, metalness: 0.0, transparent: true, opacity: 0.16, envMapIntensity: 1.5, depthWrite: false });
-  const pack = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.24, 6, 16), suitWhite); pack.scale.set(1.25, 1, 0.6); pack.position.set(0, 0.42, -0.2); top.add(pack);
-  const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.012, 6, 24), suitOrange); stripe.rotation.x = Math.PI / 2; stripe.position.y = 0.42; top.add(stripe);
+  const pack = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.24, 6, 16), suitWhite); pack.scale.set(1.25, 1, 0.6); pack.position.set(0, 0.42, -0.2); hips.add(pack);
+  const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.012, 6, 24), suitOrange); stripe.rotation.x = Math.PI / 2; stripe.position.y = 0.42; hips.add(stripe);
   // Rocket Jack: core + two thrust pods with flames
-  const rj = new THREE.Group(); rj.position.set(0, 0.44, -0.24); top.add(rj); rj.visible = false;
+  const rj = new THREE.Group(); rj.position.set(0, 0.44, -0.24); hips.add(rj); rj.visible = false;
   const rjCore = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.3, 6, 14), rjBody); rjCore.scale.set(1.25, 1, 0.62); rj.add(rjCore);
   const rjPanel = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.3, 0.02), rjDark); rjPanel.position.set(0, 0.02, -0.1); rj.add(rjPanel);
   const flames = [];
@@ -172,7 +170,7 @@ export function createPlayer(scene, opts = {}) {
   const _q = new THREE.Quaternion(), _z = new THREE.Vector3(0, 0, 1), _o = new THREE.Vector3();
 
   const mkArm = (s) => {
-    const sh = new THREE.Group(); sh.position.set(0.25 * s, 0.56, 0); top.add(sh);
+    const sh = new THREE.Group(); sh.position.set(0.25 * s, 0.56, 0); hips.add(sh);
     const up = limb(0.06, 0.05, 0.3, coat); sh.add(up);
     const el = new THREE.Group(); el.position.y = -0.3; up.add(el);
     const fo = limb(0.05, 0.045, 0.28, coat); el.add(fo);
@@ -236,9 +234,9 @@ export function createPlayer(scene, opts = {}) {
 
   // the real body: hide the placeholder shapes, keep their joints. Arms hang a little off a bulky suit
   const headJ = new THREE.Group(); neck.add(headJ);
-  for (const [a, s] of [[armL, 1], [armR, -1]]) { a.off = new THREE.Group(); a.off.position.copy(a.sh.position); a.sh.position.set(0, 0, 0); top.add(a.off); a.off.add(a.sh); a.side = s; }
+  for (const [a, s] of [[armL, 1], [armR, -1]]) { a.off = new THREE.Group(); a.off.position.copy(a.sh.position); a.sh.position.set(0, 0, 0); hips.add(a.off); a.off.add(a.sh); a.side = s; }
   const old = []; body.traverse((o) => { if (o.isMesh) old.push(o); });
-  const real = dress({ body, hips, top, sp1: spine.sp1, sp2: spine.sp2, neck, headJ, armL, armR, legL, legR }, opts.who || 'vega');
+  const real = dress({ body, hips, headJ, armL, armR, legL, legR }, opts.who || 'vega');
   if (real) { const keep = new Set([...flames]); [rj, cutter].forEach((g) => g.traverse((o) => keep.add(o))); keep.delete(rjCore); keep.delete(rjPanel); old.forEach((o) => { if (!keep.has(o)) o.layers.disableAll(); }); }
 
   // the dark under his boots. It works out where they are at the moment the scene is drawn, after everything that may have moved them
@@ -255,7 +253,7 @@ export function createPlayer(scene, opts = {}) {
     heavy: 1,                                        // walking speed factor (2 g on the ship: slower, shorter steps)
     vel: new THREE.Vector3(),
   };
-  const hang = (on) => { if (real && real.joints) { real.joints(on); return; } for (const a of [armL, armR]) { a.off.rotation.z = a.side * (on ? 0.16 : 0.05); a.off.position.set(a.side * (on ? 0.235 : 0.205), on ? 0.53 : 0.52, on ? 0.02 : 0); } };
+  const hang = (on) => { for (const a of [armL, armR]) { a.off.rotation.z = a.side * (on ? 0.16 : 0.05); a.off.position.set(a.side * (on ? 0.235 : 0.205), on ? 0.53 : 0.52, on ? 0.02 : 0); } };
   const setSuit = (on) => {
     st.hasSuit = on;
     if (real) { real.set({ suit: on, helmet: on, up: false }); hang(on); rj.position.set(0, on ? 0.4 : 0.44, on ? -0.3 : -0.24); rj.scale.setScalar(1.12); }
@@ -465,10 +463,10 @@ export function createPlayer(scene, opts = {}) {
     if (shield.visible) { const k = shieldMat.uniforms.uK.value; thrustLight.color.setRGB(1, 0.46, 0.20); thrustLight.position.set(0, 0.5, 1.5); thrustLight.intensity = Math.max(st.thrust * 14, k * (34 + 10 * Math.sin(t * 41) * Math.sin(t * 27))); } else { thrustLight.color.setRGB(0.456, 0.604, 1); thrustLight.position.set(0, -1.75, -0.45); thrustLight.intensity = st.thrust * 26; }
     rjAccent.emissiveIntensity = 0.1 + st.thrust * 1.1;      // the nozzle rings only glow when it burns
     shieldMat.uniforms.uT.value = t; edgeMat.uniforms.uT.value = t;
+    if (real && real.face && real.parts.head.visible) alive(real.face, dt, t);
     // kerbs, stairs, slabs: each boot finds the height it is over
     if (real1 && W0 && !rig.pose && !me.groundAt && st.onGround && st.lying <= 0 && !(st.airK > 0.02)) { const c = Math.cos(st.yaw), n = Math.sin(st.yaw), y = st.pos.y; plant(rig, st, { dt, k: 1 - clamp((spd - 3.2) / 2, 0, 1) * 0.6, rise: (x, z) => { const h = W0.floorAt(st.pos.x + x * c + z * n, st.pos.z + z * c - x * n, y, 0.05) - y; return h > 0.36 || h < -0.3 ? 0 : h; }, tilt: (x, z, o) => o.set(0, 1, 0) }); }
     if (rig.pose) rig.pose(dt, t);                 // combat (or anything else) can take over the limbs after the base pose
-    if (real) { if (real.parts.head.visible) alive(real.face, dt, t); real.follow(dt, t, st, real.face); }
   }
   // k: 0..1 glow; dir: world direction of travel (the bow faces it)
   function setShield(k, dir) {
@@ -487,7 +485,7 @@ export function createPlayer(scene, opts = {}) {
     if (st.hp <= 0) st.dead = true;
     return true;
   }
-  const rig = { real, body, hips, top, spine, armL, armR, legL, legR, neck, cutter, edge, edgeMat, edgeLight, pose: null };
+  const rig = { real, body, hips, armL, armR, legL, legR, neck, cutter, edge, edgeMat, edgeLight, pose: null };
   function setCutter(on, k = 0, heat = 0) {
     cutter.visible = on; edgeMat.uniforms.uK.value = k; edgeMat.uniforms.uHeat.value = heat; edge.visible = k > 0.01;
     edgeLight.intensity = k * 1.4;          // enough to tint the suit beside it, never to blow it out
