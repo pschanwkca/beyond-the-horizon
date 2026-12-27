@@ -3,9 +3,10 @@
 // put on the RJ-7 Rocket Jack and fly out through a meteor storm before the Wanderer's tides tear the
 // planet apart → watch it happen → in open space, fly to the ark ship 晨星號 and dock → she turns for Mars.
 import { loadBodies } from './body.js';
+import { cue, hush as hushLips } from './speech.js';
 import { loadCars } from './ruin.js';
 import { loadParis } from './paris.js';
-import { loadRoom } from './rooms.js';
+import { loadRoom, room } from './rooms.js';
 import { poolLights } from './lights.js';
 import { createPost } from './post.js';
 import * as THREE from 'three';
@@ -109,13 +110,13 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
     say(who, text, dur = 4.5, meta = '') { this.sayQ.push({ who, text, dur, meta }); },
     hint(t, dur = 6) { $('hint').textContent = t; $('hint').classList.add('on'); clearTimeout(this.hT); this.hT = setTimeout(() => $('hint').classList.remove('on'), dur * 1000); },
     prompt(t) { const p = $('prompt'); if (t) { p.innerHTML = t; p.classList.add('on'); } else p.classList.remove('on'); },
-    clear() { this.sayQ.length = 0; this.sayT = 0; voice.hush(); },
+    clear() { this.sayQ.length = 0; this.sayT = 0; voice.hush(); hushLips(); },
   };
   function sayTick(dt) {
     ui.sayT -= dt; { const v = ui.sayT > 0.5 && $('say').dataset.who === '維加' && $('say').classList.contains('on') ? 1 : 0; player.st.say = v; VOY.hero.st.say = v; }
     if (ui.sayT <= 0) {
       const n = ui.sayQ.shift(); const b = $('say');
-      if (n) { $('sayWho').textContent = n.who; $('sayDelay').textContent = n.meta; $('sayText').textContent = n.text; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); b.dataset.who = n.who; ui.sayT = n.dur; if (n.who === '萊拉') { fx.play('sq', { any: 2, vol: 0.09 }); music.duck(0.55); voice.hush(); } else if (n.who === '六分儀') { fx.play('q1', { vol: 0.045 }); setTimeout(() => voice.say(n.who, n.text), 240); } else { voice.hush(); audio.ui(); } }
+      if (n) { $('sayWho').textContent = n.who; $('sayDelay').textContent = n.meta; $('sayText').textContent = n.text; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); b.dataset.who = n.who; ui.sayT = n.dur; hushLips(); cue(n.who, n.text, n.dur); if (n.who === '萊拉') { fx.play('sq', { any: 2, vol: 0.09 }); music.duck(0.55); voice.hush(); } else if (n.who === '六分儀') { fx.play('q1', { vol: 0.045 }); setTimeout(() => voice.say(n.who, n.text), 240); } else { voice.hush(); audio.ui(); } }
       else { if (b.classList.contains('on')) music.duck(1); b.classList.remove('on'); }
     }
   }
@@ -125,7 +126,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
   const T = input.touch;
 
   // the voyage to Mars aboard 晨星號 (its own scenes, its own hero)
-  const VOY = createVoyage(renderer, { ui, audio, G, saveCP: (cp) => saveCP(cp), onExit: () => marsExit() });
+  const VOY = createVoyage(renderer, { ui, audio, G, saveCP: (cp) => saveCP(cp), onExit: () => marsExit(), eye: () => EYE });
 
   // markers over incoming rocks (a few at once)
   const marks = [$('rockWarn')];
@@ -296,7 +297,10 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
   }
 
   // ---------------- 晨星號 on her way to Mars ----------------
+  // the bridge is asked for while Earth is still in the window; whoever comes straight aboard waits for it here
+  const readyHelm = () => loadRoom('helm').catch((e) => console.warn('helm', e)); let helmAsked = false;
   function enterVoyage(fromSave, stage) {
+    if (!room('helm') && !helmAsked) { helmAsked = true; G.mode = 'wait'; ui.hint('同晨星號對接緊……', 40); Promise.race([readyHelm(), new Promise((r) => setTimeout(r, 25000))]).then(() => { if (running && G.mode === 'wait') { ui.hint('', 0.01); enterVoyage(fromSave, stage); } }); return; }
     G.mode = 'voyage'; ui.clear(); ui.obj(''); ui.prompt('');
     ship.root.visible = false; $('wp').classList.add('hidden'); marks.forEach((m) => (m.style.opacity = 0));
     flightHud(false); hudSuit(true); document.body.classList.add('voyage'); $('game').classList.add('postEarth');
@@ -522,7 +526,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
     ui.obj(''); $('cd').classList.add('ff');
   }
   function beginFinale() {
-    G.mode = 'finale'; ui.clear(); store.set('cp2', { cp: 'space', timeLeft: 0 }); $('timeLabel').textContent = '時間加快 ×60';
+    readyHelm(); G.mode = 'finale'; ui.clear(); store.set('cp2', { cp: 'space', timeLeft: 0 }); $('timeLabel').textContent = '時間加快 ×60';
     FIN.begin(fl.h / 1000);
     flightHud(false); $('ghud').classList.add('hidden'); $('obj').classList.remove('on'); $('hint').classList.remove('on'); $('cd').classList.remove('ff');
     $('game').classList.add('cine'); marks.forEach((m) => (m.style.opacity = 0)); $('dust').style.opacity = 0; $('white').style.opacity = 0;

@@ -4,7 +4,7 @@ A physics-based, half sci-fi space exploration game that runs in the browser (Th
 
 **Play:** https://pschanwkca.github.io/beyond-the-horizon/
 
-## What's in it (v0.23)
+## What's in it (v0.24)
 
 **The story**
 
@@ -30,6 +30,7 @@ A physics-based, half sci-fi space exploration game that runs in the browser (Th
 **Also**
 
 - **First person** everywhere (key B, or the button under the clocks): inside the helmet, with breath, scratches and sunlight on the glass.
+- **Real faces.** Photographed skin, hair and cloth on both leads. They blink, look, breathe, feel, and every line of Cantonese is on their lips, syllable by syllable. On the ship, Lyra's message is her, on a screen, in front of her own wall on Mars.
 - **People move the way people move:** walk, jog, run, swim, talk and getting up are recorded human motion, with each foot placed on the real ground under it, up kerbs, stairs and heaps of rubble too. In low gravity the stride turns into a lope.
 - **To reuse in another game:** [`kit/`](kit/) and [`kit/character/`](https://pschanwkca.github.io/beyond-the-horizon/kit/character/), the people, their motion, skin, cloth, dirt and light, with notes on how each is done.
 - **An original score and sound set**, all grown from one knock on a door. No samples from anywhere.
@@ -56,7 +57,7 @@ Three.js r160 loads from jsDelivr through the import map in `index.html`.
 | `index.html` | Page, HUD, styles, import map |
 | `js/game.js` | Game flow, prologue, checkpoints, HUD |
 | `js/city.js`, `js/classic.js` | Earth street |
-| `js/rooms.js`, `js/lab.js`, `js/site.js` | Places built and lit offline: the shop, building 07, the launch site and the cape behind it (`js/nasa.js` is the plain fallback) |
+| `js/rooms.js`, `js/lab.js`, `js/site.js` | Places built and lit offline: the shop, building 07, the launch site and the cape behind it (`js/nasa.js` is the plain fallback); `js/helm.js` is the ship's bridge |
 | `js/lights.js` | Many lamps, few real lights: the ones that matter most follow you |
 | `tools/rooms/` | The places themselves, in Python: geometry, materials, signs, and the Blender Cycles bake |
 | `js/flight.js`, `js/meteors.js`, `js/finale.js` | Ascent, meteors, Earth's destruction |

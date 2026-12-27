@@ -43,11 +43,13 @@ export function gait(P, st, spd, dt, t, talk = 0) {
   if (idle > 0) { add(P, 'idle', t / C.idle.d, idle * (1 - talk)); if (talk > 0) add(P, 'talk', t / C.talk.d, idle * talk); }
   return finish(P);
 }
-const q0 = new THREE.Quaternion(), qI = new THREE.Quaternion();
+const q0 = new THREE.Quaternion(), qI = new THREE.Quaternion(), qC = new THREE.Quaternion(), vC = new THREE.Vector3(), X1 = new THREE.Vector3(1, 0, 0);
+// the people recorded watched the floor of the studio. Somebody upright looks where he is going: most of that is lifted out of the neck again
+function chin(q, hips) { const lean = Math.abs(Math.asin(Math.max(-1, Math.min(1, vC.set(0, 0, 1).applyQuaternion(hips).y)))), up = 1 - sm(0.35, 0.8, lean); if (up <= 0) return; const p = Math.asin(Math.max(-1, Math.min(1, vC.set(0, 0, 1).applyQuaternion(q).applyQuaternion(hips).y))); if (p < -0.04) q.premultiply(qC.setFromAxisAngle(X1, Math.max(-0.45, (p + 0.04) * 0.8) * up)); }
 // put a pose on the rig. k: how much of it (the rest stays as it was)
 export function apply(rig, P, k = 1, parts = 0xfff, neckK = 0.6) {
   const o = [rig.hips, rig.neck, rig.armL.sh, rig.armL.el, rig.armR.sh, rig.armR.el, rig.legL.hp, rig.legL.kn, rig.legL.an, rig.legR.hp, rig.legR.kn, rig.legR.an];
-  for (let j = 0; j < N; j++) { if (!(parts & (1 << j))) continue; q0.set(P.q[j * 4], P.q[j * 4 + 1], P.q[j * 4 + 2], P.q[j * 4 + 3]); if (j === 1) q0.slerp(qI.identity(), 1 - neckK); if (k >= 1) o[j].quaternion.copy(q0); else o[j].quaternion.slerp(q0, k); }
+  for (let j = 0; j < N; j++) { if (!(parts & (1 << j))) continue; q0.set(P.q[j * 4], P.q[j * 4 + 1], P.q[j * 4 + 2], P.q[j * 4 + 3]); if (j === 1) { q0.slerp(qI.identity(), 1 - neckK); chin(q0, rig.hips.quaternion); } if (k >= 1) o[j].quaternion.copy(q0); else o[j].quaternion.slerp(q0, k); }
 }
 
 // a curve through keys at the given times

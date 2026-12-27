@@ -9,7 +9,7 @@
 | 玩 | https://pschanwkca.github.io/beyond-the-horizon/ |
 | 程式碼 | https://github.com/pschanwkca/beyond-the-horizon （`main`，推上去就自動出街） |
 | 平台 | 瀏覽器。手機打橫、電腦都得。Three.js r160，純 ES modules，冇 build 步驟 |
-| 版本 | v0.23（2026 年 12 月 26 日） |
+| 版本 | v0.24（2026 年 12 月 26 日） |
 | 之後 | 網頁版做到滿意先轉 Unreal Engine。Steam 暫時唔理 |
 
 ## 做呢隻 game 嘅規矩
@@ -78,7 +78,12 @@
 | `js/world/home.js` | 尾聲：黎明嘅天、海、草、樹、間屋 |
 | `js/motion.js` + `mdl/motion.bin` | 真人動作、低重力步法、腳踩實地 |
 | `js/player.js` | 主角個模型、太空衣、動作狀態、再入等離子（`setShield`） |
-| `js/body.js` + `mdl/people.bin` | 兩兄妹嘅身體同塊面。眨眼、講嘢郁口、眼神喺 `FACE_VS`；`st.say = 1` 就會講嘢 |
+| `js/cast.js` + `mdl/vega.bin` `mdl/lyra.bin` + `tex/cast/` | 兩兄妹：相片嚟嘅皮膚、頭髮、衫，塊面有 31 個表情形狀。手指、頸、鎖骨、腳趾、眼自己跟住郁。原始檔係 Microsoft Rocketbox（MIT），`tools/cast_read.py` → `tools/cast.py` 整出嚟。想換人：改 `cast.py` 最尾幾行 |
+| `js/speech.js` + `js/lips.js` | 對嘴：每個中文字三個口形（開口、韻母、收音）。`cue('萊拉', 對白, 秒數)` 就郁。加咗新對白要行一次 `python3 tools/lips.py .` |
+| 表情 | `player.st.mood = { browIn: 0.6, smile: 0.3 }`，名喺 `cast.js` 嘅 `FEEL` |
+| `js/body.js` | 太空衣（NASA Z2），同埋幾時着衫幾時着太空衣 |
+| `js/helm.js` + `mdl/helm.bin` | 晨星號艦橋。太陽光同火星嘅光只會由圓頂、地窗、六個舷窗入嚟 |
+| `js/call.js` | 通訊台上面嘅萊拉：另一個細場景，佢本人對住自己部鏡頭講 |
 | `js/eye.js` | 第一人稱同頭盔玻璃 |
 | `js/music.js` + `snd/` | 配樂、55 種聲、六分儀把聲 |
 | `js/gargantua.js` | 黑洞：逐條光線追 |

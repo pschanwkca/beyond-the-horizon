@@ -85,6 +85,74 @@ def lab():
     z = Image.new('RGB', (512, 224), (176, 150, 104)); a = np.asarray(z).astype(int) + (np.random.default_rng(2).normal(0, 7, (224, 1, 1)) + np.random.default_rng(3).normal(0, 3, (224, 512, 1))).astype(int); z = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)); d = ImageDraw.Draw(z); T(d, (256, 82), 'NASA　易碎', 58, (40, 34, 28), 'Black', 'mm', 3); T(d, (256, 158), 'LC-39　3385', 34, (40, 34, 28), 'Medium', 'mm', 4); S.paste(z, (0, 1824))
     t = lambda f: Image.open(os.environ.get('TI', '/home/claude/b/ti/') + f).convert('RGB'); S.paste(t('Orbital_Replacement_Unit__spstob_slic_1a.webp').resize((224, 224)), (512, 1824)); S.paste(t('Orbital_Replacement_Unit__naming.webp').resize((112, 224)), (736, 1824)); S.paste(t('Orbital_Replacement_Unit__spstob_eal_1.webp').resize((112, 112)), (848, 1824)); S.paste(t('Orbital_Replacement_Unit__spstob_slic_2.webp').resize((112, 112)), (848, 1936)); S.paste(t('Crew_Lock_Bag__crwlckbg1_1.webp').resize((448, 224)), (960, 1824)); S.paste(t('Pistol_Grip_Tool__pgt1_1.webp').resize((224, 224)), (1408, 1824))
     return S
+def helm():                                                            # everything printed or lit aboard the Morning Star
+    S = Image.new('RGB', (2048, 2048), (26, 28, 31)); W = (236, 236, 230); K = (30, 33, 37); r = np.random.default_rng(1977)
+    def note(w, h, c, f, rot=0, wob=1.6): q = Image.new('RGB', (w, h), c); f(ImageDraw.Draw(q), w, h); return wobble(q, wob, 18) if wob else q
+    # labels, thirty-two of them
+    nm = ['O2 主閥', 'EVA 工具', '急救', 'CO2 濾芯', '電池 28 V', '通訊 B', '水　40 L', '食物　第 3 週', '消防', '備用纜', '氣閘 B', '數據匯流排', '離心泵', '濕度', '服務口', '勿踏', 'N2 補氣', '熱交換', '隔音棉', '個人　維加', '個人　萊拉', '種子', '樣本　冷', '線路 7', '風機 2', '備件 C', '藥物', '工具　公制', '黏帶', '相機', '濾網', '空']
+    for i in range(32):
+        x, y = i % 8 * 128, i // 8 * 128; bg, fg = [((222, 220, 212), K), ((222, 220, 212), K), ((206, 158, 44), K), ((40, 44, 49), W), ((222, 220, 212), (150, 40, 28)), ((222, 220, 212), (34, 66, 108))][(i * 5 + i // 7) % 6]; d = ImageDraw.Draw(S); d.rectangle((x + 2, y + 2, x + 125, y + 125), fill=bg); d.rectangle((x + 10, y + 12, x + 117, y + 16), fill=fg); T(d, (x + 64, y + 50), nm[i], 22 if len(nm[i]) < 6 else 17, fg, 'Bold', 'mm'); T(d, (x + 64, y + 76), f'MS-{100 + i * 7}-{"ABCDEF"[i % 6]}', 13, fg, 'Medium', 'mm')
+        for k in range(18): d.rectangle((x + 18 + k * 5, y + 90, x + 18 + k * 5 + 1 + (k * 7 + i) % 3, y + 112), fill=fg)
+    # checklists on clipboards
+    for i, (t, L) in enumerate((('點火前', ('燃料閥　開', '兩邊泵　預冷', '陀螺　對準', '貨艙　綁好', '安全帶　扣好', '唔好望後面')), ('中段掉頭', ('引擎　熄', '散嘅嘢　執好', '姿態　180°', '對星　三粒', '引擎　著')), ('入軌', ('高度　400 km', '速度　3.4 km/s', '天線　向火星', '叫萊拉', '佢唔應就再叫')), ('維生　每日', ('CO2　低過 0.4%', '濾網　睇一睇', '水　12 L', '植物　淋水', '瞓夠七粒鐘')))):
+        q = Image.new('RGB', (256, 384), (228, 226, 216)); d = ImageDraw.Draw(q); d.rectangle((0, 0, 256, 44), fill=(44, 60, 78)); T(d, (14, 22), t, 24, W, 'Bold', 'lm'); T(d, (244, 24), f'{i + 3}-{r.integers(10, 40)}', 14, (170, 184, 198), 'Medium', 'rm')
+        for k, l in enumerate(L):
+            y = 66 + k * 44; d.rectangle((14, y, 32, y + 18), outline=K, width=2); T(d, (44, y - 3), l, 20, K); d.line((14, y + 32, 242, y + 32), fill=(196, 194, 184))
+            if i in (0, 3) and k != 3: d.line([(16, y + 8), (23, y + 16), (38, y - 6)], fill=(170, 40, 30), width=3)
+        S.paste(q, (1024 + i * 256, 0))
+    d = ImageDraw.Draw(S); d.rectangle((1024, 384, 1535, 511), fill=(150, 153, 156)); d.rectangle((1032, 392, 1527, 503), outline=(60, 63, 67), width=3); T(d, (1280, 430), '晨星號', 54, K, 'Bold', 'mm', 14); T(d, (1280, 480), 'MORNING STAR　船身 07', 20, K, 'Medium', 'mm', 4)
+    for k in range(-2, 20): d.polygon([(1536 + k * 32, 447), (1552 + k * 32, 447), (1584 + k * 32, 384), (1568 + k * 32, 384)], fill=(214, 164, 40))
+    d.rectangle((1536, 448, 2047, 511), fill=(168, 38, 28)); T(d, (1792, 480), '緊急　拉低先推開', 30, W, 'Bold', 'mm', 4)
+    # a child's drawing: a house by the sea, two people, somebody knocking
+    def kid(d, w, h):
+        [d.line([(int(x), int(188 + 6 * np.sin(x * .08 + q)) + q * 9) for x in range(200, w, 6)], fill=(40, 96, 170), width=4) for q in range(8)]; d.line((0, 206, 210, 190), fill=(70, 130, 60), width=9); [d.line((x, 214 + x % 23, x + 12, 206 + x % 17), fill=(80, 142, 62), width=4) for x in range(0, 200, 7)]
+        d.polygon([(40, 116), (96, 70), (150, 112)], outline=(180, 46, 36), width=6); d.rectangle((50, 114, 142, 196), outline=(70, 50, 40), width=5); d.rectangle((84, 146, 108, 196), fill=(178, 60, 40)); d.rectangle((116, 128, 134, 146), fill=(250, 206, 70)); d.ellipse((284, 20, 344, 80), fill=(250, 190, 50)); [d.line((314 + 40 * np.cos(a), 50 + 40 * np.sin(a), 314 + 56 * np.cos(a), 50 + 56 * np.sin(a)), fill=(250, 170, 40), width=4) for a in np.linspace(0, 6.28, 11)]
+        for x, c, t in ((172, (40, 80, 170), 30), (212, (200, 70, 120), 22)): d.ellipse((x - 9, 206 - t - 26, x + 9, 206 - t - 8), outline=(40, 40, 44), width=3); d.line((x, 206 - t - 8, x, 214), fill=c, width=5); d.line((x - 14, 206 - t + 4, x + 14, 206 - t), fill=c, width=4); d.line((x, 214, x - 8, 236), fill=c, width=4); d.line((x, 214, x + 8, 236), fill=c, width=4)
+        T(d, (236, 244), '哥同我　屋企', 24, (60, 60, 66)); T(d, (18, 12), '咚　咚', 28, (180, 46, 36))
+    S.paste(note(384, 288, (238, 234, 220), kid, wob=2.4), (0, 512))
+    # the flight plan as a wall print
+    q = Image.new('RGB', (512, 384), (20, 42, 70)); d = ImageDraw.Draw(q); L = (150, 190, 226)
+    for x in range(0, 512, 32): d.line((x, 0, x, 384), fill=(30, 56, 88))
+    for y in range(0, 384, 32): d.line((0, y, 512, y), fill=(30, 56, 88))
+    d.ellipse((206, 142, 306, 242), outline=(110, 150, 190), width=1); d.ellipse((96, 32, 416, 352), outline=L, width=2); d.ellipse((26, -38, 486, 422), outline=(220, 140, 100), width=2); d.ellipse((248, 184, 264, 200), fill=(255, 210, 120)); d.line([(150, 306), (230, 250), (330, 170), (448, 66)], fill=(255, 194, 122), width=4); d.ellipse((280, 200, 292, 212), fill=(236, 236, 230)); T(d, (300, 206), '掉頭', 18, W); T(d, (112, 318), '地球', 18, W); T(d, (418, 40), '火星', 18, W); T(d, (16, 14), '航線　地球 → 火星', 22, W, 'Medium'); T(d, (16, 350), '一半路加速，一半路減速', 17, L); S.paste(q, (384, 512))
+    e = Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../tex/sol/earth.jpg')).convert('RGB'); w, h = e.size; e = grade(e.crop((int(w * .78), int(h * .22), int(w * .95), int(h * .22 + w * .17 * 2 / 3))).resize((384, 256), Image.LANCZOS), 1.1, 1.1, 1.1); d = ImageDraw.Draw(e); d.rectangle((0, 0, 383, 255), outline=(236, 234, 226), width=10); S.paste(e, (896, 512))
+    q = Image.new('RGB', (384, 256), (232, 230, 220)); d = ImageDraw.Draw(q); T(d, (18, 12), '船員', 26, K, 'Bold'); [(T(d, (18, 58 + i * 46), a, 22, K, 'Medium'), T(d, (150, 60 + i * 46), b, 18, (96, 98, 102)), d.line((18, 92 + i * 46, 366, 92 + i * 46), fill=(190, 188, 178))) for i, (a, b) in enumerate((('維加', '駕駛'), ('萊拉', '先行，喺火星'), ('六分儀', '船本身'), ('空', '仲有兩張床')))]; S.paste(q, (1280, 512))
+    for i, (c, t) in enumerate((((176, 74, 40), '麻婆豆腐'), ((70, 104, 66), '菜心'), ((198, 170, 112), '白飯'), ((90, 60, 44), '咖啡'))): q = Image.new('RGB', (96, 128), (198, 200, 200)); d = ImageDraw.Draw(q); d.rectangle((6, 14, 90, 96), fill=c); T(d, (48, 54), t, 19, W, 'Bold', 'mm'); T(d, (48, 110), '加 80 ml 滾水', 11, K, 'Regular', 'mm'); S.paste(q, (1664 + i * 96, 512))
+    q = Image.new('RGB', (256, 256), (26, 34, 48)); d = ImageDraw.Draw(q); d.ellipse((8, 8, 248, 248), fill=(20, 36, 62), outline=(206, 158, 44), width=7); d.pieslice((28, 96, 228, 296), 180, 360, fill=(166, 84, 52)); d.polygon([(128, 44), (138, 92), (186, 102), (138, 112), (128, 160), (118, 112), (70, 102), (118, 92)], fill=(240, 236, 220)); T(d, (128, 206), '晨星', 34, W, 'Bold', 'mm', 8); S.paste(q, (0, 800))
+    notes = [((236, 214, 110), '濾網\n禮拜三換'), ((236, 214, 110), '唔好掂\n呢個掣'), ((150, 196, 220), '水壺\n喺右邊'), ((240, 176, 150), '生日\n叫佢')]
+    for i, (c, t) in enumerate(notes): S.paste(note(128, 128, c, lambda d, w, h, t=t: [T(d, (16, 26 + k * 38), l, 25, (50, 48, 60)) for k, l in enumerate(t.split('\n'))], wob=2.2), (256 + i * 128, 800))
+    q = Image.new('RGB', (512, 128), (228, 226, 216)); d = ImageDraw.Draw(q); [d.line((0, 30 + i * 24, 512, 30 + i * 24), fill=(186, 200, 214)) for i in range(5)]; T(d, (16, 4), '試航　第 11 日。今晚又聽到嗰三下。', 25, (36, 40, 90)); T(d, (16, 52), '六分儀話係喉管熱脹冷縮。', 25, (36, 40, 90)); T(d, (16, 98), '喉管唔識停低等人應。', 25, (36, 40, 90)); S.paste(wobble(q, 1.8, 20), (256, 928))
+    # lit: two status pages, four small displays, one long strip
+    def page(size, t, rows, c, seed):
+        q = Image.new('RGB', size, (4, 8, 12)); d = ImageDraw.Draw(q); w, h = size; g = np.random.default_rng(seed); T(d, (16, 10), t, 24, c, 'Medium'); T(d, (w - 14, 14), 'MS-07', 15, (90, 110, 124), 'Medium', 'ra'); d.line((16, 46, w - 16, 46), fill=(24, 60, 82), width=2)
+        for i, n in enumerate(rows): y = 60 + i * (h - 70) / len(rows); v = g.uniform(.42, .95); T(d, (16, y), n, 17, (140, 190, 218)); d.rectangle((120, y + 4, w - 92, y + 18), fill=(14, 32, 44)); d.rectangle((120, y + 4, 120 + (w - 212) * v, y + 18), fill=(236, 128, 56) if v > .88 else (72, 164, 210)); T(d, (w - 16, y), f'{v * 100:.1f}', 17, (206, 228, 240), 'Medium', 'ra')
+        return q
+    S.paste(page((512, 320), '維生', ('O2', 'CO2', 'N2', '水', '溫度', '艙壓'), (255, 190, 110), 3), (0, 1088)); S.paste(page((512, 320), '推進', ('T1', 'T2', 'T3', 'LH2', 'LOX', '室壓'), (255, 190, 110), 4), (512, 1088))
+    q = Image.new('RGB', (256, 256), (4, 8, 12)); d = ImageDraw.Draw(q); [d.arc((38 - k * 0, 38, 218, 218), 0, 360, fill=(30, 74, 98), width=2) for k in range(1)]; d.ellipse((68, 68, 188, 188), outline=(30, 74, 98)); d.line((128, 20, 128, 236), fill=(30, 74, 98)); d.line((20, 128, 236, 128), fill=(30, 74, 98)); d.line((60, 160, 128, 128), fill=(255, 190, 110), width=4); d.line((196, 96, 128, 128), fill=(255, 190, 110), width=4); T(d, (128, 14), '姿態', 18, (200, 224, 236), 'Medium', 'ma'); S.paste(q, (1024, 1088))
+    q = Image.new('RGB', (256, 256), (4, 8, 12)); d = ImageDraw.Draw(q); g = np.random.default_rng(6); y = 128; P = []; [P.append((x, 150 - 60 * np.exp(-((x - 170) / 26) ** 2) + g.normal(0, 3))) for x in range(12, 246, 3)]; d.line(P, fill=(120, 220, 160), width=3); [d.line((12, y, 244, y), fill=(18, 44, 40)) for y in range(60, 230, 28)]; T(d, (14, 12), '收訊　1420 MHz', 18, (200, 224, 236), 'Medium'); T(d, (14, 222), '火星方向', 15, (120, 150, 160)); S.paste(q, (1280, 1088))
+    q = Image.new('RGB', (256, 256), (4, 8, 12)); d = ImageDraw.Draw(q); [d.rectangle((18 + i % 4 * 57, 48 + i // 4 * 50, 66 + i % 4 * 57, 88 + i // 4 * 50), fill=((96, 40, 24) if i in (6,) else (20, 62, 54)), outline=(60, 120, 110)) for i in range(16)]; T(d, (14, 12), '斷路器', 18, (200, 224, 236), 'Medium'); S.paste(q, (1536, 1088))
+    q = Image.new('RGB', (256, 256), (10, 8, 6)); d = ImageDraw.Draw(q); T(d, (128, 70), '船上時間', 20, (200, 150, 96), 'Regular', 'mm'); T(d, (128, 122), '03:12', 64, (255, 194, 122), 'Medium', 'mm'); T(d, (128, 184), '地球　冇訊號', 20, (150, 104, 66), 'Regular', 'mm'); S.paste(q, (1792, 1088))
+    q = Image.new('RGB', (1024, 64), (4, 8, 12)); d = ImageDraw.Draw(q); [(d.rectangle((8 + i * 64, 10, 62 + i * 64, 54), fill=((20, 64, 48) if i % 7 else (110, 64, 20))), T(d, (35 + i * 64, 32), ('正常', '開', '自動', '備用')[i % 4], 15, (200, 230, 214), 'Medium', 'mm')) for i in range(16)]; S.paste(q, (0, 1408))
+    # faces of the boxes in the racks
+    for i in range(6):
+        q = Image.new('RGB', (512, 128), [(58, 62, 67), (178, 178, 172), (44, 47, 52), (150, 154, 158), (92, 98, 104), (196, 194, 186)][i]); d = ImageDraw.Draw(q); g = np.random.default_rng(40 + i); c = W if i in (0, 2, 4) else K; [d.ellipse((x - 5, y - 5, x + 5, y + 5), fill=(120, 122, 124), outline=(40, 42, 44)) for x in (12, 500) for y in (14, 114)]; T(d, (30, 8), ('電源分配', '慣性導航', '數據記錄', '冷卻泵控制', '天線伺服', '艙壓調節')[i], 17, c, 'Medium'); T(d, (482, 12), f'P/N {g.integers(1000, 9999)}-{g.integers(10, 99)}', 12, c, 'Regular', 'ra')
+        x = 32
+        while x < 470:
+            k = g.integers(5); w = int(g.choice([36, 48, 60]))
+            if x + w > 480: break
+            if k == 0: d.ellipse((x + 4, 44, x + 40, 80), fill=(24, 25, 27), outline=(130, 132, 134), width=4); [d.ellipse((x + 16 + a, 56 + b, x + 20 + a, 60 + b), fill=(170, 150, 90)) for a in (0, 8) for b in (0, 9)]
+            elif k == 1: [d.rectangle((x + 4 + j * 9, 46, x + 9 + j * 9, 92), fill=(16, 17, 19)) for j in range(w // 9)]
+            elif k == 2: d.rectangle((x + 4, 46, x + w - 4, 74), fill=(6, 14, 16), outline=(16, 17, 19), width=2); T(d, (x + w // 2, 60), f'{g.integers(10, 99)}.{g.integers(9)}', 16, (120, 220, 170), 'Medium', 'mm')
+            elif k == 3: d.ellipse((x + 6, 48, x + 34, 76), fill=(30, 31, 34), outline=(150, 152, 154), width=2); d.line((x + 20, 62, x + 28, 52), fill=W, width=3)
+            else: [d.ellipse((x + 6 + j * 12, 50, x + 14 + j * 12, 58), fill=[(90, 220, 140), (240, 170, 70), (60, 64, 68)][g.integers(3)]) for j in range(w // 12)]; [d.rectangle((x + 7 + j * 12, 68, x + 13 + j * 12, 84), fill=(200, 200, 196)) for j in range(w // 12)]
+            T(d, (x + w // 2, 104), ['J1', 'PWR', 'A/B', 'SET', 'TX', 'RX', 'GND'][g.integers(7)], 11, c, 'Regular', 'mm'); x += w + 8
+        S.paste(q, (i % 4 * 512, 1536 + i // 4 * 128))
+    # breakers: rows of small round heads, white rings where one has been marked
+    q = Image.new('RGB', (1024, 256), (38, 41, 45)); d = ImageDraw.Draw(q); g = np.random.default_rng(77)
+    for y in range(4):
+        for x in range(24): cx, cy = 34 + x * 41, 40 + y * 60; d.ellipse((cx - 9, cy - 9, cx + 9, cy + 9), fill=(14, 15, 16), outline=(150, 152, 154), width=2); g.random() < .14 and d.ellipse((cx - 14, cy - 14, cx + 14, cy + 14), outline=(216, 170, 50), width=3); T(d, (cx, cy + 20), f'{g.integers(1, 30)}A', 10, (190, 192, 190), 'Regular', 'mm')
+        d.line((10, 72 + y * 60, 1014, 72 + y * 60), fill=(80, 84, 90))
+    S.paste(q, (1024, 1664)); return S
 def goods():                                                           # shelves, cartons, a desk, a pallet truck: AWS RoboMaker warehouse models (MIT-0)
     S = Image.new('RGB', (2048, 2048)); D2 = os.environ.get('TI', '/home/claude/b/ti/'); F2 = ['warehouse_ShelfD_01__Material_946230', 'warehouse_ShelfD_01__Material_945824', 'warehouse_ShelfD_01__Material_945816', 'warehouse_ShelfD_01__Material_946570', 'warehouse_DeskC_01__Material_946571', 'warehouse_DeskC_01__MaterialFBXASC032FBXASC035118', 'Computer_01__MaterialFBXASC032FBXASC035118', 'warehouse_TrashCanC_01__Material_945789', 'warehouse_PalletJackB_01__Car_body', 'warehouse_PalletJackB_01__Car_wheel']
     for i, f in enumerate(F2): im = grade(Image.open(D2 + f + '.png').resize((512, 512), Image.LANCZOS), .92, .72, 1.0); S.paste(im, (i % 4 * 512, i // 4 * 512))

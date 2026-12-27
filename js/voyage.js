@@ -5,6 +5,8 @@
 // Mars is up through the dome; braking (stern first) it is down through the floor window. At the flip the drive
 // is off: weightless for a minute while she turns.
 import { fitBridge } from './bridge.js';
+import { buildHelm } from './helm.js';
+import { createCall } from './call.js';
 import { createPost } from './post.js';
 import * as THREE from 'three';
 import { createPlayer } from './player.js';
@@ -171,49 +173,16 @@ export function createVoyage(renderer, ctx) {
 
   // ---- the bridge ----
   const add = (geo, mat, x = 0, y = 0, z = 0, parent = inn) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
-  // light: a cool ring of light under the ceiling, a little warmth at the desks
-  const hemi = new THREE.HemisphereLight(0xeef2fa, 0x3a3e46, 0.32); inn.add(hemi);
-  // what the rails, the hatch lid and the visor see: white wall panels all round, a dark deck, the lit dome above
-  inn.environment = makeEnv(renderer, { zenith: 0xc8ccd4, horizon: 0xd6d8dc, ground: 0x24262b, sun: new THREE.Vector3(0, 1, 0), sunColor: 0xffffff, sunK: 0.3, band: 0.05, gain: 0.34 });
-  const key = new THREE.DirectionalLight(0xf2f5ff, 1.5); key.position.set(1.6, 9, 1.1); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0005; key.shadow.normalBias = 0.02; key.shadow.radius = 5; Object.assign(key.shadow.camera, { left: -8.5, right: 8.5, top: 8.5, bottom: -8.5, near: 5.2, far: 12 }); inn.add(key, key.target);
-  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + 0.3; const l = new THREE.PointLight(0xdfe8ff, 6.5, 0, 2); l.position.set(Math.sin(a) * 5.6, H - 0.35, Math.cos(a) * 5.6); inn.add(l); }
-  const warmL = new THREE.PointLight(0xffa860, 9, 0, 2); warmL.position.set(0, 2.2, -5.6); inn.add(warmL);
-  const warmR = new THREE.PointLight(0xffb070, 3, 0, 2); warmR.position.set(5.6, 2.2, 0.8); inn.add(warmR);
+  // light from outside; the lamps belong to whichever set stands here (dressSet, below)
   const sunL = new THREE.DirectionalLight(0xfff6ea, 0); inn.add(sunL, sunL.target);
   const marsL = new THREE.DirectionalLight(0xffb48a, 0); marsL.position.set(0, -6, 0); inn.add(marsL, marsL.target);
-
   const PORTS = [20, 55, 125, 235, 305, 340].map((d) => d * Math.PI / 180);
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: wallTex(), alphaMap: portholeAlpha(PORTS), alphaTest: 0.5, roughness: 0.62, metalness: 0.08, side: THREE.BackSide });
-  add(new THREE.CylinderGeometry(R, R, H, 96, 1, true), wallMat, 0, H / 2, 0);
   const dark = new THREE.MeshStandardMaterial({ color: 0x2a2c31, roughness: 0.6, metalness: 0.5 });
   const metal = new THREE.MeshStandardMaterial({ color: 0x8d9096, roughness: 0.35, metalness: 0.8 });
-  const panel = new THREE.MeshStandardMaterial({ color: 0xd8dadd, roughness: 0.55, metalness: 0.1 });
-  const ceilMat = new THREE.MeshStandardMaterial({ color: 0xb8bcc3, roughness: 0.7, metalness: 0.1, emissive: 0x1a1c20 });
-  const amber = new THREE.MeshBasicMaterial({ color: 0xffb15e });
-  const coolLight = new THREE.MeshBasicMaterial({ color: 0xf4f6ff });
-  PORTS.forEach((a) => {
-    const fr = add(new THREE.TorusGeometry(0.47, 0.055, 10, 40), metal, Math.sin(a) * (R - 0.04), 1.75, Math.cos(a) * (R - 0.04));
-    fr.lookAt(0, 1.75, 0);
-    const gl = add(new THREE.CircleGeometry(0.45, 32), new THREE.MeshBasicMaterial({ color: 0x8fb4d8, transparent: true, opacity: 0.06, depthWrite: false }), Math.sin(a) * (R + 0.02), 1.75, Math.cos(a) * (R + 0.02));
-    gl.lookAt(0, 1.75, 0);
-  });
-  // floor with the window in its middle
-  const fMap = floorTex();
-  add(new THREE.RingGeometry(FWIN + 0.14, R, 96, 1), new THREE.MeshStandardMaterial({ map: fMap, roughness: 0.82, metalness: 0.15 })).rotation.x = -Math.PI / 2;
-  add(new THREE.TorusGeometry(FWIN + 0.08, 0.08, 10, 80), metal, 0, 0.02, 0).rotation.x = -Math.PI / 2;
-  add(new THREE.CircleGeometry(FWIN + 0.08, 64), new THREE.MeshStandardMaterial({ color: 0x1a2a3a, transparent: true, opacity: 0.16, roughness: 0.04, metalness: 0.9, depthWrite: false }), 0, 0.01, 0).rotation.x = -Math.PI / 2;
-  add(new THREE.TorusGeometry(R - 0.06, 0.028, 6, 160), amber, 0, 0.07, 0).rotation.x = -Math.PI / 2;
-  // railing round the floor window
-  add(new THREE.TorusGeometry(RAIL, 0.035, 8, 96), metal, 0, 1.02, 0).rotation.x = -Math.PI / 2;
-  add(new THREE.TorusGeometry(RAIL, 0.022, 8, 96), metal, 0, 0.55, 0).rotation.x = -Math.PI / 2;
-  for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5; add(new THREE.CylinderGeometry(0.03, 0.03, 1.02, 8), metal, Math.sin(a) * RAIL, 0.51, Math.cos(a) * RAIL); }
-  // ceiling, ring light, and the dome over the bow
-  const ceil = add(new THREE.RingGeometry(DOME + 0.16, R, 96, 1), ceilMat, 0, H, 0); ceil.rotation.x = Math.PI / 2;
-  // structural ribs round the drum: a rhythm on the wall, something to push off when weightless
-  [0, 38, 100, 152, 208, 255, 322].forEach((deg) => { const a = deg * Math.PI / 180; const r = { rotation: {} }; void (() => add(new THREE.BoxGeometry(0.22, H, 0.16), dark, Math.sin(a) * (R - 0.08), H / 2, Math.cos(a) * (R - 0.08))); r.rotation.y = a; });
-  add(new THREE.TorusGeometry(5.6, 0.05, 8, 160), coolLight, 0, H - 0.03, 0).rotation.x = Math.PI / 2;
-  add(new THREE.TorusGeometry(R - 0.06, 0.03, 6, 160), amber, 0, H - 0.05, 0).rotation.x = Math.PI / 2;
-  add(new THREE.CylinderGeometry(DOME + 0.16, DOME + 0.16, 0.5, 96, 1, true), new THREE.MeshStandardMaterial({ color: 0x2a2c31, roughness: 0.6, metalness: 0.5, side: THREE.DoubleSide }), 0, H + 0.25, 0);
+  // glass: in the ports, in the floor, over the bow. It adds what it reflects and takes nothing away
+  const GLASS = new THREE.MeshPhysicalMaterial({ color: 0x000000, roughness: 0.05, metalness: 0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, envMapIntensity: 0.35, side: THREE.DoubleSide });
+  PORTS.forEach((a) => { const gl = add(new THREE.CircleGeometry(0.45, 32), GLASS, Math.sin(a) * (R + 0.02), 1.75, Math.cos(a) * (R + 0.02)); gl.lookAt(0, 1.75, 0); });
+  add(new THREE.CircleGeometry(FWIN + 0.08, 64), GLASS, 0, 0.01, 0).rotation.x = -Math.PI / 2;
   for (let i = 0; i < 4; i++) { const rib = add(new THREE.TorusGeometry(DOME + 0.16, 0.045, 8, 64, Math.PI), dark, 0, H + 0.5, 0); rib.rotation.y = i * Math.PI / 4; }
   add(new THREE.TorusGeometry(DOME * 0.55, 0.04, 8, 64), dark, 0, H + 0.5 + Math.sqrt((DOME + 0.16) ** 2 - (DOME * 0.55) ** 2), 0).rotation.x = Math.PI / 2;
   const domeGlass = add(new THREE.SphereGeometry(DOME + 0.16, 64, 24, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.ShaderMaterial({
@@ -223,18 +192,7 @@ export function createVoyage(renderer, ctx) {
   }), 0, H + 0.5, 0);
   domeGlass.renderOrder = 2;
 
-  const plain = [];
-  // pilot station: a curved desk under the front wall, two screens, two seats
-  const cols = [];
-  const box = (w, h, d, mat, x, y, z, ry = 0, solid = true) => {
-    const m = add(new THREE.BoxGeometry(w, h, d), mat, x, y, z); m.rotation.y = ry;
-    if (solid) { const c = Math.cos(ry), s = Math.sin(ry), hx = Math.abs(c) * w / 2 + Math.abs(s) * d / 2, hz = Math.abs(s) * w / 2 + Math.abs(c) * d / 2; cols.push({ on: true, min: [x - hx, y - h / 2, z - hz], max: [x + hx, y + h / 2, z + hz] }); }
-    return m;
-  };
-  const deskA0 = Math.PI - 0.5, deskA1 = Math.PI + 0.5;
-  const deskTop = add(new THREE.RingGeometry(6.4, 7.75, 48, 1, Math.PI / 2 - deskA1 + Math.PI, deskA1 - deskA0), dark, 0, 0.98, 0); deskTop.rotation.x = -Math.PI / 2;
-  add(new THREE.CylinderGeometry(6.4, 6.4, 0.98, 48, 1, true, deskA0, deskA1 - deskA0), panel, 0, 0.49, 0);
-  add(new THREE.CylinderGeometry(6.42, 6.42, 0.05, 48, 1, true, deskA0, deskA1 - deskA0), amber, 0, 0.97, 0);
+  const cols = [], solid = (w, h, d, x, y, z) => cols.push({ on: true, min: [x - w / 2, y - h / 2, z - d / 2], max: [x + w / 2, y + h / 2, z + d / 2] });
   for (let k = -1; k <= 1; k++) { const a = Math.PI + k * 0.33; cols.push({ on: true, min: [Math.sin(a) * 7 - 1.25, 0, Math.cos(a) * 7 - 0.75], max: [Math.sin(a) * 7 + 1.25, 1, Math.cos(a) * 7 + 0.75] }); }
   const screens = [];
   for (const k of [-1, 1]) {
@@ -243,32 +201,19 @@ export function createVoyage(renderer, ctx) {
     const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
     const scr = add(new THREE.PlaneGeometry(2.3, 1.3), new THREE.MeshBasicMaterial({ map: tx, toneMapped: false }), Math.sin(a) * 7.35, 1.85, Math.cos(a) * 7.35);
     scr.lookAt(0, 1.6, 0);
-    const bez = add(new THREE.BoxGeometry(2.42, 1.42, 0.06), dark, 0, 0, 0); bez.position.copy(scr.position).multiplyScalar(1.012); bez.quaternion.copy(scr.quaternion);
-    screens.push({ c, g: c.getContext('2d'), tx });
+    screens.push({ c, g: c.getContext('2d'), tx, m: scr, a });
   }
-  function seat(x, z) {
-    const g = new THREE.Group(); g.position.set(x, 0, z); inn.add(g);
-    cols.push({ on: true, min: [x - 0.36, 0, z - 0.32], max: [x + 0.36, 1.5, z + 0.4] });
-    return g;
-  }
+  const seat = (x, z) => cols.push({ on: true, min: [x - 0.36, 0, z - 0.32], max: [x + 0.36, 1.5, z + 0.4] });
   const SEAT = new THREE.Vector3(-1.15, 0, -5.05), SEAT2 = new THREE.Vector3(1.15, 0, -5.05);
   seat(SEAT.x, SEAT.z); seat(SEAT2.x, SEAT2.z);
-  // comms station (starboard)
-  const COMMS = new THREE.Vector3(6.25, 0, 0.9);
-  plain.push(box(0.9, 1.05, 0.7, panel, COMMS.x + 0.35, 0.525, COMMS.z));
+  // comms station (starboard), lockers (port), the hatch down to the airlock deck
+  const COMMS = new THREE.Vector3(6.25, 0, 0.9); solid(0.9, 1.05, 0.7, COMMS.x + 0.35, 0.525, COMMS.z);
   const cc = document.createElement('canvas'); cc.width = 640; cc.height = 400;
   const ctx2 = cc.getContext('2d'); const ctex = new THREE.CanvasTexture(cc); ctex.colorSpace = THREE.SRGBColorSpace;
   const cscr = add(new THREE.PlaneGeometry(1.2, 0.75), new THREE.MeshBasicMaterial({ map: ctex, toneMapped: false }), COMMS.x + 0.55, 1.62, COMMS.z); cscr.rotation.y = -Math.PI / 2; cscr.rotateX(-0.12);
-  // lockers (port) and the hatch down to the airlock deck
-  for (let i = 0; i < 4; i++) { plain.push(box(0.62, 2.2, 0.66, panel, -7.15, 1.1, -1.05 + i * 0.7)); if (i > -1) continue; add(new THREE.BoxGeometry(0.02, 1.9, 0.5), dark, -6.83, 1.15, -1.05 + i * 0.7); add(new THREE.BoxGeometry(0.03, 0.18, 0.04), amber, -6.82, 1.15, -0.9 + i * 0.7); }
+  for (let i = 0; i < 4; i++) solid(0.62, 2.2, 0.66, -7.15, 1.1, -1.05 + i * 0.7);
   const HATCH = new THREE.Vector3(-3.7, 0, 4.4);
-  const hatchRing = add(new THREE.TorusGeometry(0.78, 0.07, 8, 48), new THREE.MeshStandardMaterial({ color: 0xd9a020, roughness: 0.6 }), HATCH.x, 0.03, HATCH.z); hatchRing.rotation.x = -Math.PI / 2;
-  add(new THREE.CircleGeometry(0.72, 40), new THREE.MeshStandardMaterial({ color: 0x1c1d21, roughness: 0.7 }), HATCH.x, 0.012, HATCH.z).rotation.x = -Math.PI / 2;
-  const lid = add(new THREE.CylinderGeometry(0.74, 0.74, 0.08, 40), new THREE.MeshStandardMaterial({ color: 0xa8aab0, roughness: 0.5, metalness: 0.25 }), 0, 0, 0); lid.position.set(HATCH.x - 0.62, 0.62, HATCH.z); lid.rotation.z = Math.PI / 2 - 0.2;
   const hatchLight = add(new THREE.TorusGeometry(0.66, 0.02, 6, 48), new THREE.MeshBasicMaterial({ color: 0x6dff9a }), HATCH.x, 0.04, HATCH.z); hatchLight.rotation.x = -Math.PI / 2; hatchLight.visible = false;
-  // handrail round the wall (for the weightless minute)
-  add(new THREE.TorusGeometry(R - 0.22, 0.03, 8, 160), metal, 0, 1.15, 0).rotation.x = -Math.PI / 2;
-  for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12; const b = add(new THREE.BoxGeometry(0.04, 0.04, 0.22), metal, Math.sin(a) * (R - 0.11), 1.15, Math.cos(a) * (R - 0.11)); b.rotation.y = a; }
 
   // the hologram over the floor window: the inner solar system, the Wanderer's line, and us
   const hc = document.createElement('canvas'); hc.width = hc.height = 1024;
@@ -298,8 +243,59 @@ export function createVoyage(renderer, ctx) {
   prop(new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 10), new THREE.MeshStandardMaterial({ color: 0xc8e04a, roughness: 0.8 })), -6.4, 0.035, 2.4, 0.035);
   prop(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.04), new THREE.MeshStandardMaterial({ color: 0x9ab0c0, roughness: 0.3, transparent: true, opacity: 0.75 })), -0.2, 1.06, -6.85, 0.08);
 
-  // the fit-out covers the plain shapes the layout was built from
-  fitBridge(inn, { R, H, DOME, FWIN, RAIL, PORTS, SEATS: [SEAT, SEAT2], COMMS, HATCH }); plain.forEach((m) => (m.visible = false));
+  // Lyra's face: on the comms desk when he plays her message, and in a corner of the forward screen whenever she speaks on the way
+  let CALL = null, inset = null; const SCR = new THREE.Vector3();
+  function wireCall() {
+    if (CALL) return; CALL = createCall(renderer, ctex); cscr.material = CALL.mat; const im = CALL.mat.clone(); im.uniforms = { ...CALL.mat.uniforms, uUI: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) } }; im.uniforms.uUI.value.needsUpdate = true;
+    inset = new THREE.Group(); const f = new THREE.Mesh(new THREE.PlaneGeometry(0.912, 0.576), new THREE.MeshBasicMaterial({ color: 0x2a1c10, toneMapped: false })), pic = new THREE.Mesh(new THREE.PlaneGeometry(0.90, 0.5625), im); f.position.z = 0.006; pic.position.z = 0.009; inset.add(f, pic); inset.position.set(0.60, 0.27, 0); inset.visible = false; screens[1].m.add(inset); CALL.shoot(); V.CALL = CALL;
+  }
+
+  // ---- the set: the bridge built and lit in Blender (js/helm.js) or, if it did not load, the plainer one drawn here ----
+  let HELM = null, set = false;
+  function dressSet() {
+    if (set) return; set = true; V.HELM = HELM = buildHelm(renderer, inn, { R, H, DOME, FWIN, PORTS, HATCH });
+    if (HELM) {
+      for (const q of screens) { q.m.position.set(Math.sin(q.a) * 7.424, 1.85, Math.cos(q.a) * 7.424); q.m.lookAt(0, 1.85, 0); } cscr.position.x = COMMS.x + 0.525; hatchLight.position.y = 0.066; hatchLight.scale.setScalar(1.18); pool.visible = false;
+      solid(0.40, 0.76, 0.96, 0, 0.38, -5.03); [[-0.09, 0.81, -4.72], [0.02, 0.768, -5.02], [0.13, 0.767, -4.80], null, null, [-0.04, 0.785, -5.36]].forEach((h, i) => h && props[i].home.set(...h)); return; }
+    const panel = new THREE.MeshStandardMaterial({ color: 0xd8dadd, roughness: 0.55, metalness: 0.1 }), ceilMat = new THREE.MeshStandardMaterial({ color: 0xb8bcc3, roughness: 0.7, metalness: 0.1, emissive: 0x1a1c20 }), amber = new THREE.MeshBasicMaterial({ color: 0xffb15e }), coolLight = new THREE.MeshBasicMaterial({ color: 0xf4f6ff }), deskA0 = Math.PI - 0.5, deskA1 = Math.PI + 0.5;
+  const hemi = new THREE.HemisphereLight(0xeef2fa, 0x3a3e46, 0.32); inn.add(hemi);
+  // what the rails, the hatch lid and the visor see: white wall panels all round, a dark deck, the lit dome above
+  inn.environment = makeEnv(renderer, { zenith: 0xc8ccd4, horizon: 0xd6d8dc, ground: 0x24262b, sun: new THREE.Vector3(0, 1, 0), sunColor: 0xffffff, sunK: 0.3, band: 0.05, gain: 0.34 });
+  const key = new THREE.DirectionalLight(0xf2f5ff, 1.5); key.position.set(1.6, 9, 1.1); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0005; key.shadow.normalBias = 0.02; key.shadow.radius = 5; Object.assign(key.shadow.camera, { left: -8.5, right: 8.5, top: 8.5, bottom: -8.5, near: 5.2, far: 12 }); inn.add(key, key.target);
+  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + 0.3; const l = new THREE.PointLight(0xdfe8ff, 6.5, 0, 2); l.position.set(Math.sin(a) * 5.6, H - 0.35, Math.cos(a) * 5.6); inn.add(l); }
+  const warmL = new THREE.PointLight(0xffa860, 9, 0, 2); warmL.position.set(0, 2.2, -5.6); inn.add(warmL);
+  const warmR = new THREE.PointLight(0xffb070, 3, 0, 2); warmR.position.set(5.6, 2.2, 0.8); inn.add(warmR);
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: wallTex(), alphaMap: portholeAlpha(PORTS), alphaTest: 0.5, roughness: 0.62, metalness: 0.08, side: THREE.BackSide });
+  add(new THREE.CylinderGeometry(R, R, H, 96, 1, true), wallMat, 0, H / 2, 0);
+  PORTS.forEach((a) => { const fr = add(new THREE.TorusGeometry(0.47, 0.055, 10, 40), metal, Math.sin(a) * (R - 0.04), 1.75, Math.cos(a) * (R - 0.04)); fr.lookAt(0, 1.75, 0); });
+  const fMap = floorTex();
+  add(new THREE.RingGeometry(FWIN + 0.14, R, 96, 1), new THREE.MeshStandardMaterial({ map: fMap, roughness: 0.82, metalness: 0.15 })).rotation.x = -Math.PI / 2;
+  add(new THREE.TorusGeometry(FWIN + 0.08, 0.08, 10, 80), metal, 0, 0.02, 0).rotation.x = -Math.PI / 2;
+  add(new THREE.TorusGeometry(R - 0.06, 0.028, 6, 160), amber, 0, 0.07, 0).rotation.x = -Math.PI / 2;
+  // railing round the floor window
+  add(new THREE.TorusGeometry(RAIL, 0.035, 8, 96), metal, 0, 1.02, 0).rotation.x = -Math.PI / 2;
+  add(new THREE.TorusGeometry(RAIL, 0.022, 8, 96), metal, 0, 0.55, 0).rotation.x = -Math.PI / 2;
+  for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5; add(new THREE.CylinderGeometry(0.03, 0.03, 1.02, 8), metal, Math.sin(a) * RAIL, 0.51, Math.cos(a) * RAIL); }
+  // ceiling, ring light, and the dome over the bow
+  const ceil = add(new THREE.RingGeometry(DOME + 0.16, R, 96, 1), ceilMat, 0, H, 0); ceil.rotation.x = Math.PI / 2;
+  // structural ribs round the drum: a rhythm on the wall, something to push off when weightless
+  [0, 38, 100, 152, 208, 255, 322].forEach((deg) => { const a = deg * Math.PI / 180; const r = { rotation: {} }; void (() => add(new THREE.BoxGeometry(0.22, H, 0.16), dark, Math.sin(a) * (R - 0.08), H / 2, Math.cos(a) * (R - 0.08))); r.rotation.y = a; });
+  add(new THREE.TorusGeometry(5.6, 0.05, 8, 160), coolLight, 0, H - 0.03, 0).rotation.x = Math.PI / 2;
+  add(new THREE.TorusGeometry(R - 0.06, 0.03, 6, 160), amber, 0, H - 0.05, 0).rotation.x = Math.PI / 2;
+  add(new THREE.CylinderGeometry(DOME + 0.16, DOME + 0.16, 0.5, 96, 1, true), new THREE.MeshStandardMaterial({ color: 0x2a2c31, roughness: 0.6, metalness: 0.5, side: THREE.DoubleSide }), 0, H + 0.25, 0);
+  const deskTop = add(new THREE.RingGeometry(6.4, 7.75, 48, 1, Math.PI / 2 - deskA1 + Math.PI, deskA1 - deskA0), dark, 0, 0.98, 0); deskTop.rotation.x = -Math.PI / 2;
+  add(new THREE.CylinderGeometry(6.4, 6.4, 0.98, 48, 1, true, deskA0, deskA1 - deskA0), panel, 0, 0.49, 0);
+  add(new THREE.CylinderGeometry(6.42, 6.42, 0.05, 48, 1, true, deskA0, deskA1 - deskA0), amber, 0, 0.97, 0);
+  for (const q of screens) { const bez = add(new THREE.BoxGeometry(2.42, 1.42, 0.06), dark, 0, 0, 0); bez.position.copy(q.m.position).multiplyScalar(1.012); bez.quaternion.copy(q.m.quaternion); }
+  const hatchRing = add(new THREE.TorusGeometry(0.78, 0.07, 8, 48), new THREE.MeshStandardMaterial({ color: 0xd9a020, roughness: 0.6 }), HATCH.x, 0.03, HATCH.z); hatchRing.rotation.x = -Math.PI / 2;
+  add(new THREE.CircleGeometry(0.72, 40), new THREE.MeshStandardMaterial({ color: 0x1c1d21, roughness: 0.7 }), HATCH.x, 0.012, HATCH.z).rotation.x = -Math.PI / 2;
+  const lid = add(new THREE.CylinderGeometry(0.74, 0.74, 0.08, 40), new THREE.MeshStandardMaterial({ color: 0xa8aab0, roughness: 0.5, metalness: 0.25 }), 0, 0, 0); lid.position.set(HATCH.x - 0.62, 0.62, HATCH.z); lid.rotation.z = Math.PI / 2 - 0.2;
+  // handrail round the wall (for the weightless minute)
+  add(new THREE.TorusGeometry(R - 0.22, 0.03, 8, 160), metal, 0, 1.15, 0).rotation.x = -Math.PI / 2;
+  for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12; const b = add(new THREE.BoxGeometry(0.04, 0.04, 0.22), metal, Math.sin(a) * (R - 0.11), 1.15, Math.cos(a) * (R - 0.11)); b.rotation.y = a; }
+
+  fitBridge(inn, { R, H, DOME, FWIN, RAIL, PORTS, SEATS: [SEAT, SEAT2], COMMS, HATCH });
+  }
   const post = createPost(renderer); post.look({ bloom: 0.3, thr: 1.0, vig: 0.34, grain: 0.028, split: 0.55, tint: [1.02, 1.02, 1.02] });
   // Vega, helmet off
   const hero = createPlayer(inn, {});
@@ -310,7 +306,7 @@ export function createVoyage(renderer, ctx) {
   const beat = (k) => (V.beats[k] ? false : (V.beats[k] = 1, true));
   const qAcc = new THREE.Quaternion(), shipQ = new THREE.Quaternion(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
   { const Y = MARS_DIR.clone(); const f = new THREE.Vector3(0, 1, 0).addScaledVector(Y, -Y.y).normalize(); const Z = f.clone().negate(); const X = new THREE.Vector3().crossVectors(Y, Z); qAcc.setFromRotationMatrix(_m.makeBasis(X, Y, Z)); }
-  const _v = new THREE.Vector3(), _w = new THREE.Vector3(), pivot = new THREE.Vector3(), ray = new THREE.Vector3();
+  const _sI = new THREE.Vector3(), _w2 = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), pivot = new THREE.Vector3(), ray = new THREE.Vector3();
 
   const lag = (tau) => (TRIP.D - tripAt(tau).s + ORBIT_H) / C;
   const fmtLag = (s) => s >= 60 ? `${Math.floor(s / 60)} 分 ${String(Math.floor(s % 60)).padStart(2, '0')} 秒` : s >= 1 ? `${s.toFixed(1)} 秒` : `${(s * 1000).toFixed(1)} 毫秒`;
@@ -356,16 +352,19 @@ export function createVoyage(renderer, ctx) {
       g.fillStyle = '#fff'; g.beginPath(); g.arc(sx, sy, 8, 0, Math.PI * 2); g.fill();
       tx.needsUpdate = true;
     }
-    // comms panel
+    // comms panel: a waiting message, or her picture with its own small print over it
     {
-      const g = ctx2, w = 640, h = 400;
-      g.fillStyle = '#05080c'; g.fillRect(0, 0, w, h);
-      g.fillStyle = 'rgba(255,194,122,0.8)'; g.font = `400 26px ${FONT}`; g.fillText('萊拉', 34, 54);
-      g.fillStyle = 'rgba(232,238,245,0.5)'; g.font = `400 18px ${FONT}`; g.fillText(`火星中繼站　延遲 ${fmtLag(lag(V.tau))}`, 34, 86);
-      g.strokeStyle = SHIP; g.lineWidth = 2; g.beginPath();
-      for (let x = 0; x <= 572; x += 4) { const a = Math.sin(x * 0.07 + G.t * 3) * Math.sin(x * 0.013 + G.t) * (V.step === 'board' ? 34 : 10); x ? g.lineTo(34 + x, 220 + a) : g.moveTo(34, 220 + a); }
-      g.stroke();
-      if (V.step === 'board') { g.fillStyle = '#e8eef5'; g.font = `400 22px ${FONT}`; g.fillText('新訊息　1', 34, 340); }
+      const g = ctx2, w = 640, h = 400, live = V.step === 'call'; g.clearRect(0, 0, w, h);
+      if (!live) { g.fillStyle = '#05080c'; g.fillRect(0, 0, w, h); } else { const q = g.createLinearGradient(0, 0, 0, 92); q.addColorStop(0, 'rgba(3,5,8,0.62)'); q.addColorStop(1, 'rgba(3,5,8,0)'); g.fillStyle = q; g.fillRect(0, 0, w, 92); }
+      g.fillStyle = 'rgba(255,194,122,0.92)'; g.font = `500 24px ${FONT}`; g.fillText('萊拉', 28, 44);
+      g.fillStyle = 'rgba(232,238,245,0.62)'; g.font = `400 16px ${FONT}`; g.fillText(`火星中繼站　延遲 ${fmtLag(lag(V.tau))}`, 28, 70);
+      if (live) { g.fillStyle = 'rgba(255,90,70,0.95)'; if (Math.sin(G.t * 5) > -0.4) { g.beginPath(); g.arc(w - 100, 37, 5, 0, Math.PI * 2); g.fill(); } g.fillStyle = 'rgba(232,238,245,0.75)'; g.font = `400 16px ${NUMF}`; g.fillText(`0:${String(Math.floor(V.callT)).padStart(2, '0')}`, w - 84, 43); }
+      else {
+        g.strokeStyle = SHIP; g.lineWidth = 2; g.beginPath();
+        for (let x = 0; x <= 584; x += 4) { const a = Math.sin(x * 0.07 + G.t * 3) * Math.sin(x * 0.013 + G.t) * (V.step === 'board' ? 34 : 8); x ? g.lineTo(28 + x, 212 + a) : g.moveTo(28, 212 + a); }
+        g.stroke();
+        if (V.step === 'board') { g.fillStyle = '#e8eef5'; g.font = `400 22px ${FONT}`; g.fillText('新訊息　1', 28, 330); g.fillStyle = 'rgba(232,238,245,0.5)'; g.font = `400 16px ${FONT}`; g.fillText('錄影　5 分 51 秒前送出', 28, 358); }
+      }
       ctex.needsUpdate = true;
     }
     // hologram: Sun, the orbits, Earth's remains, Mars, the Wanderer's line and 晨星號 between them
@@ -397,6 +396,7 @@ export function createVoyage(renderer, ctx) {
 
   // ---------------- start / checkpoints ----------------
   function start(stage = 'board') {
+    dressSet(); wireCall(); CALL.down = 0;
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; inn.traverse((o) => { if (o.isMesh && o.material && o.material.needsUpdate !== undefined && !o.userData.sh) { o.userData.sh = 1; o.material.needsUpdate = true; } });
     V.on = true; V.beats = {}; V.near = null; V.fv.set(0, 0, 0); V.rate = 1; V.flipT = 0;
     props.forEach((p) => { p.p.copy(p.home); p.v.set(0, 0, 0); p.w.set(0, 0, 0); p.rest = true; p.m.rotation.set(0, 0, 0); });
@@ -431,17 +431,32 @@ export function createVoyage(renderer, ctx) {
     return null;
   }
   function playMsg() {
-    V.step = 'toSeat'; ui.clear(); audio.tone(880, 0.1, 0.05);
+    V.step = 'call'; V.callT = 0; V.drawT = 0; ui.clear(); ui.obj(''); audio.tone(880, 0.1, 0.05); hero.st.frozen = true; hero.st.speed = 0;
     lyra('維加，六分儀話你上咗太空。我呢度望出去，地球仲係完整嘅。', 5.2);
     lyra('我知你聽到呢句嗰陣，已經唔係咁。總之，嚟火星。我等你。', 5.2);
+  }
+  function endCall() {
+    V.step = 'toSeat'; hero.st.frozen = false; audio.tone(660, 0.12, 0.035);
     ui.say('六分儀', '佢講呢段說話嗰陣，地球仲未碎。光要 5 分 51 秒先去到火星，佢而家先開始見到。', 6);
     ui.say('六分儀', '去火星要 40 幾個鐘。去駕駛座坐低，我幫你快轉時間。', 4.6);
     ui.obj('坐上駕駛座（快轉時間）'); V.idleT = -14;
   }
+  // she is on a screen whenever a line of hers is being spoken; the lips follow the line, the picture is as clean as the distance allows
+  function callTick(dt) {
+    const b = $('say'), hers = b.classList.contains('on') && b.dataset.who === '萊拉', live = V.step === 'call', far = lag(V.tau) / lag(0), near = !live && hers && (V.step === 'skip1' || V.step === 'skip2' || V.step === 'orbit');
+    if (live) {
+      V.callT += dt; const st = hero.st, x = COMMS.x - 0.66, z = COMMS.z + 0.26, k = 1 - Math.exp(-4 * dt); st.pos.x += (x - st.pos.x) * k; st.pos.z += (z - st.pos.z) * k; st.yaw = dampAngle(st.yaw, Math.atan2(cscr.position.x - st.pos.x, cscr.position.z - st.pos.z), 5, dt);
+      if (V.callT > 1 && !hers && !ui.sayQ.some((q) => q.who === '萊拉')) endCall();
+    }
+    CALL.down = live ? smooth(4.6, 5.6, V.callT) * (1 - smooth(6.6, 7.6, V.callT)) : V.step === 'skip1' && V.tau < 2 * 3600 ? 0.8 : 0;
+    CALL.her.st.mood = live ? (V.callT < 5.4 ? { smile: 0.22, browIn: 0.45 } : V.callT < 9 ? { browIn: 0.8, frown: 0.25, squint: 0.1 } : { browIn: 0.6, smile: 0.35, cheek: 0.2 }) : V.step === 'skip1' && V.tau < 2 * 3600 ? { browIn: 0.95, frown: 0.4, wide: 0.2 } : V.step === 'skip2' || V.step === 'orbit' ? { smile: 0.4, cheek: 0.25, browIn: 0.3 } : { browIn: 0.4 }; hero.st.mood = live ? { browIn: 0.5, press: 0.25, squint: 0.1 } : V.step === 'flip' ? { browOut: 0.35, wide: 0.2 } : null;
+    CALL.update(dt, { on: live || near, say: hers && ui.sayT > 0.45 ? 1 : 0, bad: live ? 0.9 * (1 - smooth(0, 1.3, V.callT)) + 0.012 + 0.22 * Math.max(0, 1 - Math.abs(V.callT - 5.1) * 3) : V.step === 'orbit' ? 0 : 0.01 + 0.07 * far });
+    inset.visible = !live && CALL.showing;
+  }
   function sit() {
     hero.st.mode = 'sit'; hero.st.frozen = true; V.seated = true;
     hero.place(SEAT.clone().add(new THREE.Vector3(0, 0, 0.05)), Math.PI);
-    V.camYaw = Math.PI * 0.5 + 0.35; V.camPitch = 0.18; V.camDist = 3.6;
+    if (ctx.eye && ctx.eye().on) { V.camYaw = 0; V.camPitch = -0.10; } else { V.camYaw = Math.PI * 0.5 + 0.35; V.camPitch = 0.18; } V.camDist = 3.6;
     if (V.step === 'toSeat') { V.step = 'skip1'; V.target = TH; ui.obj(''); ui.hint('時間快轉中', 4); ui.say('六分儀', '睇住你。去到半路我會叫醒你。', 3.6); }
     else { V.step = 'skip2'; V.target = TT; ui.obj(''); ui.hint('時間快轉中', 4); }
   }
@@ -484,6 +499,7 @@ export function createVoyage(renderer, ctx) {
       if (V.tau >= V.target - 0.5) { V.rate = 1; if (V.step === 'skip1') { V.tau = TH; beginFlip(); } else arrive(); }
     } else if (V.step !== 'orbit') { V.rate = 1; V.tau += (V.step === 'flip' ? 0 : dt); }
     if (V.step === 'flip') flipTick(dt);
+    callTick(dt);
     if (V.step === 'orbit') V.arrT += dt;
     // the clocks: the faster she goes, the slower Vega's clock runs (v²/2c²)
     const { v } = tripAt(V.tau), sdt = dt * V.rate;
@@ -521,7 +537,7 @@ export function createVoyage(renderer, ctx) {
     propsTick(dt, g);
 
     // interactions
-    const near = V.seated || V.step === 'flip' ? null : nearest(); V.near = near;
+    const near = V.seated || V.step === 'flip' || V.step === 'call' ? null : nearest(); V.near = near;
     ui.prompt(near ? `<b>${input.touch ? '互動' : 'E'}</b>${near.label}` : '');
     if (near && consume('interact')) near.act();
 
@@ -591,16 +607,18 @@ export function createVoyage(renderer, ctx) {
   let cineK = 0, cineMode = null; const _lk = new THREE.Vector3(), _cc = new THREE.Vector3();
   function camTick(dt) {
     const sens = input.touch ? 0.006 : 0.0045;
-    V.camYaw -= input.look.dx * sens; V.camPitch = clamp(V.camPitch + input.look.dy * sens * 0.8, -0.7, 1.2);
+    V.camYaw -= input.look.dx * sens; const own = !!(ctx.eye && ctx.eye().on); V.camPitch = clamp(V.camPitch + input.look.dy * sens * 0.8, own ? -1.35 : -0.7, own ? 1.35 : 1.2);
     hero.headPos(pivot); pivot.y -= 0.1;
     if (V.seated) pivot.y -= 0.35;
-    const want = V.step === 'flip' && V.flipT > 5 && V.flipT < 25 ? 'dome' : V.step === 'orbit' && V.arrT < 15 && !V.seated ? 'floor' : null;
+    const want = V.step === 'call' ? 'call' : V.step === 'flip' && V.flipT > 5 && V.flipT < 25 ? 'dome' : V.step === 'orbit' && V.arrT < 15 && !V.seated ? 'floor' : null;
     if (want) cineMode = want;
     cineK = damp(cineK, want ? 1 : 0, 1.3, dt);
     if (cineK > 0.01 && cineMode === 'floor') {
       const yawW = Math.atan2(pivot.x, pivot.z) + 0.5;      // stand off from the centre, a little to one side
       V.camYaw = dampAngle(V.camYaw, yawW, 2.2 * cineK, dt); V.camPitch = damp(V.camPitch, 0.95, 2.2 * cineK, dt);
     }
+    if (own && want === 'dome') V.camPitch = damp(V.camPitch, -1.08, 1.1, dt);      // through his own eyes: the head goes back, the sun comes over
+    if (own && want === 'call') { cscr.getWorldPosition(SCR); V.camYaw = dampAngle(V.camYaw, Math.atan2(pivot.x - SCR.x, pivot.z - SCR.z), 4, dt); V.camPitch = damp(V.camPitch, Math.asin(clamp((pivot.y + 0.1 - SCR.y) / Math.max(0.3, pivot.distanceTo(SCR)), -1, 1)), 4, dt); }
     if (want === 'dome' && V.domeA == null) V.domeA = Math.atan2(pivot.x, pivot.z) + Math.PI + 0.5;   // across from him, so he floats between us and the glass
     if (!want) V.domeA = null;
     holo.material.opacity = 1 - (cineMode === 'floor' ? cineK : 0);
@@ -621,8 +639,21 @@ export function createVoyage(renderer, ctx) {
       cam.position.lerp(_cc.set(Math.sin(a) * 2.5, 1.15, Math.cos(a) * 2.5), cineK);
       _lk.lerp(_cc.set(0, H + 2.9, 0), 0.72 * cineK);
     }
+    if (cineK > 0.01 && cineMode === 'call') {      // over his shoulder, slowly closer
+      const q = smooth(0, 11, V.callT || 0); cam.position.lerp(_cc.set(COMMS.x - 1.52 + 0.34 * q, 1.70 - 0.03 * q, COMMS.z - 0.56 + 0.10 * q), cineK); _lk.lerp(_cc.copy(cscr.position).add(_w2.set(0, -0.03, 0.05)), cineK); }
+    // sitting through forty hours: until the player turns the camera himself it is cut like a film. When Lyra speaks: what he sees, then what it does to him
+    if (input.look.dx || input.look.dy) V.idleLook = 0; else V.idleLook = (V.idleLook || 0) + dt;
+    if (V.seated && !own && (V.step === 'skip1' || V.step === 'skip2') && V.idleLook > 1.6) {
+      const hers = inset && inset.visible; V.shotT = (V.shotT || 0) + dt; if (hers && !V.wasHers) { V.shot = 'over'; V.shotT = 0; } else if (hers && V.shot === 'over' && V.shotT > 2.3) { V.shot = 'face'; V.shotT = 0; } else if (!hers && V.shotT > 7.5) { V.shot = V.shot === 'over' ? 'wide' : V.shot === 'wide' ? 'face' : 'over'; V.shotT = 0; } V.wasHers = hers; const u = V.shotT, sh = V.shot || (V.shot = 'over'); V.shotOn = true;
+      if (sh === 'over') { cam.position.set(SEAT.x + 0.80 - 0.015 * u, 1.60, SEAT.z + 1.22 - 0.04 * u); _lk.set(-0.72, 1.62, -7.3); cam.fov = 48; }
+      else if (sh === 'face') { cam.position.set(SEAT.x + 0.52 - 0.012 * u, 1.33, SEAT.z - 1.02 + 0.02 * u); _lk.set(SEAT.x + 0.03, 1.235, SEAT.z - 0.06); cam.fov = 30; }
+      else { cam.position.set(3.7 - 0.05 * u, 2.35, -1.6 - 0.04 * u); _lk.set(-0.9, 1.15, -5.9); cam.fov = 46; }
+      cam.up.set(0, 1, 0); cam.lookAt(_lk); cam.updateProjectionMatrix(); return;
+    }
+    V.shotOn = false;
     cam.up.set(0, 1, 0); cam.lookAt(_lk);
-    cam.fov = 62 + (cineMode === 'dome' ? 12 : 6) * cineK; cam.updateProjectionMatrix();
+    cam.fov = 62 + (cineMode === 'dome' ? 12 : cineMode === 'call' ? -25 : 6) * cineK; cam.updateProjectionMatrix();
+    if (ctx.eye) { const on = ctx.eye().take(cam, hero, ray, dt, { fov: 74, ahead: V.seated ? 0.15 : 0.19 }); hero.st.face = own && ctx.eye().k > 0.4 && !V.seated ? V.camYaw + Math.PI : null; void on; }
   }
   function outsideTick(dt) {
     const inv = _q.copy(shipQ).invert();
@@ -648,11 +679,12 @@ export function createVoyage(renderer, ctx) {
     camOut.quaternion.copy(shipQ).multiply(cam.quaternion); camOut.fov = cam.fov; camOut.position.set(0, 0, 0);
     // a little of what is outside lights the room: Mars glow from below in orbit
     const marsBelow = _w.copy(MARS_DIR).applyQuaternion(inv);
-    marsL.position.copy(marsBelow).multiplyScalar(6); marsL.intensity = 0.7 * smooth(0.2, 0.9, ang) * Math.max(0, -marsBelow.y);
+    marsL.position.copy(marsBelow).multiplyScalar(6); marsL.userData.k = smooth(0.2, 0.9, ang) * Math.max(0, -marsBelow.y); marsL.intensity = 0.7 * marsL.userData.k;
   }
-  function lightTick() {
-    const sI = sunInterior();
+  function lightTick(dt) {
+    const sI = _sI.copy(sunInterior());
     // through the dome only when the sun is above the deck, inside the dome's cone
+    if (HELM) { HELM.update(dt, { sun: sI, mars: _w2.copy(MARS_DIR).applyQuaternion(_q.copy(shipQ).invert()), marsK: marsL.userData.k || 0, step: V.step, gK: V.gK, seated: V.seated, rate: V.rate, who: hero.st.pos, cam, sunL, marsL }); return; }
     const up = Math.max(0, sI.y);
     const inCone = smooth(0.82, 0.95, up);
     sunL.position.copy(sI).multiplyScalar(10); sunL.intensity = 2.2 * inCone;
@@ -714,6 +746,6 @@ export function createVoyage(renderer, ctx) {
     V.idleT = near ? 0 : (V.idleT || 0) + dt;
     if (V.idleT > 18) { V.idleT = -40; ui.say('六分儀', g.say + (input.touch ? '撳「互動」。' : '去到按 E。'), 5); }
   }
-  function stop() { V.on = false; renderer.shadowMap.enabled = false; $('vhud').classList.add('hidden'); $('wp').classList.add('hidden'); ui.prompt(''); }
+  function stop() { V.on = false; if (ctx.eye) ctx.eye().off(hero, cam); renderer.shadowMap.enabled = false; $('vhud').classList.add('hidden'); $('wp').classList.add('hidden'); ui.prompt(''); }
   return { roots: [inn, out], start, update, render, stop, V, hero, cam, get step() { return V.step; } };
 }

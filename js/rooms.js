@@ -25,22 +25,24 @@ export function loadRoom(name) {
 }
 
 // the panorama taken in the middle of the room, as blurred reflections
-export function roomEnv(renderer, R) {
-  const sc = new THREE.Scene(), m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { uM: { value: R.env }, uS: { value: R.H.env.s } }, vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+export function roomEnv(renderer, R, k = 1) {
+  const sc = new THREE.Scene(), m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { uM: { value: R.env }, uS: { value: R.H.env.s * k } }, vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: 'uniform sampler2D uM; uniform float uS; varying vec3 vD; void main(){ vec3 d = normalize(vD); vec3 e = textureLod(uM, vec2(atan(d.z, d.x) / 6.2831853 + 0.5, 0.5 - asin(d.y) / 3.14159265), 0.0).rgb; gl_FragColor = vec4(e * e * uS, 1.0); }' });
   sc.add(new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), m)); const pm = new THREE.PMREMGenerator(renderer), rt = pm.fromScene(sc, 0, 0.1, 50); pm.dispose(); m.dispose(); return rt.texture;
 }
 
 const LFB = THREE.ShaderChunk.lights_fragment_begin.replace('( NUM_POINT_LIGHTS > 0 )', '( 0 > 0 )');
+// (light and tint are taken at the covered part of a pixel: on a thin slat the pixel's centre lies outside the triangle, and what is extrapolated there glitters)
 // one material of a room. sun: the scene's directional light still falls on it, with its shadows; sunC, sunAt: in its own colour, inside [x, z, radius] only.
-// lamp: so do spot lights, for places somebody walks through with a lamp
-export function roomMaterial(R, d, { lit, env, sun = false, lamp = false, sunC = null, sunAt = null, amb = null, dim }) {
+// lamp: so do spot lights, for places somebody walks through with a lamp. gate: { glsl, colors, soft }: directional lights come in only through the openings the
+// glsl function float gate(vec3 p, vec3 toLight, float soft) knows, each in its own colour
+export function roomMaterial(R, d, { lit, env, sun = false, lamp = false, sunC = null, sunAt = null, amb = null, gate = null, dim }) {
   const maps = d.tex && (d.tex.includes('.') ? [R.tx[d.tex]] : R.tx[d.tex]), c = d.color || [1, 1, 1], H = R.H, glow = d.show ?? d.emit ?? 0;
   const m = new THREE.MeshStandardMaterial({ map: maps ? maps[0] : null, normalMap: maps && maps[1] ? maps[1] : null, roughness: d.rough ?? 0.6, metalness: d.metal || 0, envMap: d.out ? null : env, envMapIntensity: 1, side: d.two ? THREE.DoubleSide : THREE.FrontSide }); m.color.setRGB(...c); if (d.blend) { m.transparent = true; m.depthWrite = false; } else if (d.clip) { m.alphaTest = 0.45; } if (d.glass) { m.transparent = true; m.opacity = d.glass; m.depthWrite = false; m.roughness = 0.04; m.side = THREE.DoubleSide; } if (d.offset) { m.polygonOffset = true; m.polygonOffsetFactor = d.offset; }
   const S = H.light.s, T = H.light.tint, B = H.env.box, EY = H.env.eye, nm = !!m.normalMap;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uL1: { value: R.l1 }, uL2: { value: R.l2 }, uDim: dim, uB0: { value: new THREE.Vector3(B[0], B[1], B[2]) }, uB1: { value: new THREE.Vector3(B[3], B[4], B[5]) }, uEye: { value: new THREE.Vector3(...EY) }, uGlow: { value: glow } });
-    sh.vertexShader = `attribute vec4 aT; attribute ${lit === 'l' ? 'vec2' : 'vec4'} aL; varying vec4 vT; varying ${lit === 'l' ? 'vec2' : 'vec4'} vL; varying vec3 vRW;\n` + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vT = aT; vL = aL; vRW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.vertexShader = `attribute vec4 aT; attribute ${lit === 'l' ? 'vec2' : 'vec4'} aL; centroid varying vec4 vT; centroid varying ${lit === 'l' ? 'vec2' : 'vec4'} vL; varying vec3 vRW;\n` + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vT = aT; vL = aL; vRW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     let f = sh.fragmentShader; const rep = (a, b) => { if (!f.includes(a)) console.warn('room shader', a); f = f.replace(a, b); };
     rep('#include <map_fragment>', `#include <map_fragment>
       vec3 bk; vec2 bk2; ${lit === 'l' ? 'bk = texture2D(uL1, vL).rgb; bk2 = texture2D(uL2, vL).rg;' : 'bk = vL.rgb; bk2 = vec2(vL.a, vT.a);'}
@@ -51,6 +53,7 @@ export function roomMaterial(R, d, { lit, env, sun = false, lamp = false, sunC =
     if (glow) rep('#include <emissivemap_fragment>', `totalEmissiveRadiance += diffuseColor.rgb * uGlow * ${d.dim ? 'uDim.' + d.dim : '1.0'};`);
     let L = LFB; if (!lamp) L = L.replace('( NUM_SPOT_LIGHTS > 0 )', '( 0 > 0 )'); if (!sun) L = L.replace('( NUM_DIR_LIGHTS > 0 )', '( 0 > 0 )');
     if (sunC) { sh.uniforms.uSunC = { value: sunC }; L = L.replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight ); directLight.color = uSunC * step(length(vRW.xz - vec2(${sunAt[0].toFixed(3)}, ${sunAt[1].toFixed(3)})), ${sunAt[2].toFixed(2)});`); }
+    if (gate) { sh.uniforms.uGC = { value: gate.colors }; sh.uniforms.uGS = { value: gate.soft }; L = L.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color = uGC[ UNROLLED_LOOP_INDEX ] * gate( vRW, inverseTransformDirection( directLight.direction, viewMatrix ), uGS[ UNROLLED_LOOP_INDEX ] );'); }
     L = L.replace('vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );', `vec3 irradiance = bk;${nm ? ' irradiance *= clamp(1.0 + 1.5 * dot(normal - gN, normalize((viewMatrix * vec4(0.25, 0.9, 0.2, 0.0)).xyz + gN)), 0.35, 1.6);' : ''}`).replace('( NUM_HEMI_LIGHTS > 0 )', '( 0 > 0 )'); rep('#include <lights_fragment_begin>', L);
     // reflections: the panorama is moved to where this point really sees the walls, and goes dark where the light does
     if (d.out) rep('#include <lights_fragment_maps>', '#ifdef USE_ENVMAP\n radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * clamp(0.18 + dot(bk, vec3(0.6)), 0.0, 1.0);\n#endif');
@@ -60,14 +63,14 @@ export function roomMaterial(R, d, { lit, env, sun = false, lamp = false, sunC =
       #endif
     }`);
     if (sun) rep('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(1.15));');   // a wet floor may glitter, not burn a hole in the picture
-    sh.fragmentShader = `${sunC ? 'uniform vec3 uSunC; ' : ''}uniform sampler2D uL1, uL2; uniform vec4 uDim; uniform vec3 uB0, uB1, uEye; uniform float uGlow; varying vec4 vT; varying ${lit === 'l' ? 'vec2' : 'vec4'} vL; varying vec3 vRW;\n` + f;
+    sh.fragmentShader = `${sunC ? 'uniform vec3 uSunC; ' : ''}${gate ? `uniform vec3 uGC[${gate.colors.length}]; uniform float uGS[${gate.colors.length}];\n${gate.glsl}\n` : ''}uniform sampler2D uL1, uL2; uniform vec4 uDim; uniform vec3 uB0, uB1, uEye; uniform float uGlow; centroid varying vec4 vT; centroid varying ${lit === 'l' ? 'vec2' : 'vec4'} vL; varying vec3 vRW;\n` + f;
   };
-  m.customProgramCacheKey = () => ['room', H.room, lit, nm, sun, lamp, !!sunC, d.big || 0, d.rmin || 0, glow > 0, d.dim || '', d.out || 0].join('|'); return m;
+  m.customProgramCacheKey = () => ['room', H.room, lit, nm, sun, lamp, !!sunC, !!gate, d.big || 0, d.rmin || 0, glow > 0, d.dim || '', d.out || 0].join('|'); return m;
 }
 
 // put a room into the scene. Returns { group, dim (x main, y second, z third, w reflections), mats, parts }
-export function createRoom(renderer, root, name, { sun = false, lamp = false, sunC = null, sunAt = null, amb = null, dress = null, cast = false } = {}) {
+export function createRoom(renderer, root, name, { sun = false, lamp = false, sunC = null, sunAt = null, amb = null, gate = null, dress = null, cast = false } = {}) {
   const R = have.get(name); if (!R) return null; const env = R.pm || (R.pm = roomEnv(renderer, R)), dim = { value: new THREE.Vector4(1, 1, 1, 1) }, mats = {}, g = new THREE.Group(), parts = []; g.name = name;
-  for (const e of R.geo) { if (R.H.mats[e.m].ghost) continue; const k = e.m + '|' + e.k; let m = mats[k]; if (!m) { m = mats[k] = roomMaterial(R, R.H.mats[e.m], { lit: e.k, env, sun, lamp, sunC, sunAt, amb, dim }); dress && dress(m, e.m, e.k); } const o = new THREE.Mesh(e.g, m); o.receiveShadow = sun; o.castShadow = cast && !m.transparent; o.userData.live = true; if (m.transparent) o.renderOrder = 2; g.add(o); parts.push(o); }
+  for (const e of R.geo) { if (R.H.mats[e.m].ghost) continue; const k = e.m + '|' + e.k; let m = mats[k]; if (!m) { m = mats[k] = roomMaterial(R, R.H.mats[e.m], { lit: e.k, env, sun, lamp, sunC, sunAt, amb, gate, dim }); dress && dress(m, e.m, e.k); } const o = new THREE.Mesh(e.g, m); o.receiveShadow = sun; o.castShadow = cast && !m.transparent; o.userData.live = true; if (m.transparent) o.renderOrder = 2; g.add(o); parts.push(o); }
   root.add(g); return { group: g, dim: dim.value, mats, parts, R, solid: R.H.solid };
 }

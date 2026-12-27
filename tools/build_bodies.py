@@ -1,7 +1,7 @@
 import numpy as np, json, cv2, sys
 from scipy.ndimage import gaussian_filter
 import mh; from mh import *
-OUT='/home/claude/beyond-the-horizon/'
+OUT=(sys.argv[1] if len(sys.argv)>1 else '/home/claude/beyond-the-horizon/')
 import os; os.makedirs(OUT+'mdl',exist_ok=True)
 S=lambda a,b,x: (lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1))
 nrm=lambda a: a/np.maximum(np.linalg.norm(a,axis=-1,keepdims=True),1e-9)
@@ -163,8 +163,11 @@ def person_mesh(pk,name,v,fem,skin,hairc,clothed):
     lips=np.clip(upp+low+np.exp(-((y-ml)/.002)**2),0,1)*S(lw+.001,lw-.004,ax)*S(.11,.13,z); tint([.92,.62,.62] if not fem else [.98,.56,.58],lips*.9); tint([.35,.25,.25],np.exp(-((y-ml)/.0011)**2)*S(.026,.02,ax)*S(.12,.13,z)*.7)
     fine=n3(p,900,4); spots=S(.80,.9,n3(p,330,9)); tint([.8,.68,.6],spots*.35)
     # brows: arcs of short hairs
-    bx=(ax-.012)/.043; by=E[1]+.0215+.006*np.sin(np.clip(bx,0,1)*2.3)-.004*np.clip(bx,0,1)**3; bw=(.0052 if not fem else .0036)*(1-.55*np.clip(bx,0,1)); brow=S(1.15,.4,np.abs(y-by)/bw)*S(-.05,.08,bx)*S(1.06,.85,bx)*S(.05,.08,z); hs=.5+.5*np.sin((ax*1900+(y-by)*900*(1.2-bx))+n3(p,400,8)*6)
-    brow*=.45+.55*hs
+    bx=(ax-.012)/.043; bc=np.clip(bx,0,1); by=E[1]+.0215+.006*np.sin(bc*2.3)-.004*bc**3; bw=(.0056 if not fem else .0040)*(1-.58*bc**1.3)
+    # each hair leaves the skin in its own direction: up beside the nose, outward along the arch, down at the tail
+    th=np.radians(np.interp(bc,[0,.15,.45,.8,1],[82,62,34,14,-6])); wob=(n3(p,260,8)-.5)*.0016; u=ax*np.cos(th)+(y-by)*np.sin(th); w=-ax*np.sin(th)+(y-by)*np.cos(th)+wob; hq=lambda k,l,s: n3(np.stack([u*l,w*k,np.full_like(u,s*1.7)],-1),1.,20+s)
+    hs=np.maximum(S(.46,.62,hq(1500,150,1)),S(.50,.66,hq(1150,110,2))*.85); rag=(hq(1300,60,3)-.5)*.9; brow=S(1.10,.55,np.abs(y-by)/bw+rag)*S(-.06,.10,bx+rag*.10)*S(1.10,.86,bx+rag*.06)*S(.05,.08,z)
+    brow*=.24+.76*hs
     beard=np.zeros_like(y)
     if not fem:
         edge=np.interp(z,[.02,.06,.075,.1,.125,.15],[1.70,1.70,1.69,1.668,1.660,1.660]); beard=S(.006,-.012,y-edge)*S(1.585,1.612,y+.1*(z<.02))*(1-S(.0,.6,lips)); must=S(.031,.02,ax)*S(1.670,1.664,y)*S(1.650,1.655,y)*S(.12,.13,z)*(1-lips); beard=np.clip(np.maximum(beard,must)-g(0,ml-.02,.006,.004)*0,0,1); beard*=S(-.01,.02,z)
