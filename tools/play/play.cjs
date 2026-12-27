@@ -45,7 +45,7 @@ async function play(browser, key) {
       // the last frames are drawn: the black hole's picture gathers itself over a few of them
       const url = await page.evaluate(() => { window.__bthSkip = false; window.__tick(6); const c = document.getElementById(document.getElementById('game').classList.contains('hidden') ? 'c' : 'gc'); const u = c.toDataURL('image/png'); return u; });
       fs.writeFileSync(path.join(OUT, s.name + '.png'), Buffer.from(url.split(',')[1], 'base64')); res.shots[s.name] = true;
-      if (flag('fps')) res.ms[s.name] = await page.evaluate(() => { const c = document.getElementById(document.getElementById('game').classList.contains('hidden') ? 'c' : 'gc'), g = c.getContext('webgl2'), px = new Uint8Array(4), real = window.__real, t = []; for (let i = 0; i < 5; i++) { const a = real(); window.__tick(1); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); t.push(real() - a); } return t.sort((a, b) => a - b)[2]; });
+      if (flag('fps')) res.ms[s.name] = await page.evaluate(() => { const c = document.getElementById(document.getElementById('game').classList.contains('hidden') ? 'c' : 'gc'), g = c.getContext('webgl2'), px = new Uint8Array(4), real = window.__real, t = []; for (let i = 0; i < 7; i++) { const a = real(); window.__tick(1); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); t.push(real() - a); } return t.sort((a, b) => a - b)[3]; });
       await page.evaluate(() => { window.__bthSkip = true; }); for (const k of s.keys || []) await page.keyboard.up(k);
     }
   } catch (e) { note('STOPPED ' + e.message); }
