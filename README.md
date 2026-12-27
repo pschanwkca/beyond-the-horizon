@@ -4,11 +4,11 @@ A physics-based, half sci-fi space exploration game that runs in the browser (Th
 
 **Play:** https://pschanwkca.github.io/beyond-the-horizon/
 
-## What's in it (v0.24)
+## What's in it (v0.25)
 
 **The story**
 
-1. **Prologue, Earth, 3385.** A ruined masonry street under meteor fire, the spacesuit shop, NASA's east-coast launch site with its rocket garden and countdown clock, the hangar where the RJ-7 rocket pack hangs under a hole in the roof. Free flight over the burning coast and up through the clouds to 100 km, then Earth is drawn out into a stream toward the hole.
+1. **Prologue, Earth, 3385.** A ruined masonry street under meteor fire, the spacesuit shop, NASA's east-coast launch site with its rocket garden and countdown clock, the hangar where the RJ-7 rocket pack hangs under a hole in the roof. Then one unbroken climb: out through the roof, over the burning coast of Cape Canaveral, into the cloud, out above it, up to where the sky goes black and the faults open under you. Then the Earth is pulled apart.
 2. **Chapter 1, Mars.** The Morning Star's bridge, a weightless flip at the midpoint, orbit, then one unbroken shot from 400 km up, through a sheath of plasma, down along the dry river to Lyra's station on the measured floor of Jezero crater, where Perseverance landed. A reunion cut like a film, then on foot across the plain and into a lava tube. What lives there is met, not hunted: stand still, let it look at you, knock the rhythm back.
 3. **Chapter 2, eight relay masts.** Lyra left one on each of eight worlds. Fall from space to the ground on every one of them, walk, listen, find out who is answering.
 4. **Epilogue, home.** The Earth that is gone, one morning, from first light to sunrise.
@@ -28,6 +28,9 @@ A physics-based, half sci-fi space exploration game that runs in the browser (Th
 | Mars | Victoria crater, Opportunity | 0.38 g, dust-coloured sky, blue light round a low Sun |
 
 **Also**
+
+- **The end of the Earth is a calculation, not an animation.** A hundred thousand particles of iron and rock, with their own gravity, pressure and friction, circle a black hole a little closer than a planet can bear (`tools/finale/tde.c`). The crust you see breaking is broken along the plate boundaries the Earth really has.
+- **One real sky:** 18,850 catalogue stars and the photographed Milky Way, in their places, behind everything from the launch site to Mars.
 
 - **First person** everywhere (key B, or the button under the clocks): inside the helmet, with breath, scratches and sunlight on the glass.
 - **People move the way people move:** walk, jog, run, swim, talk and getting up are recorded human motion, with each foot placed on the real ground under it, up kerbs, stairs and heaps of rubble too. In low gravity the stride turns into a lope.
@@ -58,6 +61,8 @@ Three.js r160 loads from jsDelivr through the import map in `index.html`.
 | `js/city.js`, `js/classic.js` | Earth street |
 | `js/rooms.js`, `js/lab.js`, `js/site.js` | Places built and lit offline: the shop, building 07, the launch site and the cape behind it (`js/nasa.js` is the plain fallback); `js/helm.js` is the ship's bridge |
 | `js/lights.js` | Many lamps, few real lights: the ones that matter most follow you |
+| `js/flight.js`, `js/atmos.js`, `js/coast.js`, `js/cloud.js`, `js/plume.js`, `js/highsky.js` | The climb: the air's own light, the real coast, clouds you fly through, smoke, the sky above it |
+| `js/finale.js`, `js/breakup.js`, `js/rift.js` | The break-up of the Earth |
 | `tools/rooms/` | The places themselves, in Python: geometry, materials, signs, and the Blender Cycles bake |
 | `js/flight.js`, `js/meteors.js`, `js/finale.js` | Ascent, meteors, Earth's destruction |
 | `js/ship.js`, `js/voyage.js` | The Morning Star and the trip to Mars |

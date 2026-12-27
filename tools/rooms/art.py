@@ -159,7 +159,51 @@ def goods():                                                           # shelves
     im = Image.open(D2 + 'Space_Exploration_Vehicle__MMSEV.webp').convert('RGB').resize((1024, 1024), Image.LANCZOS); S.paste(im, (1024, 1024))
     for i, n in enumerate(('6S', '7S')): S.paste(grade(Image.open(D2 + f'Explorer_Jupiter_C_Rocket__jupiterc_blinn{n}.webp').convert('RGB').resize((512, 512), Image.LANCZOS), .92, .8, 1.0), (512 * i, 1536))
     return S
+def works():                                                           # fronts and roofs for the low buildings of the launch centre: four strips of 512 x 128 (48 m x 12 m), drawn at four times the size
+    r = np.random.default_rng(77); K = 4; W, H = 512 * K, 128 * K; m = W / 48.; out = Image.new('RGB', (1024, 256))
+    def grime(im, k=1., streaks=90):
+        a = np.asarray(im, float) / 255; h, w = a.shape[:2]; import cv2; n = cv2.resize(r.random((9, 34)).astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC); n2 = cv2.resize(r.random((40, 160)).astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC); f = 1 - k * (.10 * n + .10 * n2); st = np.zeros((h, w), np.float32)
+        for _ in range(streaks): x, y0, L, q = int(r.random() * w), int(r.random() * h * .8), int(r.uniform(.1, .7) * h), r.uniform(.05, .28); ww = int(r.uniform(2, 12)); st[y0:y0 + L, x:x + ww] = np.maximum(st[y0:y0 + L, x:x + ww], q * np.linspace(1, 0, len(st[y0:y0 + L]))[:, None])
+        st = cv2.GaussianBlur(st, (0, 0), 2.2); low = np.linspace(0, 1, h)[:, None] ** 7 * .35; a = a * (f - k * st - low)[..., None]; a = a * (1 - .10 * k) + a.mean(-1, keepdims=True) * np.array([.105, .097, .083]) * k; return Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8))
+    def glass(d, x0, y0, x1, y1, lit=.04, n=None):                         # one pane or a run of them: sky in it, a blind half down, now and then a lamp that nobody switched off
+        n = n or max(1, int(round((x1 - x0) / (1.5 * m)))); w = (x1 - x0) / n
+        for i in range(n):
+            a, b = x0 + i * w, x0 + (i + 1) * w; q = r.random(); c = (22 + int(18 * r.random()), 27 + int(18 * r.random()), 32 + int(20 * r.random())); c = (226, 176, 104) if q < lit else (9, 9, 10) if q < lit + .16 else c; d.rectangle((a, y0, b, y1), fill=c)
+            if q > .55: bl = y0 + (y1 - y0) * r.uniform(.15, .8); d.rectangle((a, y0, b, bl), fill=(118, 113, 102) if q > lit + .2 else (140, 118, 80)); [d.line((a, y, b, y), fill=(92, 88, 80), width=1) for y in np.arange(y0, bl, 5)]
+            elif q > .30: d.polygon([(a, y1), (a + w * .5, y0), (a + w * .8, y0), (a + w * .3, y1)], fill=tuple(min(255, v + 12) for v in c))
+            d.line((a, y0, a, y1), fill=(66, 66, 65), width=5)
+        d.rectangle((x0, y0, x1, y1), outline=(62, 62, 61), width=6); d.rectangle((x0 - 6, y1, x1 + 6, y1 + 9), fill=(150, 146, 137)); d.rectangle((x0 - 6, y1 + 9, x1 + 6, y1 + 20), fill=(84, 81, 76))
+    Y = lambda y: H - y * m
+    # 1 offices of the nineteen-sixties: concrete panels, ribbon windows, fins
+    im = Image.new('RGB', (W, H), (164, 160, 150)); d = ImageDraw.Draw(im)
+    for f in range(3):
+        y = 1.0 + f * 3.8; [glass(d, (.7 + i * 8) * m, Y(y + 2.0), (7.3 + i * 8) * m, Y(y), .02) for i in range(6)]; d.line((0, Y(y + 2.65), W, Y(y + 2.65)), fill=(126, 122, 114), width=6); d.line((0, Y(y + 2.75), W, Y(y + 2.75)), fill=(188, 184, 174), width=4)
+    for i in range(7): d.rectangle((i * 8 * m - 12, 0, i * 8 * m + 12, H), fill=(176, 172, 162)); d.line((i * 8 * m + 13, 0, i * 8 * m + 13, H), fill=(98, 95, 89), width=5)
+    d.rectangle((19.0 * m, Y(2.9), 21.6 * m, H), fill=(34, 38, 42)); d.line((20.3 * m, Y(2.9), 20.3 * m, H), fill=(120, 120, 118), width=6); d.rectangle((18.2 * m, Y(3.25), 22.4 * m, Y(2.95)), fill=(140, 136, 128)); out.paste(grime(im).resize((512, 128), Image.LANCZOS), (0, 0))
+    # 2 laboratories: metal panels in two greys, punched windows, louvres, pipes on brackets
+    im = Image.new('RGB', (W, H), (132, 137, 139)); d = ImageDraw.Draw(im)
+    for i in range(32): c = 128 + int(r.integers(-9, 10)); d.rectangle((i * 1.5 * m, 0, (i + 1) * 1.5 * m, H), fill=(c, c + 4, c + 6)); d.line((i * 1.5 * m, 0, i * 1.5 * m, H), fill=(86, 90, 92), width=4)
+    [d.line((0, Y(y), W, Y(y)), fill=(92, 96, 98), width=5) for y in (3.9, 7.8)]
+    for f in range(3):
+        for i in range(10):
+            x = (1.2 + i * 4.7) * m; q = r.random(); y = 1.2 + f * 3.9
+            if q < .62: glass(d, x, Y(y + 1.7), x + 2.4 * m, Y(y), .02, 2)
+            elif q < .82: d.rectangle((x, Y(y + 1.8), x + 2.6 * m, Y(y)), fill=(74, 77, 78)); [d.line((x, v, x + 2.6 * m, v), fill=(112, 116, 117), width=5) for v in np.arange(Y(y + 1.8), Y(y), 13)]
+    for x in (8.6, 23.3, 38.7): d.rectangle((x * m, 0, x * m + 15, H), fill=(150, 146, 138)); d.line((x * m + 17, 0, x * m + 17, H), fill=(72, 75, 76), width=6)
+    d.rectangle((44.0 * m, Y(2.3), 45.2 * m, H), fill=(60, 86, 96)); out.paste(grime(im).resize((512, 128), Image.LANCZOS), (512, 0))
+    # 3 workshops: ribbed sheet, roller doors, a strip of dirty skylight, rust
+    im = Image.new('RGB', (W, H), (150, 148, 140)); d = ImageDraw.Draw(im); [d.line((x, 0, x, H), fill=(118, 116, 110), width=4) for x in np.arange(0, W, 13)]; [d.line((x + 5, 0, x + 5, H), fill=(172, 170, 161), width=3) for x in np.arange(0, W, 13)]
+    import cv2; oc = lambda a, b: cv2.resize(r.random((a, b)).astype(np.float32), (W, H), interpolation=cv2.INTER_CUBIC); n = oc(5, 40) * .40 + oc(9, 150) * .35 + oc(60, 420) * .25; k = np.clip((n - .56) * 5, 0, .62)[..., None]; a = np.asarray(im, float); a = a * (1 - k) + np.array([98, 60, 38]) * k; im = Image.fromarray(a.clip(0, 255).astype(np.uint8)); d = ImageDraw.Draw(im)
+    d.rectangle((0, Y(10.2), W, Y(8.9)), fill=(96, 104, 104)); [d.line((x, Y(10.2), x, Y(8.9)), fill=(70, 74, 74), width=4) for x in np.arange(0, W, 1.2 * m)]
+    for x, w, c, op in ((3, 5.4, (128, 60, 36), 0), (12, 5.4, (112, 112, 106), .45), (21, 7.2, (60, 82, 96), 0), (33, 5.4, (112, 112, 106), 1.), (42, 4.2, (132, 118, 64), 0)):
+        d.rectangle((x * m, Y(5.6), (x + w) * m, H), fill=(14, 13, 12)); top = Y(5.6) + (H - Y(5.6)) * (1 - op); d.rectangle((x * m, Y(5.6), (x + w) * m, top), fill=c); [d.line((x * m, v, (x + w) * m, v), fill=tuple(int(q * .7) for q in c), width=4) for v in np.arange(Y(5.6), top, 15)]; d.rectangle((x * m - 8, Y(5.6) - 8, (x + w) * m + 8, H), outline=(84, 82, 77), width=9)
+    im = grime(im, 1.3, 170); out.paste(im.resize((512, 128), Image.LANCZOS), (0, 128))
+    # 4 a flat roof seen from the air (48 x 12, laid sideways): felt in lanes, ponds that dried, patches; and plain gravel
+    im = Image.new('RGB', (W, H), (92, 88, 82)); d = ImageDraw.Draw(im)
+    for i in range(48): c = 88 + int(r.integers(-9, 10)); d.rectangle((i * m, 0, (i + 1) * m, H), fill=(c, c - 3, c - 8)); d.line((i * m, 0, i * m, H), fill=(64, 61, 57), width=4)
+    for _ in range(26): x, y, w, h = r.random() * W, r.random() * H, r.uniform(.5, 3) * m, r.uniform(.4, 1.8) * m; c = int(r.integers(58, 122)); d.rectangle((x, y, x + w, y + h), fill=(c, c - 3, c - 7))
+    im = grime(im, 1.2, 30); a = np.asarray(im, float); n = oc(6, 22) * .6 + oc(22, 90) * .28 + oc(80, 320) * .12; k = np.clip((n - .55) * 7, 0, 1)[..., None]; e = np.clip(1 - np.abs(n - .565) * 34, 0, 1)[..., None]; a = a * (1 - .30 * k) + 34 * e * .5; out.paste(Image.fromarray(a.clip(0, 255).astype(np.uint8)).resize((512, 128), Image.LANCZOS), (512, 128)); return out
 def cape():                                                            # the big old buildings: NASA 3D Resources, thirteen centuries of weather on them
     TI = os.environ.get('TI', '/home/claude/b/ti/'); r = np.random.default_rng(12); S = Image.new('RGB', (1024, 1024), (120, 120, 118)); v = Image.open(TI + 'Vehicle_Assembly_Building__VAB___lambert7SG_001.webp').convert('RGB').resize((768, 768), Image.LANCZOS); d = ImageDraw.Draw(v); d.rectangle((626, 672, 748, 768), fill=(226, 226, 224)); a = np.asarray(v).astype(np.float32) / 255; n = lambda sx, sy, k: cv2.resize(cv2.GaussianBlur(r.normal(size=(sy, sx)).astype(np.float32), (0, 0), 1.2), (768, 768), interpolation=cv2.INTER_CUBIC) * k
-    a = a * (.80 + n(40, 40, .10) + n(120, 9, .12) + n(9, 120, .10))[..., None]; a = a * .86 + a.mean(-1, keepdims=True) * np.array([.16, .145, .125]); S.paste(Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)), (0, 0)); S.paste(Image.open(TI + 'Mobile_Launcher__assembled___mobilelauncher_mat.webp').convert('RGB').resize((256, 256)), (768, 0)); S.paste(Image.open(TI + 'Deep_Space_Network_34_meter__tex_02.webp').convert('RGB').resize((256, 256)), (768, 256)); S.paste(Image.open(TI + 'Deep_Space_Network_34_meter__tex_01.webp').convert('RGB').resize((256, 256)), (768, 512)); return S
+    a = a * (.80 + n(40, 40, .10) + n(120, 9, .12) + n(9, 120, .10))[..., None]; a = a * .86 + a.mean(-1, keepdims=True) * np.array([.16, .145, .125]); S.paste(Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)), (0, 0)); S.paste(Image.open(TI + 'Mobile_Launcher__assembled___mobilelauncher_mat.webp').convert('RGB').resize((256, 256)), (768, 0)); S.paste(Image.open(TI + 'Deep_Space_Network_34_meter__tex_02.webp').convert('RGB').resize((256, 256)), (768, 256)); S.paste(Image.open(TI + 'Deep_Space_Network_34_meter__tex_01.webp').convert('RGB').resize((256, 256)), (768, 512)); S.paste(works(), (0, 768)); return S
 if __name__ == '__main__': im = globals()[sys.argv[1]](); im.save(sys.argv[2]); print(sys.argv[1], im.size)

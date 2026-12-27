@@ -17,8 +17,9 @@ import { makeEnv } from './env.js';
 import { makeSparks, makeFires, makeSmoke, makeAsh } from './fx.js';
 import { createMeteors } from './meteors.js';
 import { createPlayer } from './player.js';
+import { HELD } from './atmos.js';
 import { FreeFlight, createSkyScene, vmaxAt, RE, SPACE_H, LAUNCH } from './flight.js';
-import { createFinale, FIN_LEN } from './finale.js';
+import { createFinale, FIN_LEN, FIN_CUT } from './finale.js';
 import { BH_DIR, MARS_DIR } from './doomsky.js';
 import { createEye, makeVisor } from './eye.js';
 import { music, fx, voice, loadFx, opts as sndOpts } from './music.js';
@@ -76,12 +77,13 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
   // the street goes through the film stack: bloom on fire and the disc, shafts from the hole, a grade with cool shadows
   const post = createPost(renderer), rayP = new THREE.Vector3(); let rayK = 0;
   post.look({ bloom: 0.34, thr: 1.0, vig: 0.3, grain: 0.03, tint: [1.06, 1.06, 1.06], split: 1 });
-  function drawCity(inside) {
+  function drawCity(inside, back = null, out = 0) {
     rayP.copy(BH_DIR).multiplyScalar(900).add(camera.position).project(camera);
     const seen = rayP.z < 1 && Math.abs(rayP.x) < 1.5 && Math.abs(rayP.y) < 1.6;
-    rayK += (((quality > 0 && seen && !inside) ? 0.4 * (1 - smooth(0.7, 1.5, Math.max(Math.abs(rayP.x), Math.abs(rayP.y)))) : 0) - rayK) * 0.12;
+    rayK += (((quality > 0 && seen && !inside) ? 0.4 * (1 - out) * (1 - smooth(0.7, 1.5, Math.max(Math.abs(rayP.x), Math.abs(rayP.y)))) : 0) - rayK) * 0.12;
     post.ray.set(rayP.x * 0.5 + 0.5, rayP.y * 0.5 + 0.5, rayK < 0.01 ? 0 : rayK);
-    post.render(scene, camera, W, H, G.t);
+    if (out > 0) { const o = {}; for (const k in LOOK0) o[k] = lerp(LOOK0[k], LOOK1[k], out); const t = lerp(1.06, 0.97, out); o.tint = [t, t, t]; post.look(o); } else if (rayK >= 0 && post.wasOut) post.look({ ...LOOK0, tint: [1.06, 1.06, 1.06] }); post.wasOut = out > 0;
+    post.render(scene, camera, W, H, G.t, back);
   }
   const player = createPlayer(scene);
   const meteors = createMeteors(scene, { sparks, fires, smoke, floorAt: city.floorAt });
@@ -89,7 +91,11 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
   const PL = poolLights(scene, { points: 5, spots: 2 });
 
   const fl = new FreeFlight();
-  const S = createSkyScene(renderer);
+  const S = createSkyScene(renderer); S.wantCoast({ steps: quality > 1 ? 64 : 44, scale: quality > 1 ? 0.5 : 0.34 }).catch((e) => console.warn('coast', e));
+  // with the real coast here, the street's scene and the sky's are one place: he may go where he likes, and nobody sees the hand-over
+  const COAST = () => !!(S.HI && S.HI.clouds), cityUp = () => (COAST() ? 1150 : CITY_UP), cityDown = () => (COAST() ? 1080 : CITY_DOWN), camCity = new THREE.PerspectiveCamera(62, 1, 0.5, 14000); let outside = false;
+  function goOut(on) { if (on === outside) return; outside = on; city.far(on); HELD.uAirMix.value = 0; if (on) scene.add(S.HI.C.town); else { scene.remove(S.HI.C.town); camera.near = 0.08; camera.far = 3000; } }
+  const LOOK0 = { bloom: 0.34, thr: 1.0, vig: 0.3, grain: 0.03, split: 1 }, LOOK1 = { bloom: 0.26, thr: 1.25, vig: 0.32, grain: 0.03, split: 0.9 };
   const FIN = createFinale(renderer);
   const ship = createShip(); FIN.near.add(ship.root); ship.root.visible = false;
 
@@ -145,7 +151,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
     player.st.dead = false; player.st.hp = 100; player.st.lying = 0; player.st.frozen = false; player.st.mode = 'walk'; player.st.thrust = 0;
     player.root.visible = true; player.shadow.visible = true; player.setShield(0); player.root.rotation.set(0, 0, 0);
     meteors.clear(); S.clearRocks(); fl.reset();
-    flightHud(false); scene.fog.density = 0.0062; G.dust = 0; $('dust').style.opacity = 0;
+    goOut(false); flightHud(false); scene.fog.density = 0.0062; G.dust = 0; $('dust').style.opacity = 0;
     $('game').classList.remove('cine', 'postEarth'); $('cd').classList.remove('ff'); marks.forEach((m) => (m.style.opacity = 0)); $('aAltK').textContent = '高度';
     $('endT').classList.remove('on'); $('wp').classList.add('hidden'); ship.root.visible = false; RV.phase = '';
     VOY.stop(); document.body.classList.remove('voyage'); $('game').classList.remove('ended', 'final'); $('endTline').textContent = '第一章　火星'; $('eNext').classList.add('hidden');
@@ -203,7 +209,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
   // ---------------- free flight ----------------
   const fwd = new THREE.Vector3(), rgt = new THREE.Vector3(), dir = new THREE.Vector3(), camOff = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
   function beginFlight() {
-    G.mode = 'fly'; G.step = 'fly'; fl.reset(player.st.pos.clone()); G.ff = false;
+    G.mode = 'fly'; G.step = 'fly'; fl.reset(player.st.pos.clone()); G.ff = false; if (COAST()) goOut(true);
     G.fYaw = -Math.PI / 2; G.fPitch = 0.12;          // facing east: out over the sea, toward the sunrise and the Wanderer
     G.lookIdle = 0; G.heroYaw = player.st.yaw; G.lean = 0; G.airT = 4; G.rockT = 2;
     player.st.mode = 'fly'; flightHud(true);
@@ -271,13 +277,14 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
       const vn = fl.vel.x * nx + fl.vel.y * ny + fl.vel.z * nz;
       if (vn < 0) { fl.vel.x -= nx * vn; fl.vel.y -= ny * vn; fl.vel.z -= nz * vn; }
     }
-    const floor = Math.max(0, city.floorAt(cc.x, cc.z, cc.y - 1));
+    const floor = Math.max(0, city.floorAt(cc.x, cc.z, cc.y - 1), outside && cc.y < 160 ? S.HI.C.roof(cc.x, cc.z) : 0);
     if (cc.y - 1 < floor) { cc.y = floor + 1; if (fl.vel.y < 0) fl.vel.y = 0; }
     fl.pos.set(cc.x, cc.y - 1, cc.z);
     edge();
   }
   // the street map is finite: down low, keep the hero over it
   function edge() {
+    if (outside) return;
     const dx = fl.pos.x - LAUNCH.x, dz = fl.pos.z - LAUNCH.z, r = Math.hypot(dx, dz);
     if (r > 820 && fl.pos.y < CITY_UP + 40) {
       const k = Math.min(1, (r - 820) / 120);
@@ -525,8 +532,8 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
     ui.obj(''); $('cd').classList.add('ff');
   }
   function beginFinale() {
-    readyHelm(); G.mode = 'finale'; ui.clear(); store.set('cp2', { cp: 'space', timeLeft: 0 }); $('timeLabel').textContent = '時間加快 ×60';
-    FIN.begin(fl.h / 1000);
+    readyHelm(); G.mode = 'finale'; ui.clear(); store.set('cp2', { cp: 'space', timeLeft: 0 }); $('timeLabel').textContent = '時間加快 ×133';
+    FIN.begin(fl.h / 1000); S.clearRocks(); fl.thrust = 0;
     flightHud(false); $('ghud').classList.add('hidden'); $('obj').classList.remove('on'); $('hint').classList.remove('on'); $('cd').classList.remove('ff');
     $('game').classList.add('cine'); marks.forEach((m) => (m.style.opacity = 0)); $('dust').style.opacity = 0; $('white').style.opacity = 0;
     audio.rumble(0.1); audio.breath(true, 0); audio.wind(0);
@@ -772,8 +779,8 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
       city.update(dt, G.t, skyProg, G.timeLeft, smoke); city.shadowFollow(fl.pos);
       fill.position.copy(camera.position).lerp(fl.pos, 0.4); fill.position.y += 1.2;
       // looking down through thinner smoke as you rise, then into the smoke ceiling that hands over to the Earth view
-      scene.fog.density = lerp(lerp(0.0062, 0.0024, smooth(12, 160, fl.h)), 0.03, smooth(320, CITY_DOWN, fl.h));
-      G.dust = smooth(330, CITY_DOWN, fl.h);
+      if (outside) { const k = smooth(14, 70, fl.h); HELD.uAirMix.value = k; scene.fog.density = lerp(0.0062, 0.0007, smooth(12, 90, fl.h)); G.dust = 0; camera.near = clamp(fl.h * 0.01, 0.08, 0.6); camera.far = 14000; }
+      else { scene.fog.density = lerp(lerp(0.0062, 0.0024, smooth(12, 160, fl.h)), 0.03, smooth(320, CITY_DOWN, fl.h)); G.dust = smooth(330, CITY_DOWN, fl.h); }
       pivot.set(fl.pos.x, fl.pos.y + 1, fl.pos.z); ray.copy(camOff).normalize();
       placeCamera(pivot, ray, camOff.length(), fl.h < 12.5); PL.update(fl.pos, camera, dt);
       camera.fov = G.fov; camera.updateProjectionMatrix(); eyes(camera, scene, player, ray, dt, { ahead: 0.24, allow: !G.dead });
@@ -782,14 +789,14 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
       audio.alarm(false, 0); audio.rumble(fl.thrust * 0.5); audio.wind(clamp(fl.speed / 120, 0.1, 1) * 0.6, 300 + fl.speed * 3); audio.breath(true, G.t * 1.6);
       if (player.st.dead && !G.dead) fail('hp');
       if (G.timeLeft <= 0 && !G.dead) fail('earth');
-      drawCity(false);
-      if (fl.h > CITY_UP) { G.mode = 'climb'; player.root.visible = false; player.shadow.visible = false; marks.forEach((m) => (m.style.opacity = 0)); }
+      if (outside) drawCity(false, S.behind(fl, camera, dt, G.t, prog, { skyProg }, W, H), smooth(25, 260, fl.h)); else drawCity(false);
+      if (fl.h > cityUp()) { G.mode = 'climb'; player.root.visible = false; player.shadow.visible = false; marks.forEach((m) => (m.style.opacity = 0)); }
     } else if (G.mode === 'climb') {
       // ---- the climb to space, Earth-scale ----
       const boost = flyControls(dt);
       fl.step(dt, dir, boost);
       const far = Math.hypot(fl.pos.x - LAUNCH.x, fl.pos.z - LAUNCH.z) > 820;
-      if (fl.h < CITY_DOWN && far) { fl.pos.y = CITY_DOWN; if (fl.vel.y < 0) fl.vel.y = 0; if (once('edge')) { ui.say('六分儀', '下面嘅城市已經冇晒，向上飛！', 2.5); setTimeout(() => (G.msgs.edge = 0), 8000); } }
+      if (!outside && fl.h < CITY_DOWN && far) { fl.pos.y = CITY_DOWN; if (fl.vel.y < 0) fl.vel.y = 0; if (once('edge')) { ui.say('六分儀', '下面嘅城市已經冇晒，向上飛！', 2.5); setTimeout(() => (G.msgs.edge = 0), 8000); } }
       if (!G.dead) tick(dt);
       if (G.ff) { G.timeLeft = Math.max(0, G.timeLeft - G.ffRate * dt); }
       climbRocks(dt);
@@ -797,7 +804,7 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
       S.setFov(G.fov);
       S.update(fl, dt, G.t, prog, camOff, rockEvents, { shake, skyProg }); eyes(S.camNear, S.near, S.hero, camDir.copy(camOff).normalize(), dt, { ahead: 0.24, fov: 0, allow: !G.dead }); S.sync();
       const hk = fl.h / 1000;
-      G.dust = 1 - smooth(0.47, 0.66, hk);
+      G.dust = outside ? 0 : 1 - smooth(0.47, 0.66, hk);
       markers(S.camNear, S.threats(fl, thr).sort((a, b) => a.tc - b.tc));
       // a few words on the way up
       if (fl.glow > 0.55 && once('shield')) ui.say('六分儀', `護盾頂住緊 ${(fl.qdot / 1e6).toFixed(0)} MW/m² 嘅熱力。空氣越稀，你可以飛得越快。`, 4.5);
@@ -807,17 +814,21 @@ export function startGame({ onExit, quality = 1, audioCtx = null, at = null }) {
       audio.rumble(fl.thrust * (0.15 + 0.6 * Math.sqrt(air))); audio.wind(Math.min(1, fl.glow + air * 0.3) * 0.8, 300 + fl.glow * 900); audio.breath(true, G.t * 1.6);
       if (fl.glow > 0.3) shake = Math.max(shake, fl.glow * 0.18);
       if (!G.ff) countdownLines();
-      S.render(W, H);
-      if (fl.h < CITY_DOWN && !far) { G.mode = 'fly'; player.root.visible = true; player.shadow.visible = true; S.clearRocks(); marks.forEach((m) => (m.style.opacity = 0)); }
+      // the streets are still down there: they are drawn between the far world and him until they are too small to tell from their photograph
+      if (outside && fl.h < 6500) { camCity.position.copy(S.camNear.position).add(fl.pos); camCity.quaternion.copy(S.camNear.quaternion); camCity.fov = S.camNear.fov; camCity.aspect = W / H; camCity.near = fl.h * 0.12; camCity.far = 24000; camCity.updateProjectionMatrix(); HELD.uAirMix.value = 1; scene.fog.density = 0.0002; fires.update(dt, G.t, fl.pos); smoke.update(dt, fl.pos); player.root.visible = false; S.render(W, H, { scene, cam: camCity }); }
+      else S.render(W, H);
+      if (fl.h < cityDown() && (!far || outside)) { G.mode = 'fly'; player.root.visible = true; player.shadow.visible = true; S.clearRocks(); marks.forEach((m) => (m.style.opacity = 0)); }
       if (G.timeLeft <= 0 && !G.dead) { if (G.ff) beginFinale(); else fail('earth'); }
     } else if (G.mode === 'finale') {
-      const tt = FIN.update(dt, G.t);
+      // first where he is: he drifts, and the ground a hundred kilometres under him opens. Then the wide shots
+      const here = outside && S.HI && FIN.T + dt < FIN_CUT, tt = FIN.update(dt, G.t, here);
+      if (here) { fl.vel.multiplyScalar(Math.exp(-dt * 0.8)); fl.pos.addScaledVector(fl.vel, dt); fl.thrust = damp(fl.thrust, 0, 3, dt); S.rift(smooth(0.2, FIN_CUT + 0.8, tt)); G.fYaw = dampAngle(G.fYaw, Math.atan2(-BH_DIR.x, -BH_DIR.z) + 0.10, 1.3, dt); G.fPitch = damp(G.fPitch, 0.17, 1.0, dt); G.fDist = damp(G.fDist, 5.4, 0.8, dt); const cq = Math.cos(G.fPitch); camOff.set(Math.sin(G.fYaw) * cq, Math.sin(G.fPitch), Math.cos(G.fYaw) * cq).multiplyScalar(G.fDist); poseFlyer(S.hero, dt); G.fov = damp(G.fov, 58, 1, dt); S.setFov(G.fov); S.update(fl, dt, G.t, 1, camOff, {}, { shake: 0.10 + 0.25 * smooth(2, FIN_CUT, tt), skyProg: 1 }); S.sync(); }
       if (tt > 2 && once('x1')) ui.say('六分儀', '潮汐力超過咗地球自己嘅引力。', 4);
       if (tt > 15.5 && once('x2')) ui.say('六分儀', '向住黑洞嗰半邊會跌入去，另一半會俾甩出太陽系。', 5);
       if (tt > 21.5 && once('x3')) ui.say('維加', '……萊拉，我嚟緊。', 3.5);
       if (tt > 25.5 && once('x4')) ui.say('六分儀', '萊拉要再等 5 分 51 秒，先會見到呢一幕。', 4.5);
       audio.rumble(tt > 12 && tt < 19 ? 0.5 : 0.05); audio.wind(0);
-      FIN.render(W, H);
+      if (here) S.render(W, H); else FIN.render(W, H);
       if (tt > FIN_LEN) enterSpace(false);
     } else if (G.mode === 'space') {
       // ---- open space: no air, no ceiling; fly to 晨星號 ----

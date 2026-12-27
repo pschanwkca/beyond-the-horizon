@@ -9,7 +9,7 @@
 | 玩 | https://pschanwkca.github.io/beyond-the-horizon/ |
 | 程式碼 | https://github.com/pschanwkca/beyond-the-horizon （`main`，推上去就自動出街） |
 | 平台 | 瀏覽器。手機打橫、電腦都得。Three.js r160，純 ES modules，冇 build 步驟 |
-| 版本 | v0.24（2026 年 12 月 26 日） |
+| 版本 | v0.25（2026 年 12 月 27 日） |
 | 之後 | 網頁版做到滿意先轉 Unreal Engine。Steam 暫時唔理 |
 
 ## 做呢隻 game 嘅規矩
@@ -18,7 +18,7 @@
 2. **唔係打怪獸。** 係去、係睇、係搞清楚發生咩事。遇到嘢，企定，俾佢睇清楚你。打係最後先發生，而且係玩家自己揀。
 3. **每次都真係由太空跌到地面。** 冇黑畫面、冇 loading 遮住。每個世界有自己嘅重力、步法、聲、光。
 4. **畫面標準係 The Last of Us 嗰種寫實。** 發光線條、霓虹、遊戲感嘅圓圈，一律唔要。光要有來源。
-5. **人要似人。** 動作用真人錄低嘅動作做底，腳要踩實地。**維加同萊拉嘅樣係 Jason 揀定咗嘅（`mdl/people.bin`、`tex/vega_*`、`tex/lyra_*`），唔好換人。** 試過用相片人物（Microsoft Rocketbox）代替，佢唔要，已經成個攞走。
+5. **人要似人。** 動作用真人錄低嘅動作做底，腳要踩實地。**維加同萊拉嘅樣係 Jason 揀定咗嘅（`mdl/people.bin`、`tex/vega_*`、`tex/lyra_*`），唔好換人。** 試過用相片人物（Microsoft Rocketbox）代替，佢唔要，已經成個攞走。**就算淨係整靚啲佢兩個（皮膚、頭髮、太空衣），都要先俾相佢睇，佢話得先可以推上去。**
 6. **故事同畫面都係原創。** 可以有《星際啟示錄》嘅精神，唔可以抄佢嘅場面、角色、對白、音樂。
 7. **每次更新，GitHub 同 Claude artifact 兩邊一齊更新。** 推之前行 `python3 tools/stamp.py`，等玩家部機唔會新舊檔案撈埋。
 8. **電話一定係打橫玩。** 直揸電話，`index.html` 開頭嗰段 `STAGE` 會自己將成個畫面轉 90 度；新加嘅字、掣、觸控都要用返 `innerWidth／innerHeight` 同 CSS 嘅 vw／vh，唔好自己讀 `screen`。
@@ -28,7 +28,7 @@
 
 **一句：** 一個人飛過八個世界去搵佢細妹留低嘅聲，最後發現自己唔係嗰個人。
 
-- **序章　地球，3385。** 流浪者（黑洞）拆緊地球。維加攞太空衣、去發射站、自己飛上太空。喺軌道度睇住地球俾拉成一條流。
+- **序章　地球，3385。** 流浪者（黑洞）拆緊地球。維加攞太空衣、去發射站、自己飛上太空，由屋頂到一百公里一鏡到底。腳下面個地裂開，跟住睇住地球俾拉長、拉斷。
 - **第一章　火星。** 搵到萊拉個中繼站同萊拉本人。落地底，見到守熱者，敲返個節奏，攞到第一塊界碑碎片。完場一句：「木星嗰邊嘅訊號，仲響緊。」
 - **第二章　八支中繼樁。** 醒返，有人敲門。六分儀話佢瞓咗好耐。萊拉喺八個世界各留低一支樁，每支有一段錄音。玩家自己揀次序。
   - 線索：錄音日子對唔上；啲人叫佢做「你」唔叫佢做「哥」；歐羅巴冰下面有嘢識敲同一個節奏。
@@ -61,7 +61,11 @@
 | `js/ruin.js` | 樓房損毀、瓦礫、樹、車、馬路 |
 | `js/plss.js` | 主角背囊 |
 | `js/merge.js` | 將唔郁嘅嘢合埋一齊畫，手機先行得順 |
-| `js/flight.js` `js/meteors.js` `js/finale.js` | 升空、隕石、地球瓦解 |
+| `js/flight.js` `js/meteors.js` | 升空、隕石 |
+| `js/atmos.js` | 大氣：光喺空氣入面點散，預先計成表。成個升空過程嘅天色、霧、日落都由佢出 |
+| `js/coast.js` `js/cloud.js` `js/plume.js` | 卡納維拉爾角真實海岸線同城市、可以飛入去嘅立體雲、會食光嘅煙 |
+| `js/highsky.js` `js/milky.js` | 真星圖、真銀河相、黑洞、月球解體。地球、太空、去火星途中、火星都用同一個天 |
+| `js/finale.js` `js/breakup.js` `js/rift.js` | 地球瓦解。`breakup.js` 讀 `mdl/flow.bin`（真係計出嚟嘅潮汐撕裂模擬）同 `mdl/crust.bin`（真實板塊邊界）；分鏡喺 `finale.js` 個 `SHOTS`；`rift.js` 係離地一百公里望落去嘅裂縫 |
 | `js/ship.js` `js/voyage.js` | 晨星號、去火星 |
 | `js/mars.js` `js/explore.js` `js/cave.js` | 第一章火星：由 400 公里一鏡到底跌到停機坪（`fallTick`）、兄妹重逢（`reunionTick`，分鏡表喺入面）、中繼站、熔岩管 |
 | `js/jezero.js` | 第一章火星嘅真地面：NASA／USGS 量度嘅耶澤羅隕石坑。喺船上已經開始載入（`prepareJezero`）；載唔到就自動用返舊地面 |
@@ -111,6 +115,13 @@
 4. 計光同打包：`python3 bake.py lab <貼圖資料夾> <game 資料夾> 144 96`。出 `mdl/lab.bin` 同 `tex/rooms/lab_*.jpg`。光分三組（主光、火、閃燈），喺 game 入面可以各自變暗、閃。
 5. `js/rooms.js` 嘅 `createRoom(renderer, root, 'lab')` 擺入場景。牆唔使計任何燈；真燈只照人。
 
+### 地球瓦解點計出嚟（`tools/finale/`）
+
+1. `tde.c`：十萬粒「鐵同岩石」，有自己嘅引力、壓力、摩擦，喺黑洞撕裂距離入面兜圈。`gcc -O3 -march=native -ffast-math -fopenmp tde.c -o tde -lm`，`./tde 100000 100000 67 10.96 35 0.15 c.bin 180 0.08`，大約四分鐘。
+2. `fit.py c.bin flow.bin`：將結果變成「地球入面任何一點、任何時間去咗邊」，得 306 KB。
+3. `plates.py PB2002_plates.json crust.bin`：真實板塊邊界，每塊再碎做六百幾塊。
+4. 鏡頭：`js/finale.js` 嘅 `SHOTS`，每行係 `[秒, 鏡頭 x y z, 望住 x y z, 視角]`，x 向黑洞、y 係畫面向下、z 係太陽嗰邊，一個單位一千公里。
+
 ### 加一個新世界
 
 1. 喺 `js/world/sites.js` 抄一個最似嘅，改 `lat lon R g`、`macro`、`layers`、`color`、大氣。
@@ -141,12 +152,12 @@ cd beyond-the-horizon && python3 -m http.server 8765
 
 ## 未做、想做
 
-1. 第一章：地球升空嗰段同熔岩管，未用新地面引擎。
+1. 發射站近地嗰片草地同建築，由半空望落去仲係平。
 2. 木衛三、木衛四：地形已經有（`m_ganymede.bin`、`m_callisto.bin`），未有故事同道具。
 3. 木星、土星：飛入雲入面。
 4. 冥王星：冇可以商用嘅地圖，要自己由 NASA 原圖整。
 5. 配樂同聲效只係用頻譜同音量檢查過，未有人耳聽過，要 Jason 聽完講邊首唔啱。
-6. iPhone 真機未試過 v0.20 同 v0.21，要留意載入時間、流暢度同記憶體。
+6. iPhone 真機未試過 v0.20 之後嘅版本，要留意載入時間、流暢度同記憶體。
 7. 收費之前要換或者確認授權嘅嘢，全部寫咗喺 `CREDITS.md`，粗體嗰啲。
 
 ## 轉 Unreal 嗰陣

@@ -236,7 +236,7 @@ export function buildCity(scene, renderer) {
   };
   const FX0 = 96, FX1 = 99;   // fissure: 3 m wide, right across the corridor
   const SITE = haveSite(), QT = room('quarter');
-  if (QT) { const roadW = thinFog(roadMaterial(roadT), 0.5); ground(-36, -62, FX0, 62, road); ground(FX1, -62, SITE ? 156 : 1200, 62, road); ground(-960, -62, -36, 62, roadW); ground(-2600, -2600, SITE ? 156 : 2600, 2600, roadW).position.y = -2; } else {
+  if (QT) { const roadW = thinFog(roadMaterial(roadT), 0.5); ground(-36, -62, FX0, 62, road); ground(FX1, -62, SITE ? 156 : 1200, 62, road); for (const [a, y] of [[[-960, -62, -36, 62], 0], [[-2600, -2600, SITE ? 156 : 2600, 2600], -2]]) { const m = ground(...a, roadW); m.position.y = y; m.userData.live = m.userData.farGround = true; } } else {
   ground(-1200, -1200, FX0, 1200, road); if (SITE) { ground(FX1, -1200, 156, 1200, road); } else ground(FX1, -1200, 1200, 1200, road); }
   { const e = QT ? 62 : 1200; ground(FX0, 24, FX1, e, road); ground(FX0, -e, FX1, -24, road); }
   // lane markings + crossings
@@ -591,7 +591,7 @@ export function buildCity(scene, renderer) {
     pl.root.traverse((o) => { if (!o.isMesh) return; let vis = o.visible; o.traverseAncestors((a) => { if (!a.visible) vis = false; }); if (!vis || !o.layers.mask) return;
       const g = o.isSkinnedMesh ? bakeSkinned(o).toNonIndexed() : (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone());
       if (!o.isSkinnedMesh) g.applyMatrix4(o.matrixWorld);
-      for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+      for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'aAO'].includes(k)) g.deleteAttribute(k);
       if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
       if (!byMat.has(o.material)) byMat.set(o.material, []); byMat.get(o.material).push(g); });
     const parts = [...byMat].map(([m, gs]) => [mergeGeometries(gs), m]);
@@ -668,6 +668,8 @@ export function buildCity(scene, renderer) {
   const packed = mergeStatic(root, (x, z) => (Math.abs(z) < 60 && x > -40 && x < 240 ? Math.floor((x + 40) / 56) : 9)); if (window.__bthInfo) console.log('merged', packed);
 
   return {
+    // from the air the real coast lies under all this: the stand-ins for it step aside
+    far(on) { sky.visible = !on; root.traverse((o) => { if (o.userData.farGround) o.visible = !on; }); },
     root, colliders, pits, spots, floorAt, ceilingAt, loose: (x, z) => (RB.height(x, z) > 0.08 ? 1 : 0), inShop, fireSpots, smokeSpots, rocketProp, suits, sky, skyMat, hemi, glow, shadowFollow, indoor,
     // nearest display suit within reach (any of them can be taken)
     suitNear(p, reach = 2.1) { let best = null, bd = reach; for (const g of suits) { if (!g.visible) continue; const d = Math.hypot(g.position.x - p.x, g.position.z - p.z); if (d < bd) { bd = d; best = g; } } return best; },

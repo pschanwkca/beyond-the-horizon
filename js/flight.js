@@ -5,13 +5,17 @@ import { createPost } from './post.js';
 // The top speed rises as the air thins: v_max = 60 m/s · e^(h / 1.8 km), capped at 6 km/s.
 // Earth-scale scene: far layer in km (the real globe, sky, meteors), near layer in metres (the hero, rocks).
 import * as THREE from 'three';
-import { clamp, smooth, GLSL_NOISE } from './util.js';
+import { clamp, smooth, lerp, GLSL_NOISE } from './util.js';
 import { createDoomSky, BH_DIR, MOON_DIR, MARS_DIR, COMPASS } from './doomsky.js';
 import { createPlayer } from './player.js';
 import { earthMaterial, siteQuaternion, SUN_LOCAL } from './earth.js';
 import { createGround } from './ground.js';
 import { loadAsteroids, asteroidMat } from './craft.js';
 import { airShell } from './air.js';
+import { createAtmos, HELD } from './atmos.js';
+import { createHighSky } from './highsky.js';
+import { loadCoast, createCoast } from './coast.js';
+import { loadCloud, createClouds, BASE, TOP } from './cloud.js';
 
 export const RE = 6.371e6, G0 = 9.80665, SPACE_H = 100000;
 const RHO0 = 1.225, HSCALE = 8500;
@@ -77,6 +81,15 @@ export function createSkyScene(renderer) {
   const airS = airShell(REk, { mie: 30, mieC: [1, 0.86, 0.72] }), airB = airShell(REk, { mie: 34, mieC: [1, 0.80, 0.60], tint: [0.60, 0.43, 0.30], veil: false }); airS.renderOrder = 6; airB.renderOrder = 7; root.add(airS, airB);
   const ground = createGround(root, REk); eMat.uniforms.uL2C.value.set(0.62, 0.42, 0.27);
 
+  // ---- the real coast, the real air: taken into use as soon as the photographs are here. Until then, what stands above does the work ----
+  const old = [sky, airS, airB, ...root.children.filter((o) => o !== globe && o !== airS && o !== airB)]; let HI = null; const padQ = new THREE.Quaternion(), padP = new THREE.Vector3();
+  function useCoast(data) { if (HI) return HI; const A = createAtmos(renderer, { held: HELD }), sk = createHighSky(A, 60000), C = createCoast(data, A), pad = new THREE.Group(), gm = earthMaterial({ air: A.U }); globe.material = gm; pad.add(C.g); far.add(sk.g, pad); for (const o of old) { o.visible = false; o.userData.gone = true; } return (HI = { A, sk, C, pad, gm, key: new THREE.Vector3(), tmp: new THREE.Vector3() }); }
+  const wantCoast = (o) => Promise.all([loadCoast(), loadCloud()]).then(([a, b]) => { const h = useCoast(a); if (!h.clouds) { h.clouds = createClouds(renderer, h.A, b, o); far.add(h.clouds.under); near.add(h.clouds.over); } return h; }), at = new THREE.Vector3(); let vw = 16, vh = 9, lastT = 0;
+  function high(hk, t, prog, fl, dt) { HI.t = t; HI.dt = dt; HI.px = fl.pos.x / 1000; HI.py = fl.pos.y / 1000; HI.pz = fl.pos.z / 1000;
+    const { A, sk, C, pad } = HI; A.update(hk, bhW, sunW); A.tau(0, BH_DIR.y, HI.tmp); const K = C.U.uKey.value.copy(HI.tmp).multiplyScalar(4.6); C.U.uL1.value.copy(bhW); C.update(t, hk, HI.px - LAUNCH.x / 1000, HI.pz); { const u = HI.gm.uniforms; u.uT.value = t; u.uSun.value.copy(sunW); u.uL2.value.copy(bhW); u.uL2C.value.copy(K).multiplyScalar(1.15); A.tau(3, BH_DIR.y, HI.tmp); u.uL2K.value.copy(HI.tmp).multiplyScalar(1.9); u.uPad.value.copy(up).applyQuaternion(Roff); u.uRX.value.copy(X).applyQuaternion(Roff); u.uRZ.value.copy(Z).applyQuaternion(Roff); }
+    padP.set(0, REk, 0).applyQuaternion(Roff); pad.position.set(padP.x, padP.y - REk - hk, padP.z); pad.quaternion.copy(Roff); sk.update(t, prog, Roff, { pad: pad.position, bh: bhW, moon: moonW, sun: sunW, mars: marsW }); sk.stars = smooth(2.5, 26, hk) * 1.0 + 0.10; sk.px = Math.min(2, renderer.getPixelRatio()) * 1.05;
+  }
+
   // meteors burning up all over the sky (km): most die 40-80 km up, a few big ones reach the ground
   const MN = 72, trailGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 6, 1, true).translate(0, 0.5, 0);
   const mGeo = trailGeo.clone(); const aA = new Float32Array(MN); mGeo.setAttribute('aA', new THREE.InstancedBufferAttribute(aA, 1));
@@ -141,8 +154,8 @@ export function createSkyScene(renderer) {
   const rv = new THREE.Vector3();
   const state = { hk: 0, dip: 0, air: 1, sunUp: 0 };
 
-  // camOff: camera offset from the hero's chest, metres. events: { hit(rock), nearMiss(rock) }
-  function update(fl, dt, t, prog, camOff, events = {}, opts = {}) {
+  // everything that is far away: globe, coast, air, sky, burning rocks. The street uses it as its background too, once he has left the ground
+  function world(fl, dt, t, prog, opts) {
     const hk = Math.max(0, fl.h / 1000); state.hk = hk;
     // the globe turns under the hero as they travel over it
     qa.setFromAxisAngle(Z, (fl.pos.x - LAUNCH.x) / RE); qb.setFromAxisAngle(X, -(fl.pos.z - LAUNCH.z) / RE); Roff.copy(qa).multiply(qb);
@@ -154,7 +167,7 @@ export function createSkyScene(renderer) {
     su.uSun.value.copy(sunW); su.uBH.value.copy(bhW); su.uMoon.value.copy(moonW); su.uMars.value.copy(marsW);
     eMat.uniforms.uT.value = t; eMat.uniforms.uSun.value.copy(sunW); 
     eMat.uniforms.uL2.value.copy(bhW); airS.material.uniforms.uSun.value.copy(sunW); airB.material.uniforms.uSun.value.copy(bhW); const ak = smooth(9, 45, hk); airS.material.uniforms.uV.value = ak; airS.material.uniforms.uGain.value = ak * 1.1; airB.material.uniforms.uGain.value = ak * 0.42; airS.visible = airB.visible = ak > 0.01;
-    ground.update(t, hk, air); eMat.uniforms.uHz.value.set(ground.U.uHz.value.x, ground.U.uHz.value.y, ground.U.uHz.value.z, ground.U.uHaze.value);
+    ground.update(t, hk, air); eMat.uniforms.uHz.value.set(ground.U.uHz.value.x, ground.U.uHz.value.y, ground.U.uHz.value.z, ground.U.uHaze.value); if (HI) { for (const o of old) o.visible = false; camFar.near = clamp(hk * 0.25, 0.0008, 0.05); high(hk, t, opts.skyProg ?? prog, fl, dt); }
 
     // meteors all over the sky; more as the end nears
     metT -= dt;
@@ -185,12 +198,21 @@ export function createSkyScene(renderer) {
     mInst.instanceMatrix.needsUpdate = true; mGeo.attributes.aA.needsUpdate = true;
     for (const f of flashes) { if (!f.m.visible) continue; f.t += dt; f.m.scale.setScalar(6 + f.t * 14); f.m.material.uniforms.uA.value = Math.max(0, 1.4 - f.t * 0.5); if (f.t > 3) f.m.visible = false; }
 
+  }
+  // the same for a camera in the street's metres, before the hand-over
+  function behind(fl, cam, dt, t, prog, opts, w, h) {
+    world(fl, dt, t, prog, opts); camFar.position.copy(cam.position).sub(fl.pos).multiplyScalar(0.001); camFar.quaternion.copy(cam.quaternion); camFar.fov = cam.fov; camFar.aspect = w / h; camFar.updateProjectionMatrix(); if (HI.clouds) HI.clouds.update(camFar, HI.pad, at.set(HI.px, HI.py, HI.pz), w, h, t, dt); return { scene: far, cam: camFar };
+  }
+  // camOff: camera offset from the hero's chest, metres. events: { hit(rock), nearMiss(rock) }
+  function update(fl, dt, t, prog, camOff, events = {}, opts = {}) {
+    world(fl, dt, t, prog, opts); const { hk, dip, air } = state;
     // light on the hero: the Sun once it clears the limb, otherwise the Wanderer's flare and the fires below
     const sunUp = smooth(-0.01, 0.02, sunW.y + dip); state.sunUp = sunUp;
     key.position.copy(sunUp > 0.5 ? sunW : bhW).multiplyScalar(50);
     key.color.setRGB(1, 0.9 + 0.1 * sunUp, 0.85 + 0.15 * sunUp); key.intensity = 1.2 + 1.6 * sunUp;
     below.intensity = 1300 * air * air;
     amb.intensity = 0.3 + 0.6 * air;
+    if (HI) { const ab = smooth(2.6, 4.2, hk) * (1 - 0.75 * smooth(12, 70, hk)), T3 = HI.A.tau(Math.max(0.05, hk), Math.max(0.02, bhW.y + dip * 0.6), HI.tmp), sp = sunUp > 0.5; amb.color.setRGB(0.42, 0.46, 0.58); amb.groundColor.setRGB(lerp(0.30, 0.95, ab), lerp(0.19, 0.86, ab), lerp(0.13, 0.76, ab)); amb.intensity = 0.55 + 1.15 * ab; if (!sp) { key.color.setRGB(T3.x, T3.y * 0.97, T3.z * 0.94); key.intensity = 4.2; } below.intensity = 1300 * air * air * (1 - ab) * 0.5; }
 
     // the air streaming past, relative to the hero (compressed frame)
     const k = fl.visK; rv.copy(fl.vel).multiplyScalar(-k);
@@ -247,9 +269,9 @@ export function createSkyScene(renderer) {
     return out;
   }
   function setFov(f) { camFar.fov = camNear.fov = f; }
-  function render(w, h) {
-    camFar.aspect = camNear.aspect = w / h; camFar.updateProjectionMatrix(); camNear.updateProjectionMatrix();
-    post.render(near, camNear, w, h, performance.now() / 1000, { scene: far, cam: camFar });
+  function render(w, h, mid = null) {
+    camFar.aspect = camNear.aspect = w / h; camFar.updateProjectionMatrix(); camNear.updateProjectionMatrix(); vw = w; vh = h; if (HI && HI.clouds) HI.clouds.update(camFar, HI.pad, at.set(HI.px, HI.py, HI.pz), w, h, HI.t, HI.dt);
+    post.render(near, camNear, w, h, performance.now() / 1000, mid ? [{ scene: far, cam: camFar }, mid] : { scene: far, cam: camFar });
   }
-  return { roots: [near, far], update, render, sync, near, hero, camNear, camFar, rocks, spawnRock, clearRocks, threats, setFov, state, view, sky };
+  return { wantCoast, rift(k) { if (HI) HI.C.U.uRift.value = HI.gm.uniforms.uRift.value = k; }, get HI() { return HI; }, roots: [near, far], post, behind, update, render, sync, near, hero, camNear, camFar, rocks, spawnRock, clearRocks, threats, setFov, state, view, sky };
 }

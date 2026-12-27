@@ -29,9 +29,34 @@ def build():
     for x, z in ((548, 150), (652, 178), (560, 292)): lattice(k, (x, 0, z), 9, 2.2, 150, 22, 'galvo', (1, 1, 1), .5); k.cyl((x, 150, z), (x, 176, z), .7, 'painto', 8, r1=.3, tint=(.8, .8, .78)); 
     T = [V3(548, 175, 150), V3(652, 175, 178), V3(560, 175, 292)]; [k.tube(sag(T[i], T[(i + 1) % 3], 9, 12), .12, 'galvo', 3, 1) for i in range(3)]
     lattice(k, (330, 0, -96), 5, 1.6, 74, 16, 'painto', (.42, .07, .04), .3); lattice(k, (452, 0, -215), 5, 1.6, 90, 18, 'painto', (.42, .07, .04), .3)
-    # low buildings, a tank farm, light poles along the road
-    for x, z, w, d_, h, c in ((345, -150, 44, 18, 9, W), (400, -118, 26, 30, 13, (.48, .46, .42)), (352, -210, 60, 22, 7, (.44, .43, .41)), (470, -90, 34, 16, 8, W), (320, 118, 30, 46, 10, (.50, .48, .44)), (455, 226, 24, 60, 8, W), (322, 205, 18, 26, 14, (.40, .38, .35))):
-        k.box((x, h / 2, z), (w, h, d_), 'painto', .1, tint=c); k.box((x, h + .3, z), (w + .8, .6, d_ + .8), 'painto', .05, tint=np.asarray(c) * .7); [k.box((x - w / 2 - .05, y, z), (.12, 1.3, d_ - 3), 'wino', .01, tint=(1, 1, 1) if (i + int(x)) % 3 == 0 else (.03, .03, .035)) for i, y in enumerate(np.arange(2.2, h - 1, 3.4))]; [k.box((x + rr(-w / 3, w / 3), h + 1.3, z + rr(-d_ / 3, d_ / 3)), (rr(2, 5), 1.6, rr(2, 4)), 'galvo', .05) for _ in range(3)]
+    # low buildings: offices, laboratories, workshops, each with what collects on a roof in forty years
+    A = lambda x0, y0, w, h: (lambda u, v: ((x0 + 1.5 + u * (w - 3)) / 1024, (768 + y0 + 1.5 + (1 - v) * (h - 3)) / 1024)); FRONT = dict(office=(A(0, 0, 512, 128), 12.), lab=(A(512, 0, 512, 128), 12.), shed=(A(0, 128, 512, 128), 12.)); ROOF = A(512, 128, 512, 128)
+    def sheet(a, eu, ev, uv, tint, nu, nv, n, u0=0., u1=1., v0=0., v1=1.):   # a wall or a roof: a grid fine enough to hold its light
+        a, eu, ev = V3(*a), V3(*eu), V3(*ev); i, j = np.meshgrid(np.arange(nu + 1) / nu, np.arange(nv + 1) / nv); i, j = i.ravel(), j.ravel(); P = a + i[:, None] * eu + j[:, None] * ev; U = np.array([uv(u0 + (u1 - u0) * p, v0 + (v1 - v0) * q) for p, q in zip(i, j)]); T = np.array([t for y in range(nv) for x_ in range(nu) for t in ((y * (nu + 1) + x_, y * (nu + 1) + x_ + 1, (y + 1) * (nu + 1) + x_ + 1), (y * (nu + 1) + x_, (y + 1) * (nu + 1) + x_ + 1, (y + 1) * (nu + 1) + x_))]); g = np.cross(eu, ev) @ V3(*n)
+        if g < 0: T = T[:, ::-1]
+        k.add('capeo', P, np.tile(unit(V3(*n)), (len(P), 1)), U, T, tint=tint)
+    def block(x, z, w, d_, h, kind, tint=(1, 1, 1), burnt=0.):
+        uv, fh = FRONT[kind]; t = np.asarray(tint) * (1 - .55 * burnt); v1 = min(1, h / fh); cell = 3.
+        for (px, pz, ux, uz, L, n) in ((x - w / 2, z - d_ / 2, 1, 0, w, (0, 0, -1)), (x + w / 2, z + d_ / 2, -1, 0, w, (0, 0, 1)), (x + w / 2, z - d_ / 2, 0, 1, d_, (1, 0, 0)), (x - w / 2, z + d_ / 2, 0, -1, d_, (-1, 0, 0))):
+            q = 0.
+            while q < L - .1: s = min(48., L - q); u0 = 0 if s > 47 else rr(0, 1 - s / 48.); sheet((px + ux * q, 0, pz + uz * q), (ux * s, 0, uz * s), (0, h, 0), uv, t, max(2, int(s / cell)), max(2, int(h / 2.6)), n, u0, u0 + s / 48., 0, v1); q += s
+        nx, nz = max(1, int(round(w / 48))), max(1, int(math.ceil(d_ / 12))); [sheet((x - w / 2 + w * i / nx, h - .5, z - d_ / 2 + d_ * j / nz), (w / nx, 0, 0), (0, 0, d_ / nz), ROOF, t * 1.05, max(2, int(w / nx / 2.6)), max(2, int(d_ / nz / 2.6)), (0, 1, 0), rr(0, .1), rr(.9, 1), 0, 1) for i in range(nx) for j in range(nz)]
+        c = t * (.60, .58, .54); [k.box((bx, h - .1, bz), (bw, .85, bd), 'painto', .04, tint=c) for bx, bz, bw, bd in ((x, z - d_ / 2, w + .5, .36), (x, z + d_ / 2, w + .5, .36), (x - w / 2, z, .36, d_ + .5), (x + w / 2, z, .36, d_ + .5))]
+        G_ = (.50, .50, .48); y = h - .5
+        for _ in range(int(w * d_ / 90) + 2):
+            ax, az = x + rr(-w * .38, w * .38), z + rr(-d_ * .36, d_ * .36); q = r.random()
+            if q < .40: s = rr(1.4, 3.2); k.box((ax, y + .85, az), (s, 1.5, rr(1.2, 2.4)), 'painto', .06, tint=np.asarray(G_) * rr(.7, 1.15) * (1 - .5 * burnt)); k.cyl((ax, y + 1.6, az), (ax, y + 1.85, az), .52, 'painto', 12, tint=(.20, .20, .20))
+            elif q < .62: L = rr(4, 10); dx = r.random() < .5; k.box((ax, y + .55, az), (L if dx else .7, .6, .7 if dx else L), 'galvo', .05, tint=(1, 1, 1))
+            elif q < .84: k.cyl((ax, y, az), (ax, y + rr(.8, 1.9), az), rr(.14, .34), 'galvo', 10); 
+            else: k.cyl((ax, y, az), (ax, y + rr(4, 8), az), .05, 'galvo', 5, cap=False)
+        if h > 8: k.box((x + w * .3, y + 1.7, z + d_ * .22), (4.6, 3.3, 3.6), 'painto', .08, tint=t * (.55, .53, .49)); k.box((x + w * .3 - 2.35, y + 1.2, z + d_ * .22), (.1, 2.1, 1.0), 'painto', .01, tint=(.16, .20, .22))
+        if kind == 'office': sx = x - w / 2 + min(w * .5, 20.3); k.box((sx, 3.1, z - d_ / 2 - 1.3), (4.4, .24, 2.6), 'painto', .04, tint=(.55, .53, .49)); [k.cyl((sx + e, 0, z - d_ / 2 - 2.3), (sx + e, 3.0, z - d_ / 2 - 2.3), .09, 'galvo', 8, cap=False) for e in (-1.9, 1.9)]
+    for q in ((345, -150, 44, 18, 9, 'office', (1.05, 1.03, 1.)), (400, -118, 26, 30, 12, 'lab'), (352, -210, 60, 22, 7.6, 'shed', (.9, .92, .92)), (470, -90, 34, 16, 8, 'office', (.95, .92, .86)), (320, 118, 30, 46, 11, 'shed', (1., .97, .92), .55), (455, 226, 24, 60, 8, 'lab', (1.05, 1.05, 1.05)), (322, 205, 18, 26, 12, 'office', (.82, .80, .78), .4), (560, -360, 60, 24, 12, 'office'), (430, -345, 46, 70, 11, 'shed', (.95, .95, 1.)), (700, -420, 40, 26, 9, 'lab', (.9, .9, .95)), (795, 40, 26, 14, 6, 'shed')): block(*q)
+    # cars that nobody came back for
+    for cx, cz, n, dx in ((345, -120, 9, 1), (395, -160, 7, 1), (470, -118, 11, 1), (345, 160, 7, 1), (485, 240, 8, 0), (520, -330, 14, 1), (480, -430, 18, 1), (640, -440, 14, 1)):
+        for i in range(n):
+            if r.random() < .35: continue
+            a = (cx + (i - n / 2) * 5.6 + rr(-.3, .3), cz + rr(-6, 6)) if dx else (cx + rr(-6, 6), cz + (i - n / 2) * 5.6); g = r.random(); tc = (.42, .42, .41) if g < .35 else (.06, .06, .065) if g < .62 else (.20, .035, .03) if g < .74 else (.05, .08, .15) if g < .86 else (.13, .12, .10); w, l = (1.8, 4.4); k.box((a[0], .62, a[1]), (w, .62, l), 'painto', .18, tint=tc); k.box((a[0], 1.12, a[1] + .1), (w * .86, .52, l * .5), 'painto', .2, tint=(.03, .035, .04)); k.box((a[0], .28, a[1]), (w * .96, .3, l * .82), 'painto', .05, tint=(.02, .02, .02))
     for i in range(9): x = 300 + i * 38; z = -62 if i % 2 else 66; k.cyl((x, 0, z), (x, 12, z), .16, 'galvo', 6, r1=.09, cap=False); k.bar((x, 12, z), (x, 12.3, z - np.sign(z) * 2.6), .1, .1, 'galvo', .01)
     # the road out to it, straight at the thing in the sky
     f = k.panel((300, .05, 21), (258, 0, 0), (0, 0, -8), 'conco', .5, cell=12., cast=False); f['T'] = np.tile([.40, .385, .36], (len(f['P']), 1))

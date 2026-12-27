@@ -4,6 +4,7 @@
 // The plasma shield carries the Sutton–Graves heating the same way it did on Earth.
 import * as THREE from 'three';
 import { createPlayer } from './player.js';
+import { createStars, galaxy } from './highsky.js';
 import { SKY_FRAG, MARS_VERT, MARS_FRAG } from './voyage.js';
 import { canvasTex, clamp, damp, dampAngle, smooth, lerp, mulberry, fbm, GLSL_NOISE } from './util.js';
 import { input, consume } from './input.js';
@@ -118,9 +119,9 @@ export function createMars(renderer, ctx) {
   const gFar = new THREE.Scene(), gNear = new THREE.Scene();
   const gCamFar = new THREE.PerspectiveCamera(60, 1, 0.5, 30000), gCamNear = new THREE.PerspectiveCamera(60, 1, 0.1, 2000);
   const sky = new THREE.Mesh(new THREE.SphereGeometry(20000, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false,
-    uniforms: { uSun: { value: SUN.clone() }, uBH: { value: new THREE.Vector3(0, -1, 0) }, uDebris: { value: new THREE.Vector3(0, -1, 0) }, uMars: { value: new THREE.Vector3(0, -1, 0) }, uMarsPt: { value: 0 }, uSunK: { value: 1 }, uDebrisK: { value: 0 } },
+    uniforms: { uSun: { value: SUN.clone() }, uBH: { value: new THREE.Vector3(0, -1, 0) }, uDebris: { value: new THREE.Vector3(0, -1, 0) }, uMars: { value: new THREE.Vector3(0, -1, 0) }, uMarsPt: { value: 0 }, uSunK: { value: 1 }, uDebrisK: { value: 0 }, ...galaxy() },
     vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix*modelViewMatrix*vec4(position,1.0); gl_Position = p.xyww; }', fragmentShader: SKY_FRAG }));
-  sky.frustumCulled = false; gFar.add(sky);
+  sky.frustumCulled = false; sky.renderOrder = -10; gFar.add(sky); const stars = createStars(); stars.sm.uniforms.uK.value = 1; stars.sm.uniforms.uRE.value = 0.001; stars.sm.uniforms.uPx.value = Math.min(2, renderer.getPixelRatio()) * 1.05; stars.sm.uniforms.uQ.value.identity(); gFar.add(stars.o);
   const marsMap = new THREE.TextureLoader().load(new URL('../tex/mars.jpg', import.meta.url).href); marsMap.colorSpace = THREE.SRGBColorSpace; marsMap.anisotropy = 8;
   const globeMat = new THREE.ShaderMaterial({ uniforms: { uMap: { value: marsMap }, uSun: { value: SUN.clone() }, uCam: { value: new THREE.Vector3() }, uDetail: { value: 1 } }, vertexShader: MARS_VERT, fragmentShader: MARS_FRAG });
   const globe = new THREE.Mesh(new THREE.SphereGeometry(R_KM, 192, 96), globeMat); globe.position.set(0, -R_KM, 0); globe.rotation.set(0.35, 1.25, 0); gFar.add(globe);

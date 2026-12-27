@@ -65,3 +65,11 @@
 
 - **The lava tube** (`mdl/tube.bin`, `tex/rooms/tube_*`, `basalt`, `ropy`, `marsand`): our own, shaped by `tools/rooms/tube.py` after photographs and surveys of tubes on Earth and the skylights seen from orbit on Mars, light baked with Blender Cycles.
 - **The town behind the boulevard** (`mdl/quarter.bin`, `tex/rooms/quarter*`): our own blocks and craters (`tools/rooms/quarter.py`); its fronts are small pictures of the *Amazon Lumberyard Bistro* houses credited above, CC BY 4.0.
+
+## 升空同地球瓦解 (v0.25)
+
+- **Coast of Cape Canaveral** (`mdl/coast.bin`, `tex/coast/`): shoreline and lakes from GSHHG, the Global Self-consistent Hierarchical High-resolution Geography Database, Paul Wessel and Walter H. F. Smith, 1996, https://www.soest.hawaii.edu/pwessel/gshhg/, LGPL. Everything drawn inside it (marsh, streets, houses, fires, light) is our own, by `tools/coast/`. House fronts are small pictures of the *Amazon Lumberyard Bistro* houses credited above.
+- **The Milky Way** (`tex/sol/milky.webp`): *The Milky Way panorama*, eso0932a, credit: ESO/S. Brunier, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), https://www.eso.org/public/images/eso0932a/. Changed: turned to galactic coordinates, cut to the band, stars removed, re-encoded (`tools/sky/milky.py`).
+- **Plate boundaries** (`mdl/crust.bin`): Peter Bird, *An updated digital model of plate boundaries*, Geochemistry Geophysics Geosystems 4(3), 1027, 2003, doi:10.1029/2001GC000252, in the version by Hugo Ahlenius, Nordpil, https://github.com/fraxen/tectonicplates, [Open Data Commons Attribution License](https://opendatacommons.org/licenses/by/1-0/). Changed: resampled to a sphere of triangles, small plates joined, each plate broken into invented pieces.
+- **The tidal break-up of the Earth** (`mdl/flow.bin`): our own smoothed-particle simulation, `tools/finale/tde.c`.
+- **Clouds and smoke** (`tex/cloud/`): our own, computed by `tools/cloud/`.

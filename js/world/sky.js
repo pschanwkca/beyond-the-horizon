@@ -2,7 +2,8 @@
 // where it really is, as big as it really looks, lit from the real side.
 import * as THREE from 'three';
 import { radec } from '../ephem.js';
-import { GLSL_NOISE, clamp } from '../util.js';
+import { clamp } from '../util.js';
+import { MILKY, milkyUniforms } from '../milky.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), tu = (f) => new URL('../../tex/sol/' + f, import.meta.url).href;
 const FAR = 'gl_Position = (projectionMatrix * mat4(mat3(viewMatrix)) * vec4(P, 1.0)).xyww;';
@@ -30,8 +31,7 @@ export async function createSky({ frame, sunDir, sunR, worlds = [], sunC = [1, 1
     const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(p, 3)); G.setAttribute('aC', new THREE.BufferAttribute(c, 4));
     sm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, uniforms: { uK: { value: 1 }, uPx: { value: 1 } }, vertexShader: `attribute vec4 aC; varying vec4 vC; uniform float uK, uPx; void main(){ vec3 P = position; ${FAR} float f = aC.a * uK, s = clamp(pow(f, 0.30) * 1.9, 1.0, 5.0); gl_PointSize = s * uPx; vC = vec4(aC.rgb, f / (s * s) * 1.6); }`, fragmentShader: 'varying vec4 vC; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vC.rgb * min(vC.a, 6.0) * exp(-r * r * 3.2), 1.0); }' });
     const P = new THREE.Points(G, sm); add(P, -9);
-    const gp = frame.to(radec(192.859, 27.128)), gc = frame.to(radec(266.405, -28.936));
-    mw = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: true, transparent: true, blending: THREE.AdditiveBlending, uniforms: { uP: { value: gp }, uG: { value: gc }, uK: { value: 1 } }, vertexShader: `varying vec3 vD; void main(){ vec3 P = position; vD = P; ${FAR} }`, fragmentShader: `${GLSL_NOISE} varying vec3 vD; uniform vec3 uP, uG; uniform float uK; void main(){ if (uK < 0.004) discard; vec3 d = normalize(vD); float b = asin(clamp(dot(d, uP), -1.0, 1.0)), c = dot(normalize(d - uP * dot(d, uP) + 1e-5), uG); float n = fbm3(d * 5.0), n2 = fbm3(d * 13.0 + 5.0), n3 = fbm3(d * 34.0), bul = exp(-pow(acos(clamp(dot(d, uG), -1.0, 1.0)) / 0.30, 2.0)); float w = 0.085 + 0.05 * max(c, 0.0); float band = exp(-pow(b / w, 2.0) * 0.9) * (0.45 + 0.55 * smoothstep(-1.0, 1.0, c)) + bul * 0.6; float dust = smoothstep(0.40, 0.66, n2 * 0.7 + n * 0.45 - abs(b) * 2.6) * exp(-pow(b / 0.10, 2.0)); float v = band * (0.45 + 1.1 * n) * (0.75 + 0.5 * n3) * (1.0 - 0.86 * dust); gl_FragColor = vec4(mix(vec3(0.75, 0.82, 1.0), vec3(1.0, 0.82, 0.62), clamp(bul + dust * 0.6, 0.0, 1.0)) * v * 0.030 * uK, 1.0); }` });
+    mw = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: true, transparent: true, blending: THREE.AdditiveBlending, uniforms: { ...milkyUniforms((x, y) => frame.to(radec(x, y))), uK: { value: 1 } }, vertexShader: `varying vec3 vD; void main(){ vec3 P = position; vD = P; ${FAR} }`, fragmentShader: `${MILKY} varying vec3 vD; uniform float uK; void main(){ if (uK < 0.004) discard; gl_FragColor = vec4(milky(normalize(vD)) * 0.26 * uK, 1.0); }` });
     add(new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), mw), -10);
   }
   // ---- the Sun: a disc of the right size, and the glare a lens or an eye adds ----

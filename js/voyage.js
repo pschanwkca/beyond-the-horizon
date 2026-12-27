@@ -7,6 +7,8 @@
 import { fitBridge } from './bridge.js';
 import { buildHelm } from './helm.js';
 import { createPost } from './post.js';
+import { MILKY } from './milky.js';
+import { createStars, galaxy } from './highsky.js';
 import * as THREE from 'three';
 import { createPlayer } from './player.js';
 import { makeEnv } from './env.js';
@@ -30,20 +32,10 @@ const COSMOS = '#8ec9ff', SHIP = '#ffc27a', MARSC = '#ff8a5c';
 export const SKY_FRAG = `
 uniform vec3 uSun, uBH, uDebris, uMars; uniform float uMarsPt, uSunK, uDebrisK;
 varying vec3 vD;
-${GLSL_NOISE}
+${MILKY}
 void main(){
   vec3 d = normalize(vD);
-  vec3 col = vec3(0.003, 0.004, 0.008);
-  // the Milky Way: a dusty band right round the sky
-  vec3 N = normalize(vec3(0.31, 0.83, -0.46));
-  float b = dot(d, N), band = exp(-b * b / 0.02);
-  float neb = fbm3(d * 5.0) * fbm3(d * 15.0 + 3.0);
-  col += vec3(0.5, 0.48, 0.58) * band * (0.04 + 0.26 * neb);
-  col *= 1.0 - 0.6 * band * smoothstep(0.48, 0.66, fbm3(d * 8.0 + 7.0));
-  vec3 sp = d * 320.0; vec3 sc = floor(sp); float sh = h13(sc);
-  float st = step(0.9968 - band * 0.004, sh) * (0.3 + 0.7 * h13(sc + 2.7));
-  vec3 tint = mix(vec3(1.0, 0.84, 0.68), vec3(0.74, 0.85, 1.0), h13(sc + 5.1));
-  col += st * tint * 1.4;
+  vec3 col = vec3(0.0006, 0.0007, 0.0010) + milky(d) * 0.30;      // the stars themselves are points (js/highsky.js)
   // the Sun: no air, so a hard white disk and a tight glare
   float sa = acos(clamp(dot(d, uSun), -1.0, 1.0));
   col += vec3(1.0, 0.97, 0.92) * (smoothstep(0.0062, 0.0046, sa) * 40.0 + exp(-sa / 0.01) * 1.6 + exp(-sa / 0.08) * 0.16) * uSunK;
@@ -154,11 +146,11 @@ export function createVoyage(renderer, ctx) {
   // ---- outside ----
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
-    uniforms: { uSun: { value: new THREE.Vector3() }, uBH: { value: new THREE.Vector3() }, uDebris: { value: new THREE.Vector3() }, uMars: { value: MARS_DIR.clone() }, uMarsPt: { value: 1 }, uSunK: { value: 1 }, uDebrisK: { value: 1 } },
+    uniforms: { uSun: { value: new THREE.Vector3() }, uBH: { value: new THREE.Vector3() }, uDebris: { value: new THREE.Vector3() }, uMars: { value: MARS_DIR.clone() }, uMarsPt: { value: 1 }, uSunK: { value: 1 }, uDebrisK: { value: 1 }, ...galaxy() },
     vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix*modelViewMatrix*vec4(position,1.0); gl_Position = p.xyww; }',
     fragmentShader: SKY_FRAG,
   });
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(4000, 48, 24), skyMat); sky.frustumCulled = false; sky.renderOrder = -10; out.add(sky);
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(4000, 48, 24), skyMat); sky.frustumCulled = false; sky.renderOrder = -10; out.add(sky); const stars = createStars({ uBH: skyMat.uniforms.uBH }); stars.sm.uniforms.uK.value = 1; stars.sm.uniforms.uRE.value = 0.0022; stars.sm.uniforms.uPx.value = Math.min(2, renderer.getPixelRatio()) * 1.05; stars.sm.uniforms.uQ.value.identity(); out.add(stars.o);
   const marsMap = new THREE.TextureLoader().load(new URL('../tex/mars.jpg', import.meta.url).href); marsMap.colorSpace = THREE.SRGBColorSpace; marsMap.anisotropy = 8;
   const marsMat = new THREE.ShaderMaterial({ uniforms: { uMap: { value: marsMap }, uSun: { value: new THREE.Vector3() }, uCam: { value: new THREE.Vector3() }, uDetail: { value: 0 } }, vertexShader: MARS_VERT, fragmentShader: MARS_FRAG });
   const mars = new THREE.Mesh(new THREE.SphereGeometry(1, 128, 64), marsMat); mars.visible = false; out.add(mars);

@@ -1,0 +1,70 @@
+// Earth falling toward a black hole, inside the distance where the hole pulls its two sides apart harder than it holds itself together.
+// Smoothed-particle hydrodynamics with self-gravity (Barnes-Hut), iron core and silicate mantle with a Murnaghan equation of state, no tensile strength.
+// Units: G = M_earth = R_earth = 1, time 805.5 s.   tde N q D0 L nframes dtframe out.bin [relax]
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+#include <string.h>
+#include <omp.h>
+typedef double R; static int N; static float *x, *y, *z, *vx, *vy, *vz, *ax, *ay, *az, *rho, *h, *P, *cs, m0; static unsigned char *mat; static float *X0, *Y0, *Z0;
+static float *R0; static const float RHO0[2] = {0.172f, 0.330f}, K0 = 0.104f, NN = 4.0f;
+static float rnd(void){ static unsigned long long s = 88172645463325252ull; s ^= s << 13; s ^= s >> 7; s ^= s << 17; return (s >> 40) / 16777216.f; }
+// ---- cells: particles sorted into them, so the search runs over memory in a row; every particle keeps its list
+static float cell, lo3[3]; static int gn[3], *cst, *cid, ccap, *nl, *nc; static float *sx, *sy, *sz; static int *si; enum { MX = 220 };
+static void grid(void){ double hm = 0; float a[3] = {1e9, 1e9, 1e9}, b[3] = {-1e9, -1e9, -1e9}; for (int i = 0; i < N; i++) { hm += h[i]; a[0] = fminf(a[0], x[i]); a[1] = fminf(a[1], y[i]); a[2] = fminf(a[2], z[i]); b[0] = fmaxf(b[0], x[i]); b[1] = fmaxf(b[1], y[i]); b[2] = fmaxf(b[2], z[i]); } cell = 1.25f * hm / N; for (;;) { double v = 1; for (int k = 0; k < 3; k++) { gn[k] = (int)((b[k] - a[k]) / cell) + 1; v *= gn[k]; lo3[k] = a[k]; } if (v < 4e6) break; cell *= 1.2f; }
+  int nc_ = gn[0] * gn[1] * gn[2]; if (!cid) { cid = malloc(N * 4); sx = malloc(N * 4); sy = malloc(N * 4); sz = malloc(N * 4); si = malloc(N * 4); nl = malloc((size_t)N * MX * 4); nc = malloc(N * 4); } if (nc_ + 1 > ccap) { ccap = nc_ + 1; cst = realloc(cst, ccap * 4); } memset(cst, 0, (nc_ + 1) * 4);
+  for (int i = 0; i < N; i++) { int X = (x[i] - a[0]) / cell, Y = (y[i] - a[1]) / cell, Zz = (z[i] - a[2]) / cell; cid[i] = (Zz * gn[1] + Y) * gn[0] + X; cst[cid[i]]++; } int q = 0; for (int c = 0; c <= nc_; c++) { int t = c < nc_ ? cst[c] : 0; cst[c] = q; q += t; } int *o = malloc(nc_ * 4); memcpy(o, cst, nc_ * 4); for (int i = 0; i < N; i++) { int p = o[cid[i]]++; si[p] = i; sx[p] = x[i]; sy[p] = y[i]; sz[p] = z[i]; } free(o);
+  #pragma omp parallel for schedule(dynamic, 256)
+  for (int p = 0; p < N; p++) { int i = si[p], n = 0; float X = x[i], Y = y[i], Zz = z[i], r = 2.16f * h[i], H2 = r * r; int x0 = fmaxf(0, (X - r - a[0]) / cell), x1 = fminf(gn[0] - 1, (X + r - a[0]) / cell), y0 = fmaxf(0, (Y - r - a[1]) / cell), y1 = fminf(gn[1] - 1, (Y + r - a[1]) / cell), z0 = fmaxf(0, (Zz - r - a[2]) / cell), z1 = fminf(gn[2] - 1, (Zz + r - a[2]) / cell); int *L = nl + (size_t)i * MX; float d2[512];
+    for (int k = z0; k <= z1; k++) for (int j = y0; j <= y1; j++) { int c = (k * gn[1] + j) * gn[0], s0 = cst[c + x0], s1 = cst[c + x1 + 1]; for (int s2 = s0; s2 < s1; s2 += 512) { int m = s1 - s2 < 512 ? s1 - s2 : 512; for (int q2 = 0; q2 < m; q2++) { float dx = X - sx[s2 + q2], dy = Y - sy[s2 + q2], dz = Zz - sz[s2 + q2]; d2[q2] = dx * dx + dy * dy + dz * dz; } for (int q2 = 0; q2 < m; q2++) if (d2[q2] < H2 && n < MX) L[n++] = si[s2 + q2]; } } nc[i] = n; } }
+#define EACH(i, H2, ...) { int *L_ = nl + (size_t)(i) * MX, n_ = nc[i]; for (int k_ = 0; k_ < n_; k_++) { int j = L_[k_]; float dx = x[i] - x[j], dy = y[i] - y[j], dz = z[i] - z[j], r2 = dx * dx + dy * dy + dz * dz; if (r2 < (H2)) { __VA_ARGS__ } } }
+static inline float W(float q){ return q < 1 ? 1 - 1.5f * q * q + .75f * q * q * q : q < 2 ? .25f * (2 - q) * (2 - q) * (2 - q) : 0; } static inline float dW(float q){ return q < 1 ? -3 * q + 2.25f * q * q : q < 2 ? -.75f * (2 - q) * (2 - q) : 0; }
+static void density(void){
+  #pragma omp parallel for schedule(dynamic, 512)
+  for (int i = 0; i < N; i++) { float hh = h[i], s = 0; for (int it = 0; it < 2; it++) { s = 0; float H2 = 4 * hh * hh, ih = 1 / hh; EACH(i, H2, s += W(sqrtf(r2) * ih);) s *= m0 * .31831f * ih * ih * ih; float n = 1.28f * cbrtf(m0 / s); if (n > .22f) n = .22f; if (it == 0) hh = .5f * (hh + n); } h[i] = hh; rho[i] = s; float e = s / R0[i]; P[i] = K0 / NN * (powf(e, NN) - 1); if (P[i] < 0) P[i] = 0; cs[i] = sqrtf(K0 / R0[i] * powf(fmaxf(e, .35f), NN - 1)); } }
+// ---- tree
+typedef struct { float cx, cy, cz, m, s; int c[8]; float q[6]; } node; static node *T; static int nT, cap; static int *leafn;
+static int nn(float cx, float cy, float cz, float s){ if (nT >= cap) { cap = cap ? cap * 2 : N * 2; T = realloc(T, sizeof(node) * cap); } node *t = &T[nT]; t->cx = cx; t->cy = cy; t->cz = cz; t->m = 0; t->s = s; for (int i = 0; i < 8; i++) t->c[i] = -1; return nT++; }
+static int build(int *id, int n, float cx, float cy, float cz, float s, int d){ int me = nn(cx, cy, cz, s); if (n <= 8 || d > 24) { double mx = 0, my = 0, mz = 0; for (int i = 0; i < n; i++) { mx += x[id[i]]; my += y[id[i]]; mz += z[id[i]]; } T[me].cx = mx / n; T[me].cy = my / n; T[me].cz = mz / n; T[me].m = n * m0; T[me].c[0] = -2 - (int)(id - leafn); T[me].c[1] = n; return me; }
+  int cnt[8] = {0}, off[9]; for (int i = 0; i < n; i++) cnt[(x[id[i]] > cx) | (y[id[i]] > cy) << 1 | (z[id[i]] > cz) << 2]++; off[0] = 0; for (int k = 0; k < 8; k++) off[k + 1] = off[k] + cnt[k]; int *tmp = malloc(n * 4), o[8]; memcpy(o, off, 32); for (int i = 0; i < n; i++) tmp[o[(x[id[i]] > cx) | (y[id[i]] > cy) << 1 | (z[id[i]] > cz) << 2]++] = id[i]; memcpy(id, tmp, n * 4); free(tmp);
+  double mx = 0, my = 0, mz = 0, mm = 0; for (int k = 0; k < 8; k++) if (cnt[k]) { float q = s * .5f; int c = build(id + off[k], cnt[k], cx + (k & 1 ? q : -q), cy + (k & 2 ? q : -q), cz + (k & 4 ? q : -q), q, d + 1); T[me].c[k] = c; mm += T[c].m; mx += T[c].m * T[c].cx; my += T[c].m * T[c].cy; mz += T[c].m * T[c].cz; } T[me].cx = mx / mm; T[me].cy = my / mm; T[me].cz = mz / mm; T[me].m = mm; return me; }
+static float *gxx, *gyy, *gzz;
+static void group(int *id, int n){ float a[3] = {1e9, 1e9, 1e9}, b[3] = {-1e9, -1e9, -1e9}; for (int k = 0; k < n; k++) { int i = id[k]; a[0] = fminf(a[0], x[i]); a[1] = fminf(a[1], y[i]); a[2] = fminf(a[2], z[i]); b[0] = fmaxf(b[0], x[i]); b[1] = fmaxf(b[1], y[i]); b[2] = fmaxf(b[2], z[i]); }
+  static __thread float *lx, *ly, *lz, *lm; static __thread int lc; if (!lx) { lc = 60000; lx = malloc(lc * 4); ly = malloc(lc * 4); lz = malloc(lc * 4); lm = malloc(lc * 4); } int m = 0, st[512], q = 0; st[q++] = 0;
+  while (q) { node *t = &T[st[--q]]; float d2 = 0; float c[3] = {t->cx, t->cy, t->cz}; for (int k = 0; k < 3; k++) { float d = c[k] < a[k] ? a[k] - c[k] : c[k] > b[k] ? c[k] - b[k] : 0; d2 += d * d; } if (m > lc - 64) break; if (t->c[0] <= -2) { int *jd = leafn + (-2 - t->c[0]); for (int k = 0; k < t->c[1]; k++) { int j = jd[k]; lx[m] = x[j]; ly[m] = y[j]; lz[m] = z[j]; lm[m++] = m0; } continue; } if (4 * t->s * t->s < .42f * d2) { lx[m] = c[0]; ly[m] = c[1]; lz[m] = c[2]; lm[m++] = t->m; } else for (int k = 0; k < 8; k++) if (t->c[k] >= 0) st[q++] = t->c[k]; }
+  for (int k = 0; k < n; k++) { int i = id[k]; float X = x[i], Y = y[i], Zz = z[i], e2 = h[i] * h[i] * .6f, fx = 0, fy = 0, fz = 0; for (int j = 0; j < m; j++) { float dx = lx[j] - X, dy = ly[j] - Y, dz = lz[j] - Zz, r2 = dx * dx + dy * dy + dz * dz + e2, ir = 1.f / sqrtf(r2), w = lm[j] * ir * ir * ir; fx += dx * w; fy += dy * w; fz += dz * w; } gxx[i] = fx; gyy[i] = fy; gzz[i] = fz; } }
+static double Dx, Dy, Dvx, Dvy, Q; static int ext = 0;
+static void forces(void){
+  grid(); density(); nT = 0; float lo = 1e9, hi = -1e9; for (int i = 0; i < N; i++) { lo = fminf(lo, fminf(x[i], fminf(y[i], z[i]))); hi = fmaxf(hi, fmaxf(x[i], fmaxf(y[i], z[i]))); leafn[i] = i; } float c = (lo + hi) / 2, s = (hi - lo) / 2 * 1.001f; build(leafn, N, c, c, c, s, 0);
+  static int *gs, *gl; int ng = 0; if (!gs) { gs = malloc(N * 4); gl = malloc(N * 4); gxx = malloc(N * 4); gyy = malloc(N * 4); gzz = malloc(N * 4); } for (int i = 0; i < N; i += 24) { gs[ng] = i; gl[ng++] = i + 24 > N ? N - i : 24; }
+  #pragma omp parallel for schedule(dynamic, 32)
+  for (int g = 0; g < ng; g++) group(leafn + gs[g], gl[g]);
+  double D = sqrt(Dx * Dx + Dy * Dy), cx = Q * Dx / (D * D * D), cy = Q * Dy / (D * D * D);
+  #pragma omp parallel for schedule(dynamic, 256)
+  for (int i = 0; i < N; i++) { float fx = gxx[i], fy = gyy[i], fz = gzz[i]; float px = 0, py = 0, pz = 0, Pi = P[i] / (rho[i] * rho[i]), hi_ = h[i], H2 = 4 * hi_ * hi_, ih = 1 / hi_, k4 = .31831f * ih * ih * ih * ih;
+    EACH(i, H2, if (j != i) { float r = sqrtf(r2) + 1e-9f, g = k4 * dW(r * ih), vr = (vx[i] - vx[j]) * dx + (vy[i] - vy[j]) * dy + (vz[i] - vz[j]) * dz, v = 0; if (vr < 0) { float mu = hi_ * vr / (r2 + .01f * hi_ * hi_); v = (-1.0f * .5f * (cs[i] + cs[j]) * mu + 2.0f * mu * mu) / (.5f * (rho[i] + rho[j])); } float hj = 1 / h[j], gj = r * hj < 2 ? .31831f * hj * hj * hj * hj * dW(r * hj) : 0, f = -m0 * (Pi * g + P[j] / (rho[j] * rho[j]) * gj + v * .5f * (g + gj)) / r; px += f * dx; py += f * dy; pz += f * dz; })
+    if (ext) { double ex = Dx - x[i], ey = Dy - y[i], ez = -z[i], d2 = ex * ex + ey * ey + ez * ez, w = Q / (d2 * sqrt(d2)); fx += ex * w - cx; fy += ey * w - cy; fz += ez * w; }
+    ax[i] = fx + px; ay[i] = fy + py; az[i] = fz + pz; } }
+int main(int ac, char **av){
+  N = atoi(av[1]); Q = atof(av[2]); double D0 = atof(av[3]), Lz = atof(av[4]); int nf = atoi(av[5]); double dtf = atof(av[6]); int rel = ac > 8 ? atoi(av[8]) : 300; float **A[] = {&x, &y, &z, &vx, &vy, &vz, &ax, &ay, &az, &rho, &h, &P, &cs, &X0, &Y0, &Z0}; for (int i = 0; i < 16; i++) *A[i] = calloc(N, 4); mat = calloc(N, 1); leafn = malloc(N * 4); m0 = 1.f / N;
+  // equal-mass particles on shells that follow the Earth's mass: 32.5% of it is core
+  float a = cbrtf(4.18879f / N), rmax = 1.0f; int n = 0; { // fill mass coordinate from the inside, golden spiral on every shell
+    double Mc = .325, rc = .545; int left = N; double r = 0, me = 0; while (n < N) { double rh = r < rc ? .52 : .195; double w = cbrt(m0 / rh); double rs = r + w * .5; int k = (int)(4 * M_PI * rs * rs * w * rh / m0 + .5); if (k < 1) k = 1; if (n + k > N) k = N - n; float ro = rnd() * 6.28f, r1 = rnd() * 6.28f; for (int i = 0; i < k; i++) { float u = 1 - 2 * (i + .5f) / k, ph = i * 2.3999632f + ro, q = sqrtf(1 - u * u); float X = q * cosf(ph), Y = q * sinf(ph), Zz = u; float c1 = cosf(r1), s1 = sinf(r1); x[n] = rs * X; y[n] = rs * (Y * c1 - Zz * s1); z[n] = rs * (Y * s1 + Zz * c1); mat[n] = r < rc; h[n] = 1.28f * w; n++; } r += w; } fprintf(stderr, "filled to r = %.3f\n", r); (void)Mc; (void)left; (void)me; (void)a; (void)rmax; }
+  // no planet is even: warm and cold provinces, a few per cent lighter and heavier. The stream will gather round them
+  R0 = malloc(N * 4); { enum { K = 40 }; float k_[K][3], p_[K], a_[K]; for (int i = 0; i < K; i++) { float u = 2 * rnd() - 1, f = rnd() * 6.28f, w = 3.0f + 9.0f * rnd(), q = sqrtf(1 - u * u); k_[i][0] = w * q * cosf(f); k_[i][1] = w * q * sinf(f); k_[i][2] = w * u; p_[i] = rnd() * 6.28f; a_[i] = 1.f / w; } float an = 0; for (int i = 0; i < K; i++) an += a_[i] * a_[i] * .5f; an = sqrtf(an); float am = ac > 9 ? atof(av[9]) : .05f;
+    for (int i = 0; i < N; i++) { float g = 0; for (int j = 0; j < K; j++) g += a_[j] * sinf(k_[j][0] * x[i] + k_[j][1] * y[i] + k_[j][2] * z[i] + p_[j]); R0[i] = RHO0[mat[i]] * (1 + am * g / an); } }
+  Dx = D0; Dy = 0; double v = sqrt(2 * Q / D0), vt = Lz * sqrt(2 * Q / D0); if (Lz >= 10) v = vt = (Lz - 10) * sqrt(Q / D0); Dvx = -sqrt(fmax(0, v * v - vt * vt)); Dvy = vt;
+  double t = 0, dt = .004; forces(); for (int s = 0; s < rel; s++) { float cm = 0; for (int i = 0; i < N; i++) cm = fmaxf(cm, cs[i] / h[i]); dt = .28 / cm; float dm = s < rel * .8 ? .92f : .97f;
+    #pragma omp parallel for
+    for (int i = 0; i < N; i++) { vx[i] = (vx[i] + ax[i] * dt) * dm; vy[i] = (vy[i] + ay[i] * dt) * dm; vz[i] = (vz[i] + az[i] * dt) * dm; x[i] += vx[i] * dt; y[i] += vy[i] * dt; z[i] += vz[i] * dt; } forces(); if (s % 50 == 0) { double r = 0, rx = 0, k = 0, rm = 0; for (int i = 0; i < N; i++) { double q = sqrt(x[i]*x[i]+y[i]*y[i]+z[i]*z[i]); r += q; if (q > rx) rx = q; k += vx[i]*vx[i]+vy[i]*vy[i]+vz[i]*vz[i]; if (rho[i] > rm) rm = rho[i]; } fprintf(stderr, "relax %d <r> %.4f rmax %.4f ke %.2e rho_c %.3f dt %.4f\n", s, r / N, rx, k / N, rm, dt); } }
+  double mx = 0, my = 0, mz = 0; for (int i = 0; i < N; i++) { mx += x[i]; my += y[i]; mz += z[i]; } for (int i = 0; i < N; i++) { x[i] -= mx / N; y[i] -= my / N; z[i] -= mz / N; vx[i] = vy[i] = vz[i] = 0; } memcpy(X0, x, N * 4); memcpy(Y0, y, N * 4); memcpy(Z0, z, N * 4);
+  FILE *f = fopen(av[7], "wb"); int hd[2] = {N, nf}; fwrite(hd, 4, 2, f); fwrite(mat, 1, N, f); ext = 1; forces(); int fr = 0; int st = 0; while (fr < nf) {
+    if (t >= fr * dtf - 1e-9) { float o[3] = {t, Dx, Dy}; fwrite(o, 4, 3, f); fwrite(x, 4, N, f); fwrite(y, 4, N, f); fwrite(z, 4, N, f); fwrite(rho, 4, N, f); fflush(f); float xm = 0, xn = 0; for (int i = 0; i < N; i++) { xm = fmaxf(xm, x[i]); xn = fminf(xn, x[i]); } fprintf(stderr, "frame %d t %.3f step %d D/rt %.3f dir %.1f deg  x %.2f..%.2f\n", fr, t, st, sqrt(Dx*Dx+Dy*Dy) / cbrt(Q), atan2(Dy, Dx) * 57.3, xn, xm); fr++; }
+    float cm = 0; for (int i = 0; i < N; i++) { float am = sqrtf(ax[i]*ax[i]+ay[i]*ay[i]+az[i]*az[i]); cm = fmaxf(cm, fmaxf(cs[i] / h[i], .6f * sqrtf(am / h[i]))); } dt = fmin(.30 / cm, fmax(1e-5, fr * dtf - t));
+    #pragma omp parallel for
+    for (int i = 0; i < N; i++) { vx[i] += ax[i] * dt * .5; vy[i] += ay[i] * dt * .5; vz[i] += az[i] * dt * .5; x[i] += vx[i] * dt; y[i] += vy[i] * dt; z[i] += vz[i] * dt; }
+    { int k = 20; double e = dt / k; for (int i = 0; i < k; i++) { double D = sqrt(Dx*Dx+Dy*Dy), w = -Q / (D*D*D); Dvx += w * Dx * e * .5; Dvy += w * Dy * e * .5; Dx += Dvx * e; Dy += Dvy * e; D = sqrt(Dx*Dx+Dy*Dy); w = -Q / (D*D*D); Dvx += w * Dx * e * .5; Dvy += w * Dy * e * .5; } }
+    t += dt; forces();
+    #pragma omp parallel for
+    for (int i = 0; i < N; i++) { vx[i] += ax[i] * dt * .5; vy[i] += ay[i] * dt * .5; vz[i] += az[i] * dt * .5; } st++; }
+  fclose(f); return 0; }
