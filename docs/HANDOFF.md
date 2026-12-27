@@ -8,7 +8,7 @@
 |---|---|
 | 玩 | https://pschanwkca.github.io/beyond-the-horizon/ |
 | 程式碼 | https://github.com/pschanwkca/beyond-the-horizon （`main`，推上去就自動出街） |
-| 平台 | 瀏覽器。手機打橫、電腦都得。Three.js r160，純 ES modules，冇 build 步驟 |
+| 平台 | 瀏覽器。手機打橫、電腦都得。Three.js r182，純 ES modules，冇 build 步驟 |
 | 版本 | v0.25（2026 年 12 月 27 日） |
 | 之後 | 網頁版做到滿意先轉 Unreal Engine。Steam 暫時唔理 |
 

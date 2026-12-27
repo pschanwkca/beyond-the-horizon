@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { clamp, smooth, lerp, GLSL_NOISE } from './util.js';
 import { createDoomSky, BH_DIR, MOON_DIR, MARS_DIR, COMPASS } from './doomsky.js';
 import { createPlayer } from './player.js';
+import { createBurning } from './particles.js';
 import { earthMaterial, siteQuaternion, SUN_LOCAL } from './earth.js';
 import { createGround } from './ground.js';
 import { loadAsteroids, asteroidMat } from './craft.js';
@@ -121,6 +122,7 @@ export function createSkyScene(renderer) {
   { const pa = rockGeo.attributes.position; for (let i = 0; i < pa.count; i++) { tmp.fromBufferAttribute(pa, i); tmp.multiplyScalar(0.8 + 0.35 * Math.abs(Math.sin(tmp.x * 7.1 + tmp.y * 3.3) * Math.cos(tmp.z * 5.7))); pa.setXYZ(i, tmp.x, tmp.y, tmp.z); } rockGeo.computeVertexNormals(); }
   const rockMat = asteroidMat({ color: 0x6a564a, hot: 2.4, tile: 0.8 });
   const rTrailGeo = new THREE.CylinderGeometry(0.15, 1, 1, 10, 1, true).translate(0, 0.5, 0);   // wide at the rock (y=0), thin back up the path (+y)
+  const burn = createBurning(near, { stone: true }), was = new THREE.Vector3(), wind = new THREE.Vector3(), fallV = new THREE.Vector3();
   const rocks = [];
   const view = { pull: 0 };
 
@@ -146,7 +148,7 @@ export function createSkyScene(renderer) {
     r.mesh.scale.setScalar(size); r.mesh.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
     near.add(r.mesh, r.tr); rocks.push(r); return r;
   }
-  function clearRocks() { for (const r of rocks) { near.remove(r.mesh, r.tr); r.tr.material.dispose(); } rocks.length = 0; }
+  function clearRocks() { for (const r of rocks) { near.remove(r.mesh, r.tr); r.tr.material.dispose(); } rocks.length = 0; burn.clear(); }
 
   const Roff = new THREE.Quaternion(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
   const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -217,7 +219,7 @@ export function createSkyScene(renderer) {
     // the air streaming past, relative to the hero (compressed frame)
     const k = fl.visK; rv.copy(fl.vel).multiplyScalar(-k);
     const vv = rv.length(), len = clamp(vv * 0.03, 0.1, 4);
-    streaks.material.opacity = clamp(vv / 40, 0, 1) * 0.32 * air * air; streaks.visible = streaks.material.opacity > 0.01;
+    wind.copy(rv); streaks.material.opacity = clamp(vv / 40, 0, 1) * 0.32 * air * air; streaks.visible = streaks.material.opacity > 0.01;
     tmp.copy(rv).normalize();
     for (let i = 0; i < SN; i++) {
       const s = seeds[i]; s.addScaledVector(rv, dt);
@@ -233,20 +235,21 @@ export function createSkyScene(renderer) {
       // closest approach during this step (the rock can move several metres a frame)
       tmp.copy(r.p).sub(up); const v2 = Math.max(1e-6, rv.lengthSq());
       const tc = clamp(-tmp.dot(rv) / v2, 0, dt), dStep = tmp.addScaledVector(rv, tc).length();
-      r.p.addScaledVector(rv, dt);
+      was.copy(r.p); r.p.addScaledVector(rv, dt); burn.trail(was, r.p, fallV.copy(rv), r.size, dt, { gas: 60 + 110 * air, spark: 40, air: wind });
       tmp.copy(r.p).sub(up);                       // hero's chest at (0, 1, 0)
       const d = tmp.length(); r.minD = Math.min(r.minD, d, dStep);
-      if (!r.hit && dStep < r.size * 0.9 + 0.85) { r.hit = true; events.hit && events.hit(r); }
+      if (!r.hit && dStep < r.size * 0.9 + 0.85) { r.hit = true; burn.burst(r.p, { w: r.size, up: 0, spark: 60, stones: 18 }); events.hit && events.hit(r); }
       const leaving = tmp.dot(rv) > 0;
       if (leaving && !r.passed) { r.passed = true; if (!r.hit && r.minD < r.size + 6) events.nearMiss && events.nearMiss(r); }
       r.mesh.position.copy(r.p); r.mesh.rotation.x += r.spin.x * dt; r.mesh.rotation.y += r.spin.y * dt;
       r.tr.position.copy(r.p); r.tr.quaternion.setFromUnitVectors(up, tmp.copy(rv).normalize().negate());
       r.tr.scale.set(r.size * 0.9, r.size * (5 + Math.min(10, rv.length() * 0.06)), r.size * 0.9);
       r.mesh.visible = r.tr.visible = !r.hit;
-      r.tr.material.uniforms.uA.value = smooth(4, 14, camNear.position.distanceTo(r.p));   // never fill the lens
+      r.tr.material.uniforms.uA.value = smooth(4, 14, camNear.position.distanceTo(r.p)) * 0.45;   // never fill the lens
       if ((leaving && d > r.size + 3) || r.t > 9 || r.hit) { near.remove(r.mesh, r.tr); r.tr.material.dispose(); rocks.splice(i, 1); }
     }
 
+    burn.update(dt, camNear.position, 2.5);
     // cameras: the near one orbits the hero; the far one sits at the same spot in km
     camNear.position.copy(camOff).add(up); camNear.lookAt(0, 1, 0);
     if (opts.shake) { camNear.position.x += (Math.random() - 0.5) * opts.shake * 0.3; camNear.position.y += (Math.random() - 0.5) * opts.shake * 0.3; }

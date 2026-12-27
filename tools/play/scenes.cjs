@@ -12,9 +12,11 @@ module.exports = {
   street: { ...cp('shop'), shots: [
     { name: 'street', run: 3 },
     { name: 'shop', set: at(49, -21, PI, 0.35), run: 1.5 },
-    { name: 'meteor-fall', set: at(66, -3, PI / 2, -PI / 2 + 0.12, 0.02) + 'B.meteors.clear(); B.meteors.strike(new B.THREEV(84, 0, 0), new B.THREEV(0.72, 0.5, -0.28));', run: 2.3 },
-    { name: 'meteor-hit', run: 0.45 },
-    { name: 'meteor-after', run: 1.5 },
+  ] },
+  meteor: { ...cp('shop'), shots: [
+    { name: 'meteor-fall', set: 'const B = BTH, p = B.player.st.pos; B.meteors.clear(); B.meteors.strike(new B.THREEV(p.x + 21, 0, p.z + 5.5), new B.THREEV(0.8, 0.42, 0.3));', run: 2.4 },
+    { name: 'meteor-hit', run: 0.3 },
+    { name: 'meteor-after', run: 0.9 },
   ] },
   launch: { ...cp('nasa'), shots: [
     { name: 'lab', run: 2.5 },
@@ -23,6 +25,9 @@ module.exports = {
     { name: 'climb-10km', set: flier(9000, 900), keys: ['Space'], run: 1.5 },
     { name: 'climb-45km', set: flier(42000, 4800), keys: ['Space', 'ShiftLeft'], run: 1 },
     { name: 'climb-80km', set: flier(76000, 6000), keys: ['Space'], run: 0.7 },
+  ] },
+  rock: { ...cp('nasa'), shots: [
+    { name: 'climb-rock', set: "BTH.G.near && BTH.G.near.act(); window.__tick(8);" + flier(14000, 900) + "window.__tick(4); B.S.clearRocks(); const d = B.S.camNear.position.clone().negate().setY(0).normalize(), r = B.S.spawnRock(B.fl, 1.7, 7, 2.6, d); r.p.set(d.x * 60 - d.z * 16, 16, d.z * 60 + d.x * 16); r.fall.copy(B.fl.vel).multiplyScalar(B.fl.visK).addScaledVector(d, -30).add(new B.THREEV(-d.z * -12, -14, d.x * -12));", keys: ['Space'], run: 1.0 },
   ] },
   finale: { ...cp('nasa'), shots: [
     { name: 'earth-rift', set: "BTH.G.near && BTH.G.near.act(); window.__tick(8);" + flier(99900, 3000), keys: ['Space'], run: 8.5 },
@@ -33,12 +38,12 @@ module.exports = {
   space: { ...cp('space', 0), shots: [{ name: 'space', run: 2 }, { name: 'space-fast', keys: ['KeyW', 'ShiftLeft'], run: 3 }] },
   bridge: { ...cp('voyage', 0), shots: [{ name: 'bridge', run: 6 }] },
   orbit: { ...cp('orbit', 0), shots: [{ name: 'mars-orbit', run: 3 }] },
-  entry: { ...cp('orbit', 0), shots: [{ name: 'mars-entry-a', set: "BTH.VOY.stop(); BTH.enterMars('entry');", settle: true, run: 6 }, { name: 'mars-entry-b', run: 8 }, { name: 'mars-entry-c', run: 8 }] },
+  entry: { ...cp('orbit', 0), shots: [{ name: 'mars-entry-a', set: "BTH.VOY.stop(); BTH.enterMars('entry');", settle: true, run: 8 }, { name: 'mars-entry-b', run: 8 }, { name: 'mars-entry-c', run: 8 }] },
   mars: { ...cp('marsx', 0), shots: [{ name: 'mars-base', run: 3 }, { name: 'cave', set: "const E = BTH.getMars().EX; E.setPlace('cave'); BTH.getMars().hero.place(E.cave.SKY.clone(), Math.PI);", run: 2 }] },
-  flyby: { open: () => document.getElementById('bFly').click(), ready: () => !!window.FB, shots: [{ name: 'flyby', run: 6 }, { name: 'flyby-near', set: 'FB.st.pos.multiplyScalar(0.5);', run: 1.5 }] },
+  flyby: { open: () => document.getElementById('bFly').click(), ready: () => !!window.FB, shots: [{ name: 'flyby', run: 6 }] },
   sun: { sol: { at: 'mercury' }, ready: () => !!window.SOL, shots: [
     { name: 'sol-mercury', run: 2 },
-    { name: 'sun', set: "const S = SOL, V = S.st.rel.constructor; S.st.anchor = S.by.sun; S.st.rel.set(0.62, 0.12, 0.78).normalize().multiplyScalar(S.by.sun.R * 5); S.st.q.setFromUnitVectors(new V(0, 0, -1), S.st.rel.clone().negate().normalize());", run: 1.5 },
+{ name: 'sun', set: 'SOL.go(SOL.by.sun);', run: 26 },
   ] },
   survey: { open: () => window.BTHsurvey('nyc'), ready: () => !!window.SUR, shots: [{ name: 'survey-nyc', run: 2 }] },
   ...Object.fromEntries(['moon', 'mars', 'mercury', 'venus', 'io', 'europa', 'enceladus', 'titan', 'kraken', 'triton', 'abyss', 'home'].map((w) => ['w-' + w, world(w)])),

@@ -6,6 +6,7 @@ import { clamp, damp, dampAngle, GLSL_NOISE } from './util.js';
 import { input, consume } from './input.js';
 import { audio } from './audio.js';
 import { ready as motionReady, pose as newPose, gait, apply as applyPose, add as addPose, clear as clearPose, finish as finishPose, clip as motionClip, plant } from './motion.js';
+import { createFriction } from './particles.js';
 import { contactShade } from './contact.js';
 
 // a limb segment: a lathed, slightly full shape (fabric over muscle), a ball joint, and a suit bearing ring
@@ -369,6 +370,7 @@ export function createPlayer(scene, opts = {}) {
     fa.gt -= dt; if (fa.gt < 0) { fa.gt = 0.35 + Math.random() * 1.9; const k = say > 0.5 ? 0.6 : 1; fa.gx = (Math.random() - 0.5) * 0.17 * k; fa.gy = (Math.random() - 0.5) * 0.09 * k; } const j = 1 - Math.exp(-38 * dt); fa.x += (fa.gx - fa.x) * j; fa.y += (fa.gy - fa.y) * j; F.z = fa.x; F.w = fa.y;
   }
   function animate(dt, t, mag) {
+    tick = dt;
     const spd = st.dodge.t > 0 ? 6 : st.frozen || st.walkV == null ? st.speed : Math.min(st.speed, st.walkV), real1 = motionReady() && st.mode === 'walk' && !st.plain; rig.mocap = real1;
     let bodyY = 0, tilt = 0, roll = 0, sway = 0;
     if (st.ik && st.ik.off) { body.position.y -= st.ik.off; st.ik.off = 0; }      // what the feet asked for last frame is not part of the pose
@@ -469,8 +471,12 @@ export function createPlayer(scene, opts = {}) {
     if (rig.pose) rig.pose(dt, t);                 // combat (or anything else) can take over the limbs after the base pose
   }
   // k: 0..1 glow; dir: world direction of travel (the bow faces it)
+  const friction = createFriction(), eye = new THREE.Vector3(), aim = new THREE.Vector3(), middle = new THREE.Vector3(0, 1, 0); let seen = false, tick = 0;
+  halo.onBeforeRender = (_r, _s, c) => { eye.setFromMatrixPosition(c.matrixWorld).sub(root.position); seen = true; };
   function setShield(k, dir) {
-    shield.visible = k > 0.01; if (!shield.visible) return;
+    shield.visible = k > 0.01; if (!shield.visible) { friction.update(0, 0); return; }
+    if (root.parent && friction.home.parent !== root.parent) root.parent.add(friction.home); friction.home.position.copy(root.position);
+    friction.update(tick, k, aim.copy(dir).normalize(), middle, seen ? eye : null);
     shieldMat.uniforms.uK.value = k;
     _q.setFromUnitVectors(_z, _o.copy(dir).normalize()).premultiply(root.quaternion.clone().invert());
     shield.quaternion.copy(_q); shield.scale.set(1.12, 1.12, 1.12);

@@ -11,6 +11,7 @@ import { audio } from './audio.js';
 import { rockGeo, rockCracks, rockAlbedo, rockBump } from './rock.js';
 import { mulberry } from './util.js';
 import { makeSmoke } from './fx.js';
+import { createBurning } from './particles.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const R = Math.random;
@@ -55,6 +56,7 @@ export function createMeteors(scene, { sparks, fires, smoke, floorAt }) {
   const group = new THREE.Group(); scene.add(group);
   const trailSmoke = makeSmoke(scene, 520);                 // its own particles, so trails never steal the fires' smoke
   trailSmoke.material.uniforms.uLit.value.set(0x6a4232);
+  const burn = createBurning(scene, { stone: true, gravity: GRAV }), was = new THREE.Vector3(), going = new THREE.Vector3();
   const live = [];
   const trailGeo = new THREE.CylinderGeometry(1, 0.12, 1, 14, 1, true).translate(0, -0.5, 0);   // head at the top, tail behind
   const heads = [rockGeo(11, { detail: 4, sharp: 0.9 }), rockGeo(23, { detail: 4, flat: 0.5 }), rockGeo(37, { detail: 4, sharp: 0.4 })];
@@ -62,7 +64,7 @@ export function createMeteors(scene, { sparks, fires, smoke, floorAt }) {
 
   // ---------- textures: soft glow, telegraph, crater ----------
   const tex = (S, draw) => { const c = document.createElement('canvas'); c.width = c.height = S; draw(c.getContext('2d'), S); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
-  const glowTex = tex(64, (g, S) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,236,200,1)'); gr.addColorStop(0.22, 'rgba(255,150,70,.6)'); gr.addColorStop(1, 'rgba(255,80,20,0)'); g.fillStyle = gr; g.fillRect(0, 0, S, S); });
+  const glowTex = tex(64, (g, S) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); for (const [k, c] of [[0, '255,236,200,1'], [0.08, '255,196,130,.62'], [0.2, '255,150,76,.26'], [0.4, '255,118,48,.09'], [0.68, '255,96,34,.02'], [1, '255,80,20,0']]) gr.addColorStop(k, `rgba(${c})`); g.fillStyle = gr; g.fillRect(0, 0, S, S); });
   // a fresh crater in asphalt reads by its ejecta: a black, glassy pit, a rim of pale pulverised rock and road dust, rays of debris
   // both pictures come out of one field: noise, and fractures that run outward from the hit, forking and dying away
   const scar = (() => {
@@ -202,7 +204,7 @@ export function createMeteors(scene, { sparks, fires, smoke, floorAt }) {
     const p = m.head.position.clone();
     flashAt(p, 0.6);
     const l = lights[li++ % lights.length]; l.position.copy(p); l.intensity = 5000;
-    sparks.emit(p, 60, 16, [1, 0.6, 0.25], 0.2);
+    burn.burst(p, { w: m.size, up: 0 });
     smoke.puff(p, 6, 1, 4);
     m.spent = true; group.remove(m.head, m.trail); m.head.material.dispose(); m.trail.material.dispose();
     const i = live.indexOf(m); if (i >= 0) live.splice(i, 1);
@@ -220,7 +222,7 @@ export function createMeteors(scene, { sparks, fires, smoke, floorAt }) {
       for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2 + R() * 0.3, d = 1.5 + R() * 2.5; smoke.puff(new THREE.Vector3(p.x + Math.cos(a) * d, p.y + 0.4, p.z + Math.sin(a) * d), 5 + R() * 3, 0.8, 5 + R() * 3); }
       for (let i = 0; i < 4; i++) smoke.puff(p.clone().add(new THREE.Vector3((R() - 0.5) * 2, 1, (R() - 0.5) * 2)), 7, 4, 7);
       throwFrags(p, 18, 8);
-      sparks.emit(p.clone().setY(p.y + 0.5), 80, 15, [1, 0.6, 0.25], 0.9);
+      burn.burst(p, { w: m.size });
       // the crater: scorched, fractured road with a molten heart, and the stone sitting in it, cooling
       const cr = new THREE.Mesh(planeG, craterMat); cr.scale.setScalar(8.5 + R()); cr.rotation.y = R() * 6.28; cr.position.set(p.x, p.y + 0.04, p.z); cr.receiveShadow = true; group.add(cr);
       const mo = new THREE.Mesh(planeG, new THREE.MeshBasicMaterial({ map: moltenTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })); mo.scale.setScalar(3.4); mo.rotation.y = R() * 6.28; mo.position.set(p.x, p.y + 0.05, p.z); group.add(mo);
@@ -276,12 +278,14 @@ export function createMeteors(scene, { sparks, fires, smoke, floorAt }) {
         const m = live[i]; m.t += dt;
         const k = Math.min(1, m.t / m.dur);
         const remaining = (1 - k) * m.travel;
-        m.head.position.copy(m.target).addScaledVector(m.dir, remaining);
+        was.copy(m.head.position); m.head.position.copy(m.target).addScaledVector(m.dir, remaining);
         m.head.rotation.x += m.spin * dt; m.head.rotation.z += m.spin * 0.6 * dt;
         const len = Math.min(m.travel * k + 2, m.threat || m.air ? 70 : 160);
         m.trail.position.copy(m.head.position); m.trail.scale.set(m.size * 0.6, len, m.size * 0.6);
         m.trail.quaternion.setFromUnitVectors(DOWN, m.dir);   // tail points back up the incoming path
-        m.trail.material.uniforms.uT.value = clock + i;
+        // the cone is only the heat inside; what is seen is the burning gas and the melted stone it sheds
+        m.trail.material.uniforms.uT.value = clock + i; m.trail.material.uniforms.uA.value = 0.42;
+        if (m.t > dt * 1.5) { const near = m.threat || m.air; burn.trail(was, m.head.position, going.copy(m.dir).multiplyScalar(-m.travel / m.dur), m.size, dt, near ? undefined : { gas: 70, spark: 0 }); }
         // a smoke column left hanging along the path
         m.puffT -= dt;
         if (m.puffT <= 0 && m.head.position.y > 1.5) {
@@ -299,7 +303,7 @@ export function createMeteors(scene, { sparks, fires, smoke, floorAt }) {
         else if (s.kind === 'stone') { s.mesh.material.userData.uHeat.value = Math.max(0, 1 - s.t / 2.5) ** 2; s.mesh.material.emissiveIntensity = 1.6 * Math.max(0.04, 1 - s.t / 30) ** 1.5; if (s.t > 90) { group.remove(s.mesh); s.mesh.material.dispose(); scars.splice(i, 1); } }
         else if (s.kind === 'crater' && s.t > 90) { group.remove(s.mesh); if (s.mesh.material === slabMat) s.mesh.geometry.dispose(); scars.splice(i, 1); }
       }
-      fragTick(dt);
+      fragTick(dt); burn.update(dt, camPos);
       trailSmoke.update(dt, null);
       for (const l of lights) l.intensity *= Math.exp(-dt * 7);
     },
@@ -307,7 +311,7 @@ export function createMeteors(scene, { sparks, fires, smoke, floorAt }) {
       for (let i = live.length - 1; i >= 0; i--) { live[i].kept = false; dropMeteor(live[i], i); }
       threatT = 3; for (const s of skyPool) { s.on = false; s.mesh.visible = false; }
       for (const s of scars) { group.remove(s.mesh); } scars.length = 0;
-      for (const f of F) f.on = false;
+      for (const f of F) f.on = false; burn.clear();
     },
   };
 }

@@ -50,7 +50,7 @@ It is a static site with no build step. Serve the folder and open `index.html`:
 python3 -m http.server 8765
 ```
 
-Three.js r160 loads from jsDelivr through the import map in `index.html`.
+Three.js r182 loads from jsDelivr through the import map in `index.html`.
 
 ## Layout
 

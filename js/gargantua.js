@@ -7,6 +7,7 @@
 // afterwards at full size along the bent directions, so they stay sharp.
 import * as THREE from 'three';
 import './shading.js';
+import { createGlow } from './glow.js';
 import { mulberry } from './util.js';
 
 export const RIN = 2.55, ROUT = 14;
@@ -262,15 +263,8 @@ void main(){
   o = safe(vec4(col, 1.0));
 }`;
 
-const DOWN = `precision highp float; out vec4 o; in vec2 vUv; uniform sampler2D uT; uniform vec2 uE; uniform float uFirst;
-void main(){ vec3 a = vec3(0.0); float w = 0.0;
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++){ vec3 c = texture(uT, vUv + vec2(x, y) * uE).rgb; float k = (x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0);
-    if (uFirst > 0.5){ float l = max(c.r, max(c.g, c.b)); c *= smoothstep(0.75, 2.6, l); k /= 1.0 + l * 0.25; } a += c * k; w += k; }
-  o = vec4(a / w, 1.0); }`;
-const UPS = `precision highp float; out vec4 o; in vec2 vUv; uniform sampler2D uT, uB; uniform vec2 uE; uniform float uK;
-void main(){ vec3 a = vec3(0.0); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) a += texture(uT, vUv + vec2(x, y) * uE).rgb * (x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0);
-  o = vec4(texture(uB, vUv).rgb + a / 16.0 * uK, 1.0); }`;
-const FINAL = `precision highp float; out vec4 o; in vec2 vUv; uniform sampler2D uT, uB, uW; uniform float uExpo, uBloom, uRush, uTime, uFade; uniform vec2 uFocus, uFull;
+const FINAL = `precision highp float; const float GLOW = 5.4, WIDE = 2.0;      // light in the two glows, all sizes of halo together
+ out vec4 o; in vec2 vUv; uniform sampler2D uT, uB, uW; uniform float uExpo, uBloom, uRush, uTime, uFade; uniform vec2 uFocus, uFull;
 vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main(){
@@ -280,16 +274,16 @@ void main(){
     // the light paths are traced small and drawn large: put back the edge contrast that loses, held inside the local range so nothing rings
     vec2 px = 1.6 / uFull; c = texture(uT, vUv).rgb; vec3 n1 = texture(uT, vUv + vec2(0.0, px.y)).rgb, s1 = texture(uT, vUv - vec2(0.0, px.y)).rgb, e1 = texture(uT, vUv + vec2(px.x, 0.0)).rgb, w1 = texture(uT, vUv - vec2(px.x, 0.0)).rgb;
     vec3 lo = min(c, min(min(n1, s1), min(e1, w1))), hi = max(c, max(max(n1, s1), max(e1, w1))); c = clamp(c + (c - (n1 + s1 + e1 + w1) * 0.25) * 1.1, lo, hi); }
-  // glare: a tight glow, then the widest one as a cool veil over everything, the shadow included, the way a real lens fails
-  float m = 0.0; for (int i = 0; i < 9; i++) m += dot(texture(uW, vec2(float(i % 3), float(i / 3)) * 0.36 + 0.14).rgb, vec3(0.2126, 0.7152, 0.0722)); m /= 9.0;
+  // glare: a tight glow, warm as the gas it comes from, then the widest one as a cool veil over everything, the shadow included, the way a real lens fails
+  float m = 0.0; for (int i = 0; i < 9; i++) m += dot(texture(uW, vec2(float(i % 3), float(i / 3)) * 0.36 + 0.14).rgb, vec3(0.2126, 0.7152, 0.0722)); m *= WIDE / 9.0;
   float gk = 1.0 / (1.0 + m * 0.55);          // when the whole frame is bright the veil would only be fog: let it go
-  vec3 wide = texture(uW, vUv).rgb * gk; c += texture(uB, vUv).rgb * vec3(1.08, 0.95, 0.84) * uBloom * 0.85 * gk + mix(wide, vec3(dot(wide, vec3(0.333))) * vec3(0.74, 0.94, 1.22), 0.9) * uBloom * 0.95;
+  vec3 wide = texture(uW, vUv).rgb * WIDE * gk; c += texture(uB, vUv).rgb * GLOW * vec3(1.15, 0.92, 0.70) * uBloom * 0.90 * gk + mix(wide, vec3(dot(wide, vec3(0.333))) * vec3(0.78, 0.96, 1.16), 0.9) * uBloom * 0.85;
   // the iris: metered from the widest glow. Far off it opens and the thin gas shines; close in it stops down and the threads come back
   c *= uExpo * clamp(1.75 / (0.70 + m * 0.50 + m * m * 1.0 + m * m * m * 0.25), 0.02, 1.75);
   vec2 v = vUv - 0.5; c *= 1.0 - 0.34 * smoothstep(0.12, 0.62, dot(v, v) * 1.5);
   // film response: bright gas goes to cream and white instead of flat orange
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = mix(c, vec3(l) * vec3(1.04, 1.0, 0.93), smoothstep(2.0, 16.0, l) * 0.4);
-  c = pow(aces(c * 0.82), vec3(1.0 / 2.2)) + (n - 0.5) * 0.016;
+  c = pow(aces(c * 0.82), vec3(1.0 / 2.2)); c *= mix(vec3(1.0), vec3(1.0, 0.99, 0.95), smoothstep(0.75, 1.0, min(c.r, c.g))); c += (n - 0.5) * 0.016;
   o = vec4(c * uFade, 1.0); }`;
 
 export class Gargantua {
@@ -306,7 +300,7 @@ export class Gargantua {
     this.mT = mk(TRACE, { ...v, uN: this.uN, uJit: V2(), uRes: V2(), uTime: F(), uSci: F(), uFrame: F(), uFrontD: F(0.4), uSteps: F(200), uPlanet: { value: new THREE.Vector4(0, 0, 0, 0) }, uPlanetN: { value: new THREE.Vector3(0.25, 0.93, 0.28).normalize() } });
     this.mR = mk(RESOLVE, { ...v, ...this.prev, uCur: T(), uHist: T(), uAux: T(), uRes: V2(), uKeep: F(0.88) });
     this.mC = mk(COMPOSE, { ...v, uN: this.uN, uTr: T(), uFront: T(), uAux: T(), uObj: T(), uFull: V2(), uObjOn: F() });
-    this.mD = mk(DOWN, { uT: T(), uE: V2(), uFirst: F() }); this.mU = mk(UPS, { uT: T(), uB: T(), uE: V2(), uK: F(1) });
+    this.glow = null;
     this.mF = mk(FINAL, { uT: T(), uB: T(), uW: T(), uExpo: F(1), uBloom: F(0.55), uRush: F(), uTime: F(), uFade: F(1), uFocus: { value: new THREE.Vector2(0.5, 0.5) }, uFull: V2() });
   }
   pass(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.sc, this.oc); }
@@ -320,10 +314,8 @@ export class Gargantua {
   sizeFull(W, H) {
     if (W === this.W && H === this.H) return; this.W = W; this.H = H;
     const o = { type: THREE.HalfFloatType, depthBuffer: false };
-    [this.full, this.obj, ...(this.bl || []), ...(this.bu || [])].forEach((t) => t && t.dispose());
+    [this.full, this.obj].forEach((t) => t && t.dispose());
     this.full = new THREE.WebGLRenderTarget(W, H, o); this.obj = null;
-    this.bl = []; this.bu = []; let w = W >> 1, h = H >> 1;
-    for (let i = 0; i < 6; i++) { w = Math.max(2, w); h = Math.max(2, h); this.bl.push(new THREE.WebGLRenderTarget(w, h, o)); this.bu.push(new THREE.WebGLRenderTarget(w, h, o)); w >>= 1; h >>= 1; }
   }
   // basis vectors + tangents of the half field of view; `tan` is [x, y]
   setView(cam, right, up, fwd, tan, center) {
@@ -351,11 +343,8 @@ export class Gargantua {
     if (o.objects) { if (!this.obj) this.obj = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 }); r.setRenderTarget(this.obj); r.setClearColor(0, 0); r.clear(); r.render(o.objects.scene, o.objects.camera); }
     const c = this.mC.uniforms; c.uTr.value = this.ha.texture; c.uFront.value = this.tr.textures[1]; c.uAux.value = this.tr.textures[2]; c.uObj.value = this.obj ? this.obj.texture : null; c.uObjOn.value = o.objects ? 1 : 0; c.uFull.value.set(W, H);
     this.pass(this.mC, this.full);
-    let src = this.full; const d = this.mD.uniforms, n = this.bl.length;
-    for (let i = 0; i < n; i++) { d.uT.value = src.texture; d.uE.value.set(1 / src.width, 1 / src.height); d.uFirst.value = i ? 0 : 1; this.pass(this.mD, this.bl[i]); src = this.bl[i]; }
-    const u = this.mU.uniforms; let up = this.bl[n - 1];
-    for (let i = n - 2; i >= 0; i--) { u.uT.value = up.texture; u.uB.value = this.bl[i].texture; u.uE.value.set(1 / up.width, 1 / up.height); u.uK.value = 0.9; this.pass(this.mU, this.bu[i]); up = this.bu[i]; }
-    const f = this.mF.uniforms; f.uT.value = this.full.texture; f.uB.value = up.texture; f.uW.value = this.bu[n - 3].texture; f.uExpo.value = o.expo ?? 1; f.uBloom.value = o.bloom ?? 0.17; f.uRush.value = o.rush || 0; f.uFade.value = o.fade ?? 1; f.uTime.value = (o.time || 0) % 10; f.uFull.value.set(W, H);
+    if (!this.glow) this.glow = createGlow(r, { radius: 0.72 }); this.glow.draw(this.full, { lo: 0.8, hi: 2.4, hot: o.hot ?? 0 });
+    const f = this.mF.uniforms; f.uT.value = this.full.texture; f.uB.value = this.glow.texture; f.uW.value = this.glow.wide; f.uExpo.value = o.expo ?? 1; f.uBloom.value = o.bloom ?? 0.17; f.uRush.value = o.rush || 0; f.uFade.value = o.fade ?? 1; f.uTime.value = (o.time || 0) % 10; f.uFull.value.set(W, H);
     if (o.focus) f.uFocus.value.set(o.focus[0], o.focus[1]);
     this.pass(this.mF, null); r.autoClear = ac;
   }
