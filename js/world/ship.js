@@ -31,12 +31,12 @@ export function createShip(w) {
   function fly(dt) {
     const c = steer(dt); q1.setFromAxisAngle(Y, -s.sx * dt * 0.9); s.q.multiply(q1); q1.setFromAxisAngle(X, -s.sy * dt * 0.75); s.q.multiply(q1);
     a1.copy(X).applyQuaternion(s.q); q1.setFromAxisAngle(Z, -Math.asin(clamp(a1.y, -1, 1)) * dt * 1.2 * (Math.abs(s.sx) < 0.3 ? 1 : 0.2)); s.q.multiply(q1).normalize();
-    const gm = under(s.v), h = Math.max(0, s.pos.y - gm); let want = Math.max(15, cruise(h, S.R, s.boost)) * (1 + 0.5 * smooth(0.05, 0.4, dirOf(fwd).y) * smooth(top * 0.7, top * 0.3, h)); if (!s.ready && fwd.y > 0) want = Math.min(want, Math.max(20, (top * 1.2 - s.pos.y) * 0.3)); s.v = damp(s.v, want, 2.2, dt);
+    const gm = under(s.v), h = Math.max(0, s.pos.y - gm); let want = Math.max(15 + 40 * smooth(20, 260, h), cruise(h, S.R, s.boost) * (1 + 1.3 * smooth(top, top * 0.45, h) * smooth(20, 300, h))) * (1 + 0.5 * smooth(0.05, 0.4, dirOf(fwd).y) * smooth(top * 0.7, top * 0.3, h)); if (!s.ready && fwd.y > 0) want = Math.min(want, Math.max(20, (top * 1.2 - s.pos.y) * 0.3)); s.v = damp(s.v, want, 2.2, dt);
     // close to the ground the nose comes up by itself, however hard you were diving
     dirOf(fwd); const lim = clamp((10 - h) / (s.v * 1.5), -1, 0.5); if (fwd.y < lim) { a2.set(fwd.x, 0, fwd.z); if (a2.lengthSq() < 1e-4) a2.copy(Y).applyQuaternion(s.q).setY(0); a2.normalize().multiplyScalar(Math.sqrt(1 - lim * lim)).setY(lim); q1.setFromUnitVectors(fwd, a2); q2.identity().slerp(q1, 1 - Math.exp(-3.2 * dt)); s.q.premultiply(q2).normalize(); dirOf(fwd); }
     s.pos.addScaledVector(fwd, s.v * dt); const fl = T.height(s.pos.x, s.pos.z, 1) + 4.5; if (s.pos.y < fl) s.pos.y = damp(s.pos.y, fl + 1, 9, dt); st.vel.copy(fwd).multiplyScalar(s.v); s.thrust = damp(s.thrust, 0.3 + 0.7 * s.boost, 3, dt);
     // hands off, low and slow: put it down
-    s.wait -= dt; s.idle = h < 90 && s.wait <= 0 && !c.b && c.iy > -0.2 && s.v < 45 ? s.idle + dt : 0; if (s.idle > 0.9) settle(); else if (h < 160 && s.wait <= 0 && ctx.once('low')) ui.hint(ctx.touch ? '放手就會自己着陸　撳住「衝」就繼續飛' : '放手就會自己着陸　W 拉高，Shift 繼續飛', 5);
+    s.wait -= dt; s.idle = h < 120 && s.wait <= 0 && !c.b && c.iy > -0.2 && s.v < 60 ? s.idle + dt : 0; if (s.idle > 0.9) settle(); else if (h < 160 && s.wait <= 0 && ctx.once('low')) ui.hint(ctx.touch ? '放手就會自己着陸　撳住「衝」就繼續飛' : '放手就會自己着陸　W 拉高，Shift 繼續飛', 5);
   }
 
   // ---------------- down on its legs ----------------
